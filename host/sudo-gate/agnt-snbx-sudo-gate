@@ -318,11 +318,14 @@ class Gate:
             remove_quiet(*(os.path.join(d, n) for n in os.listdir(d)))
         for name in sorted(os.listdir(REQ)):    # G-13: stale requests -> deny
             if name.endswith(".req"):
-                rec = read_record(os.path.join(REQ, name), name)
-                if rec:
-                    write_answer(rec["nonce"], "deny")
-                else:
-                    self.deny_rejected(name)
+                try:
+                    rec = read_record(os.path.join(REQ, name), name)
+                    if rec:
+                        write_answer(rec["nonce"], "deny")
+                    else:
+                        self.deny_rejected(name)
+                except OSError as e:            # e.g. ENOSPC: the plugin times out -> deny (G-6)
+                    log("startup: could not deny", name, type(e).__name__, e)
                 self.seen.add(name)
         unpause_if_ours()
 

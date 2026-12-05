@@ -426,6 +426,21 @@ try:
 finally:
     g.write_answer = real_write
 
+gate = fresh()
+put(V + ".req", req_text(V))
+open(g.OURS, "w").close()
+E.paused = True
+real_write = g.write_answer
+g.write_answer = enospc
+try:
+    gate.startup()
+    ok("G-13 startup with ENOSPC on deny: no crash, logged, own pause lifted",
+       any("could not deny" in l for l in LOGS) and not E.paused)
+except Exception as e:
+    ok(f"G-13 startup with ENOSPC on deny: no crash ({type(e).__name__})", False)
+finally:
+    g.write_answer = real_write
+
 shutil.rmtree(TMP, ignore_errors=True)
 print(f"=== Result: {'FAIL' if fails else 'PASS'} ({fails} failed)")
 sys.exit(1 if fails else 0)
