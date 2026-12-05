@@ -152,7 +152,7 @@ else
     # $XDG_RUNTIME_DIR/containers/overlay-containers/<id>/userdata/: allowed only at their fixed targets.
     extra=$(awk -v d="$dev_id" '
         $3 != d { next }
-        $4 ~ /^\/agnt-snbx-(sudo-gate\/requests|sudo-gate\/answers|display|audio)$/ { next }
+        $4 ~ /^\/agnt-snbx-([a-z][a-z0-9]*-sudo-gate\/requests|[a-z][a-z0-9]*-sudo-gate\/answers|display|audio)$/ { next }
         $4 ~ /^\/containers\/overlay-containers\/[0-9a-f]+\/userdata\/(resolv\.conf|hosts|hostname)$/ {
             f = $4; sub(/.*\//, "", f); if ($5 == "/etc/" f) next }
         $4 ~ /^\/containers\/overlay-containers\/[0-9a-f]+\/userdata\/\.containerenv$/ && $5 == "/run/.containerenv" { next }

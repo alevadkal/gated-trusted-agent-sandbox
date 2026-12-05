@@ -1,7 +1,8 @@
 #!/usr/bin/python3 -I
 # Host-side sudo gate daemon (G-8..G-14, docs/requirements/sudo-gate.md).
 # Runs from ~/.agnt-snbx (install.sh, H-1) as the transient systemd --user unit
-# agnt-snbx-sudo-gate.service, started by sandbox.sh up (H-2).
+# agnt-snbx-NAME-sudo-gate.service, one per sandbox, started by sandbox.sh up (H-2, M-13).
+# The sandbox name comes from AGNT_SNBX_NAME (M-5): it gives the container and the gate directory.
 #
 # The container (root inside the sudo plugin) puts <nonce>.req into requests/; the daemon pauses
 # the container, publishes the request to pending/ and takes the first decision from decisions/
@@ -23,8 +24,11 @@ import subprocess
 import sys
 import time
 
-CONTAINER = "agnt-snbx-dev"
-BASE = os.path.join(os.environ["XDG_RUNTIME_DIR"], "agnt-snbx-sudo-gate")
+NAME = os.environ.get("AGNT_SNBX_NAME", "")
+if not re.fullmatch(r"[a-z][a-z0-9]{0,15}", NAME) or NAME in ("task", "env", "base", "netguard", "dev"):
+    sys.exit(f"agnt-snbx-sudo-gate: bad or missing AGNT_SNBX_NAME {NAME!r} (sandbox name, M-5)")
+CONTAINER = f"agnt-snbx-{NAME}-dev"
+BASE = os.path.join(os.environ["XDG_RUNTIME_DIR"], f"agnt-snbx-{NAME}-sudo-gate")
 REQ = os.path.join(BASE, "requests")
 ANS = os.path.join(BASE, "answers")
 PEND = os.path.join(BASE, "pending")         # G-15: host-only, not mounted into the container
@@ -263,7 +267,7 @@ def dialog(rec):
 
     result = {"v": "deny"}
     root = tk.Tk()
-    root.title("agnt-snbx: sudo in container")
+    root.title(f"agnt-snbx {NAME}: sudo in container")
     root.attributes("-topmost", True)
     mono = font.nametofont("TkFixedFont")
 
@@ -271,7 +275,7 @@ def dialog(rec):
         result["v"] = v
         root.destroy()
 
-    tk.Label(root, text="An agent in container agnt-snbx-dev requests root:",
+    tk.Label(root, text=f"Sandbox {NAME}: an agent in container {CONTAINER} requests root:",
              font=("TkDefaultFont", 12, "bold")).pack(anchor="w", padx=12, pady=(12, 6))
     rows = [("who (process chain)", rec["chain"]), ("where (cwd)", rec["cwd"]), ("run as", rec["runas"]),
             ("program", rec["command"]), ("command", rec["argv"]),
@@ -347,7 +351,7 @@ class Gate:
             if name.endswith(".denied"):
                 rec = read_record(p, name)
                 if rec and self.rate_ok():
-                    notify("sudo-gate: auto-denied", f"{rec.get('reason')}\n{rec.get('argv')}\n"
+                    notify(f"sudo-gate {NAME}: auto-denied", f"{rec.get('reason')}\n{rec.get('argv')}\n"
                            f"cwd: {rec.get('cwd')}")
                     log("auto-denied:", rec)
                 try:
@@ -386,7 +390,7 @@ class Gate:
         if len(rec["argv"]) > 1024 or len(rec["cwd"]) > 256 or len(rec.get("reason", "")) > 500:
             return "deny"
         if not self.rate_ok():
-            notify("sudo-gate: too frequent", f"auto-denied: {rec['argv']}")
+            notify(f"sudo-gate {NAME}: too frequent", f"auto-denied: {rec['argv']}")
             return "deny"
         if now - self.last_deny.get(key, -1e9) < REPEAT_WINDOW:
             return "deny"
@@ -403,7 +407,7 @@ class Gate:
         if UI != "console":
             win = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "dialog", nonce])
         else:
-            notify("sudo-gate: request waits", f"{rec['argv']}\n./sandbox.sh gate watch")
+            notify(f"sudo-gate {NAME}: request waits", f"{rec['argv']}\n./sandbox.sh gate watch")
         deadline = time.monotonic() + DIALOG_TIMEOUT
         try:
             while True:
@@ -412,7 +416,7 @@ class Gate:
                     break
                 if win and win.poll() is not None and not read_decision(nonce):
                     log("window not shown, waiting for the console")
-                    notify("sudo-gate: window not shown", f"{rec['argv']}\n./sandbox.sh gate watch")
+                    notify(f"sudo-gate {NAME}: window not shown", f"{rec['argv']}\n./sandbox.sh gate watch")
                     win = None
                 if time.monotonic() > deadline:
                     d = ("deny", "timeout")
@@ -484,7 +488,7 @@ def show(nonce, as_json=False):
                                         ("chain", "cwd", "runas", "command", "argv", "reason")}},
                          indent=2))
         return
-    print(f"request {nonce}  (an agent in container {CONTAINER} requests root)")
+    print(f"request {nonce}  (sandbox {NAME}: an agent in container {CONTAINER} requests root)")
     for k, label in (("chain", "who (process chain)"), ("cwd", "where (cwd)"), ("runas", "run as"),
                      ("command", "program"), ("argv", "command")):
         print(f"  {label:22} {clean(rec.get(k, ''))}")

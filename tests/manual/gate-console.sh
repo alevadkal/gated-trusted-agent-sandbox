@@ -3,7 +3,9 @@
 # Description: tests/manual/README.md. Run by the user on the host: tests/manual/gate-console.sh
 set -u
 cd "$(dirname "$0")/../.." || exit 1
-DEV=agnt-snbx-dev
+NAME=$(sed -n 's/^NAME=//p' .env 2>/dev/null | tail -1)   # sandbox name (M-5)
+[[ -n "$NAME" ]] || { echo "NAME is not set in .env"; exit 1; }
+DEV=agnt-snbx-$NAME-dev
 GATE=(./sandbox.sh gate)
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
@@ -35,7 +37,7 @@ finish() { wait "$(cat "$OUT/$1.pid")" 2>/dev/null; }
 step "0. Install host components and (re)start the sandbox (current profile)"
 ./install.sh || { echo "install.sh failed"; exit 1; }
 ./sandbox.sh up || { echo "sandbox.sh up failed"; exit 1; }
-systemctl --user show -p Environment agnt-snbx-sudo-gate.service | grep -q GATE_UI= \
+systemctl --user show -p Environment agnt-snbx-$NAME-sudo-gate.service | grep -q GATE_UI= \
     && ok "gate daemon runs with GATE_UI" || bad "gate daemon has no GATE_UI (old daemon?)"
 
 step "A. Decision from the console (allow)"
@@ -77,7 +79,7 @@ if n=$(wait_nonce); then
     "${GATE[@]}" deny "${n:0:6}" --by live-test
     finish C
     grep -q "declined root" "$OUT/C" && ok "container got deny" || { bad "container output:"; cat "$OUT/C"; }
-    journalctl --user -u agnt-snbx-sudo-gate --since "-2min" | grep -q "decided by live-test" \
+    journalctl --user -u agnt-snbx-$NAME-sudo-gate --since "-2min" | grep -q "decided by live-test" \
         && ok "daemon log shows by=live-test" || bad "no 'decided by live-test' in the daemon log"
 else
     bad "no pending request appeared"

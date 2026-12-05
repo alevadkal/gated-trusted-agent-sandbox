@@ -14,6 +14,7 @@ import time
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 os.environ["XDG_RUNTIME_DIR"] = tempfile.mkdtemp(prefix="gate-test-")
 os.environ["GATE_UI"] = "console"
+os.environ["AGNT_SNBX_NAME"] = "test"
 path = os.path.join(ROOT, "host", "sudo-gate", "agnt-snbx-sudo-gate")
 loader = importlib.machinery.SourceFileLoader("gate", path)
 spec = importlib.util.spec_from_loader("gate", loader)

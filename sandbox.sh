@@ -4,14 +4,33 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 ENV_FILE="$ROOT/.env"
-DEV=agnt-snbx-dev
 TASK=agnt-snbx-task
-GATE_UNIT=agnt-snbx-sudo-gate.service
-GATE_DIR="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}/agnt-snbx-sudo-gate"
 # H-1: installed host components (copy of host/ made by install.sh, or a link to it while debugging).
 HOST_HOME="$HOME/.agnt-snbx"
 
 die() { echo "sandbox: $*" >&2; exit 1; }
+
+# M-5: sandbox name. Every host-side name is derived from it; inside the container nothing changes.
+# NAME comes from .env (key NAME=...); AGNT_SNBX_NAME in the environment overrides it (tests).
+NAME_RE='^[a-z][a-z0-9]{0,15}$'
+RESERVED=" task env base netguard dev "
+valid_name() { [[ "$1" =~ $NAME_RE && "$RESERVED" != *" $1 "* ]]; }
+NAME=${AGNT_SNBX_NAME:-$(sed -n 's/^NAME=//p' "$ENV_FILE" 2>/dev/null | tail -1)}
+# Set only for commands that work on the named sandbox (need_name); task commands do not need it.
+DEV='' NETGUARD='' GATE_UNIT='' GATE_DIR='' VOL_WORK='' VOL_HOME='' REMOTE='' VSC_DIR=''
+need_name() {
+    [[ -n "$NAME" ]] || die "NAME (sandbox name) is not set in .env"
+    valid_name "$NAME" || die "bad sandbox name '$NAME': [a-z][a-z0-9]{0,15}, not one of:$RESERVED"
+    DEV=agnt-snbx-$NAME-dev
+    NETGUARD=agnt-snbx-$NAME-netguard
+    GATE_UNIT=agnt-snbx-$NAME-sudo-gate.service
+    GATE_DIR="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}/agnt-snbx-$NAME-sudo-gate"
+    VOL_WORK=agnt-snbx-$NAME-work
+    VOL_HOME=agnt-snbx-$NAME-home
+    REMOTE=sandbox-$NAME                  # git remote in the project repo (X-2/X-5)
+    VSC_DIR="$HOME/.config/agnt-snbx-vscode/sandboxes/$NAME"
+    export NAME
+}
 
 # Compose files per profile; the same value is written to COMPOSE_FILE (.env) for manual runs.
 compose_files() {
@@ -44,9 +63,10 @@ set_env() {
 
 load_env() {
     # GAME_REPO and GATE_UI from the environment take precedence over .env (handy for tests).
-    local keep_repo=${GAME_REPO:-} keep_ui=${GATE_UI:-}
+    local keep_repo=${GAME_REPO:-} keep_ui=${GATE_UI:-} keep_name=$NAME
     # shellcheck disable=SC1090
     source "$ENV_FILE"
+    NAME=$keep_name               # validated by need_name, exported for compose
     [[ -n "$keep_repo" ]] && GAME_REPO=$keep_repo
     [[ -n "$keep_ui" ]] && GATE_UI=$keep_ui
     return 0
@@ -76,18 +96,18 @@ ggit() { git -C "$REPO" -c protocol.ext.allow=always "$@"; }
 
 ensure_remote() {
     local cur
-    if cur=$(git -C "$REPO" remote get-url sandbox 2>/dev/null); then
+    if cur=$(git -C "$REPO" remote get-url "$REMOTE" 2>/dev/null); then
         # An older ext:: URL of ours (docker engine, old container name) is updated in place.
         if [[ "$cur" != "$SANDBOX_URL" && "$cur" == "ext::"*" exec -i -u dev "*" git %s $CDIR" ]]; then
-            git -C "$REPO" remote set-url sandbox "$SANDBOX_URL"; cur=$SANDBOX_URL
+            git -C "$REPO" remote set-url "$REMOTE" "$SANDBOX_URL"; cur=$SANDBOX_URL
         fi
         [[ "$cur" == "$SANDBOX_URL" ]] \
-            || die "remote 'sandbox' in $REPO points elsewhere; remove it: git remote remove sandbox"
+            || die "remote '$REMOTE' in $REPO points elsewhere; remove it: git remote remove $REMOTE"
     else
-        git -C "$REPO" remote add sandbox "$SANDBOX_URL"
+        git -C "$REPO" remote add "$REMOTE" "$SANDBOX_URL"
     fi
-    # No fetch refspec: otherwise push creates sandbox/host/*, and a bare `git fetch sandbox` would pull everything.
-    git -C "$REPO" config --unset-all remote.sandbox.fetch || true
+    # No fetch refspec: otherwise push creates sandbox-NAME/host/*, and a bare `git fetch` would pull everything.
+    git -C "$REPO" config --unset-all "remote.$REMOTE.fetch" || true
 }
 
 # X-9: init [--env] - empty repo in the container + first push.
@@ -110,20 +130,20 @@ cmd_push() {
     # git refuses to update a checked-out branch: if host/<branch> is checked out, detach it.
     podman exec -u dev "$DEV" bash -c "
         [[ \$(git -C $CDIR symbolic-ref -q HEAD) != refs/heads/host/$branch ]] || git -C $CDIR switch -q --detach" 2>/dev/null || true
-    ggit push --no-recurse-submodules sandbox "+refs/heads/$branch:refs/heads/host/$branch"
+    ggit push --no-recurse-submodules "$REMOTE" "+refs/heads/$branch:refs/heads/host/$branch"
     echo "pushed: $branch -> host/$branch in $CDIR"
 }
 
-# X-5: fetch [--env] - container -> host, into refs/remotes/sandbox/*, except host/*.
+# X-5: fetch [--env] - container -> host, into refs/remotes/sandbox-NAME/*, except host/*.
 cmd_fetch() {
     select_repo "${1:-}" || true
     ensure_remote
-    ggit fetch --no-recurse-submodules --prune sandbox \
-        '+refs/heads/*:refs/remotes/sandbox/*' '^refs/heads/host/*'
-    git -C "$REPO" branch -r --list 'sandbox/*' -v --no-abbrev | cut -c1-120
+    ggit fetch --no-recurse-submodules --prune "$REMOTE" \
+        "+refs/heads/*:refs/remotes/$REMOTE/*" '^refs/heads/host/*'
+    git -C "$REPO" branch -r --list "$REMOTE/*" -v --no-abbrev | cut -c1-120
     # Hidden/deceptive characters in files the agents changed (Trojan Source etc.).
     local ref base files bad=0 out
-    for ref in $(git -C "$REPO" for-each-ref --format='%(refname)' refs/remotes/sandbox/); do
+    for ref in $(git -C "$REPO" for-each-ref --format='%(refname)' "refs/remotes/$REMOTE/"); do
         base=$(git -C "$REPO" merge-base HEAD "$ref" 2>/dev/null) || base=$(git -C "$REPO" hash-object -t tree /dev/null)
         mapfile -t files < <(git -C "$REPO" diff --name-only --diff-filter=ACMR "$base" "$ref")
         (( ${#files[@]} )) || continue
@@ -135,11 +155,11 @@ cmd_fetch() {
     [[ "$REPO" != "$ROOT" ]] || echo "!! env repo: agent branches change the sandbox itself (Dockerfile, sudoers, netguard) - review with extra care"
 }
 
-# Target container of put-files/pull-files: agnt-snbx-dev, or agnt-snbx-task with --task (P-6).
+# Target container of put-files/pull-files: the sandbox's dev, or agnt-snbx-task with --task (P-6).
 running() { podman inspect -f '{{.State.Running}}' "$1" 2>/dev/null | grep -q true; }
 TARGET=
 select_target() {         # sets TARGET; returns 0 if --task was consumed
-    if [[ "${1:-}" == --task ]]; then TARGET=$TASK; else TARGET=$DEV; fi
+    if [[ "${1:-}" == --task ]]; then TARGET=$TASK; else need_name; TARGET=$DEV; fi
     running "$TARGET" || die "$TARGET is not running"
     [[ "${1:-}" == --task ]]
 }
@@ -177,7 +197,7 @@ cmd_put_files() {
     echo "copied to $TARGET:/work/inbox/$name"
 }
 
-# X-9: reset - recreate agnt-snbx-work (--all: agnt-snbx-home too).
+# X-9: reset - recreate the work volume (--all: the home volume too).
 cmd_reset() {
     local all=${1:-}
     [[ -z "$all" || "$all" == --all ]] || die "usage: reset [--all]"
@@ -201,18 +221,17 @@ cmd_reset() {
                 [[ -n "$s" ]] && printf "%s:\n%s\n" "$r" "$s"
             done; true'
     fi
-    local vols="agnt-snbx-work"
-    [[ "$all" == --all ]] && vols="agnt-snbx-work agnt-snbx-home (agent logins!)"
+    local vols=$VOL_WORK
+    [[ "$all" == --all ]] && vols="$VOL_WORK $VOL_HOME (agent logins!)"
     read -r -p "Delete volume: $vols ? Type yes: " ans
     [[ "$ans" == yes ]] || die "cancelled"
     compose down
-    podman volume rm agnt-snbx-work
-    [[ "$all" == --all ]] && podman volume rm agnt-snbx-home
+    podman volume rm "$VOL_WORK"
+    [[ "$all" == --all ]] && podman volume rm "$VOL_HOME"
     echo "done; next: ./sandbox.sh up && ./sandbox.sh init"
 }
 
-# --- VS Code (S-11, V-1) -----------------------------------------------------
-VSC_DIR="$HOME/.config/agnt-snbx-vscode"
+# --- VS Code (S-11, V-1): own profile per sandbox (VSC_DIR, M-5) --------------
 
 cmd_code() {
     podman inspect -f '{{.State.Running}}' "$DEV" 2>/dev/null | grep -q true || die "container is not running"
@@ -287,7 +306,7 @@ start_gate() {
         && ! systemctl --user show -p Environment "$GATE_UNIT" | grep -qw "GATE_UI=$ui"; then
         systemctl --user stop "$GATE_UNIT"
     fi
-    run_unit "$GATE_UNIT" --setenv=GATE_UI="$ui" "$HOST_HOME/sudo-gate/agnt-snbx-sudo-gate"
+    run_unit "$GATE_UNIT" --setenv=GATE_UI="$ui" --setenv=AGNT_SNBX_NAME="$NAME" "$HOST_HOME/sudo-gate/agnt-snbx-sudo-gate"
     for _ in {1..50}; do
         [[ -d "$GATE_DIR/requests" && -d "$GATE_DIR/answers" ]] && return 0
         sleep 0.1
@@ -332,7 +351,7 @@ dev_stale() {
     podman inspect -f '{{.State.Running}}' "$DEV" 2>/dev/null | grep -q true || return 1
     gate_inode_mismatch && return 0
     local ng mode
-    ng=$(podman inspect -f '{{.Id}}' agnt-snbx-netguard 2>/dev/null)
+    ng=$(podman inspect -f '{{.Id}}' "$NETGUARD" 2>/dev/null)
     mode=$(podman inspect -f '{{.HostConfig.NetworkMode}}' "$DEV" 2>/dev/null)
     [[ "$mode" != "container:$ng" ]]
 }
@@ -394,8 +413,9 @@ cmd_down() {
     systemctl --user stop agnt-snbx-weston.service agnt-snbx-pulse.service 2>/dev/null || true
 }
 
+# Stops the gate units of ALL sandboxes and the display units (M-12).
 cmd_stop_host() {
-    systemctl --user stop "$GATE_UNIT" agnt-snbx-weston.service agnt-snbx-pulse.service 2>/dev/null || true
+    systemctl --user stop 'agnt-snbx-*-sudo-gate.service' agnt-snbx-weston.service agnt-snbx-pulse.service 2>/dev/null || true
 }
 
 # umask: podman exec uses 0000, the tmux server would inherit it.
@@ -474,7 +494,7 @@ cmd_task() {
             # Always (cached): a changed rules.sh must not leave the task with stale rules.
             # Via the dev compose, not podman build: same labels -> one image, no re-tagging
             # of agnt-snbx-netguard:latest back and forth between `up` and `task up`.
-            compose build -q netguard
+            NAME=${NAME:-x} compose build -q netguard     # NAME only for interpolation of compose.yaml
             stopped "$TASK" && { echo "sandbox: the task container is stopped - removing it (volumes stay)"; task_compose down --remove-orphans; }
             task_compose up -d
             sync_git_identity "$TASK"
@@ -503,6 +523,9 @@ cmd_task() {
 }
 
 case "${1:-}" in
+    init|push|fetch|reset|code|up|down|shell|root|freeze|thaw|check|gate) need_name ;;
+esac
+case "${1:-}" in
     init)     shift; cmd_init "$@" ;;
     push)     shift; cmd_push "$@" ;;
     fetch)    shift; cmd_fetch "$@" ;;
@@ -519,6 +542,6 @@ case "${1:-}" in
     freeze)   cmd_freeze ;;
     thaw)     cmd_thaw ;;
     check)    cmd_check ;;
-    gate)     shift; need_install; exec "$HOST_HOME/sudo-gate/agnt-snbx-sudo-gate" "${@:-list}" ;;
+    gate)     shift; need_install; AGNT_SNBX_NAME=$NAME exec "$HOST_HOME/sudo-gate/agnt-snbx-sudo-gate" "${@:-list}" ;;
     *) echo "usage: $0 {up [headless|display]|down|stop-host|shell|root|code|init [--env]|push [--env] [branch]|fetch [--env]|pull-files [--task] <path>|put-files [--task] [--force] <dir> [name]|task {up|down|shell|check|reset}|freeze|thaw|gate [list|show|allow|deny|stop|watch]|reset [--all]|check}" >&2; exit 2 ;;
 esac

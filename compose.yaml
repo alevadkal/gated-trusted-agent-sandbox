@@ -1,12 +1,14 @@
 # agnt-snbx sandbox. Start only via ./sandbox.sh up (L-5).
 # Variables are in .env (written by sandbox.sh up; template .env.example).
-name: agnt-snbx
+# Every host-side name is derived from the sandbox name NAME (M-5); a missing NAME is an error.
+name: agnt-snbx-${NAME:?run via ./sandbox.sh up}
 
 services:
   netguard:
     build: container/netguard
     image: agnt-snbx-netguard:latest
-    container_name: agnt-snbx-netguard
+    container_name: agnt-snbx-${NAME:?}-netguard
+    labels: {agnt-snbx.sandbox: "${NAME:?}"}
     restart: "no"
     # Rootless Podman: one user namespace for netguard and dev (keep-id: dev = the host user,
     # container root = a subuid); root here owns the netns, so iptables works. oom_score_adj:
@@ -35,11 +37,12 @@ services:
   dev:
     build: container
     image: agnt-snbx-dev:latest
-    container_name: agnt-snbx-dev
+    container_name: agnt-snbx-${NAME:?}-dev
+    labels: {agnt-snbx.sandbox: "${NAME:?}"}
     restart: "no"
     init: true
     network_mode: "service:netguard"
-    userns_mode: "container:agnt-snbx-netguard"
+    userns_mode: "container:agnt-snbx-${NAME:?}-netguard"
     oom_score_adj: 200
     environment:
       # Xvfb of profile headless. Also, VS Code Dev Containers does not forward host X11
@@ -80,11 +83,14 @@ services:
 
 volumes:
   work:
-    name: agnt-snbx-work
+    name: agnt-snbx-${NAME:?}-work
+    labels: {agnt-snbx.sandbox: "${NAME:?}"}
   home:
-    name: agnt-snbx-home
+    name: agnt-snbx-${NAME:?}-home
+    labels: {agnt-snbx.sandbox: "${NAME:?}"}
 
 networks:
   default:
-    name: agnt-snbx
+    name: agnt-snbx-${NAME:?}
+    labels: {agnt-snbx.sandbox: "${NAME:?}"}
     enable_ipv6: false

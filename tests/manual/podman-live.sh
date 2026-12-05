@@ -7,7 +7,9 @@
 # It never approves gate requests: the only sudo calls are the auto-denied ones of `check`.
 set -u
 cd "$(dirname "$0")/../.." || exit 1
-DEV=agnt-snbx-dev
+NAME=$(sed -n 's/^NAME=//p' .env 2>/dev/null | tail -1)   # sandbox name (M-5)
+[[ -n "$NAME" ]] || { echo "NAME is not set in .env"; exit 1; }
+DEV=agnt-snbx-$NAME-dev
 TAG=n8$$
 LOG=sandbox-out/n8-$(date +%Y%m%d-%H%M%S)
 mkdir -p "$LOG"
@@ -34,7 +36,7 @@ cleanup() {
     step "Cleanup"
     podman exec -u dev "$DEV" bash -c "rm -rf /work/inbox/$TAG /work/$TAG.marker /home/dev/.$TAG.marker;
         git -C /work/env switch -q --detach 2>/dev/null; git -C /work/env branch -q -D $TAG 2>/dev/null" 2>/dev/null
-    git update-ref -d "refs/remotes/sandbox/$TAG" 2>/dev/null
+    git update-ref -d "refs/remotes/sandbox-$NAME/$TAG" 2>/dev/null
     rm -rf "sandbox-out/$TAG" "$SRC"
     echo "  logs kept in $LOG/"
 }
@@ -80,11 +82,11 @@ check_log init-env ./sandbox.sh init --env
 cx "cd /work/env && git switch -q -c $TAG && git commit -q --allow-empty -m 'n8 round trip' && git rev-parse HEAD" >"$LOG/commit.txt" 2>&1
 check_log fetch-env ./sandbox.sh fetch --env
 want=$(tail -1 "$LOG/commit.txt")
-got=$(git rev-parse -q --verify "refs/remotes/sandbox/$TAG" 2>/dev/null)
-[[ -n "$got" && "$got" == "$want" ]] && ok "X-2 commit from the container arrived as sandbox/$TAG" || bad "X-2 sandbox/$TAG = '$got', container commit '$want'"
+got=$(git rev-parse -q --verify "refs/remotes/sandbox-$NAME/$TAG" 2>/dev/null)
+[[ -n "$got" && "$got" == "$want" ]] && ok "X-2 commit from the container arrived as sandbox-$NAME/$TAG" || bad "X-2 sandbox-$NAME/$TAG = '$got', container commit '$want'"
 cx 'test -d /work/trees' && ok "L-4 /work/trees exists (created by init)" || bad "L-4 /work/trees missing after init"
 cx 'test -d /work/main/.git' && ok "L-4 /work/main is a git repo" || echo "  INFO L-4 /work/main not initialized yet (./sandbox.sh init): not a failure"
-author=$(git log -1 --format='%an <%ae>' "refs/remotes/sandbox/$TAG" 2>/dev/null)
+author=$(git log -1 --format='%an <%ae>' "refs/remotes/sandbox-$NAME/$TAG" 2>/dev/null)
 [[ "$author" == "$host_id" ]] && ok "D-6 agent commit author = host user" || bad "D-6 author '$author'"
 
 step "7. Files without git (X-11 put-files, X-6 pull-files: no symlinks, no setuid, path checks)"
