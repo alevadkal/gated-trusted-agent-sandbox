@@ -112,7 +112,7 @@ digraph req {
     "M-5" [label="M-5\nName = sandbox ID", fillcolor=gray90, tooltip="Left: derive every host-side name from `NAME` in compose, CLI and gate; labels; name validation with offline test (interpolation verified by the spike)"];
     "M-8" [label="M-8\nImage contract", fillcolor=gray90, tooltip="Left: the contract written as the engine's own document (from the audit) and `check` verifying it"];
     "M-10" [label="M-10\nWhere environments live and\nhow images are built", fillcolor=gray90, tooltip="Left: `environments/tumbleweed`, engine-appended final stage (gate parts, hints, harden), image tags, task image on the same final stage"];
-    "M-11" [label="M-11\nAgent harnesses are pluggable", fillcolor=gray90, tooltip="Left: harness adapter boundary; hints rendered from one source; harness checks from the adapter"];
+    "M-11" [label="M-11\nAgent harnesses are pluggable", fillcolor=gray90, tooltip="Left: harness adapter boundary; harness checks from the adapter"];
     "M-13" [label="M-13\nGate per sandbox", fillcolor=gray90, tooltip="Left: one gate unit per sandbox (directory, container, window text with the sandbox name, `GATE_UI` from the config)"];
     "M-15" [label="M-15\nTask container stays one,\nshared", fillcolor=gray90, tooltip="Left: confirm the task container names and image are untouched by the renames"];
     "M-4" [label="M-4\nSandbox directory, created by\na script", fillcolor=gray90, tooltip="Left: `agnt-snbx new` creating `DIR` (`agnt-snbx.conf`, generated `.env`, `.gitignore`, `sandbox-out/`), refusal of `DIR` inside `REPO`"];

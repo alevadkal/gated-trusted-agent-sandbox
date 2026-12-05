@@ -128,7 +128,7 @@ What we protect, by priority:
 - `[ ]` **M-8** Image contract ([sandboxes.md](sandboxes.md)). Left: the contract written as the engine's own document (from the audit) and `check` verifying it.
 - `[ ]` **M-9** Distro-specific code only in environment recipes ([sandboxes.md](sandboxes.md)). Left: move distro-specific code into `environments/` and per-base adapters; offline grep test. After: M-8, M-10.
 - `[ ]` **M-10** Where environments live and how images are built ([sandboxes.md](sandboxes.md)). Left: `environments/tumbleweed`, engine-appended final stage (gate parts, hints, harden), image tags, task image on the same final stage. After: M-8.
-- `[ ]` **M-11** Agent harnesses are pluggable ([sandboxes.md](sandboxes.md)). Left: harness adapter boundary; hints rendered from one source; harness checks from the adapter. After: M-8.
+- `[ ]` **M-11** Agent harnesses are pluggable ([sandboxes.md](sandboxes.md)). Left: harness adapter boundary; harness checks from the adapter. After: M-8.
 - `[ ]` **M-12** Several sandboxes up at the same time, in the unprivileged ` ([sandboxes.md](sandboxes.md)). Left: parallel `headless` run with per-sandbox `VNC_PORT`; `stop-host` for all sandboxes. After: M-5, M-13.
 - `[ ]` **M-13** Gate per sandbox ([sandboxes.md](sandboxes.md)). Left: one gate unit per sandbox (directory, container, window text with the sandbox name, `GATE_UI` from the config). After: M-5.
 - `[ ]` **M-14** Isolation between sandboxes ([sandboxes.md](sandboxes.md)). Left: `check` proves other sandboxes unreachable from inside; S-3 mount check by container target. After: M-12.

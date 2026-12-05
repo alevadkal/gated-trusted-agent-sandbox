@@ -27,6 +27,6 @@
     { "action": "tool.use", "resource": "shell:podman push *", "effect": "deny" }
   ],
   "instructions": [
-    "/usr/share/agnt-snbx/opencode/AGENTS.md"
+    "/usr/share/agnt-snbx/AGENTS.md"
   ]
 }

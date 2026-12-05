@@ -18,5 +18,5 @@ files=(/etc/sudoers /etc/sudo.conf /usr/libexec/agnt-snbx/sudo_gate.py
        /usr/bin/sudo /usr/libexec/sudo/sudo/sudoers.so /usr/libexec/sudo/sudo/python_plugin.so
        /usr/lib/pam.d/sudo
        /etc/claude-code/managed-settings.json /etc/claude-code/CLAUDE.md
-       /etc/opencode/opencode.jsonc /usr/share/agnt-snbx/opencode/AGENTS.md)
+       /etc/opencode/opencode.jsonc /usr/share/agnt-snbx/AGENTS.md)
 sha256sum "${files[@]}" > /usr/share/agnt-snbx/reference.sha256

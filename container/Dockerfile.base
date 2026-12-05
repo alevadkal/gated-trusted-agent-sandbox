@@ -47,16 +47,20 @@ RUN groupadd -g "${USER_GID}" dev \
 COPY --chown=root:root --chmod=440 sudo/sudoers /etc/sudoers
 COPY --chown=root:root --chmod=644 sudo/sudo.conf /etc/sudo.conf
 COPY --chown=root:root --chmod=644 sudo/sudo_gate.py /usr/libexec/agnt-snbx/sudo_gate.py
-# Hints for the agent (D-5).
-COPY --chown=root:root --chmod=644 claude/managed-settings.json claude/CLAUDE.md /etc/claude-code/
-# OpenCode: system config and instructions (O-2/O-3/O-4). Root-owned.
+# Hints for the agents (D-5, O-4, M-11): one common file for every harness; Claude Code gets
+# it as /etc/claude-code/CLAUDE.md = AGENTS.md + its own additions (built below).
+COPY --chown=root:root --chmod=644 agents/AGENTS.md /usr/share/agnt-snbx/AGENTS.md
+COPY --chown=root:root --chmod=644 claude/CLAUDE.md /usr/share/agnt-snbx/claude/CLAUDE.md
+COPY --chown=root:root --chmod=644 claude/managed-settings.json /etc/claude-code/managed-settings.json
+# OpenCode: system config (O-2/O-3), reads the common AGENTS.md (O-4). Root-owned.
 COPY --chown=root:root --chmod=644 opencode/opencode.jsonc /etc/opencode/opencode.jsonc
-COPY --chown=root:root --chmod=644 opencode/AGENTS.md /usr/share/agnt-snbx/opencode/AGENTS.md
 # Runtime dirs, umask, permissions of agent config dirs, sudoers syntax check.
 RUN mkdir -p -m 755 /run/sudo-gate/requests /run/sudo-gate/answers \
  && install -d -m 1777 /run/tmux \
  && echo 'umask 022' >> /etc/bash.bashrc.local \
- && chmod 755 /etc/claude-code /etc/opencode /usr/share/agnt-snbx/opencode \
+ && cat /usr/share/agnt-snbx/AGENTS.md /usr/share/agnt-snbx/claude/CLAUDE.md > /etc/claude-code/CLAUDE.md \
+ && chmod 644 /etc/claude-code/CLAUDE.md \
+ && chmod 755 /etc/claude-code /etc/opencode /usr/share/agnt-snbx/claude \
  && visudo -c -f /etc/sudoers
 
 # HOME is not set globally: it comes from passwd (D-4).

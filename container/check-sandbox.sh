@@ -87,7 +87,7 @@ if command -v opencode >/dev/null 2>&1; then
 else
     bad "opencode is not installed"
 fi
-for f in /etc/opencode/opencode.jsonc /usr/share/agnt-snbx/opencode/AGENTS.md; do
+for f in /etc/opencode/opencode.jsonc /usr/share/agnt-snbx/AGENTS.md; do
     if [[ -f "$f" && ! -w "$f" ]]; then ok "$f root-owned/non-writable"; else bad "$f is missing or writable"; fi
 done
 if grep -q '"update"[[:space:]]*:[[:space:]]*"disable"' /etc/opencode/opencode.jsonc 2>/dev/null; then
@@ -131,6 +131,13 @@ if python3 -I -c 'import json; json.load(open("/etc/claude-code/managed-settings
     ok "managed-settings is readable by dev and not writable"
 else
     bad "managed-settings is not readable by dev or is writable"
+fi
+# M-11: Claude's hints start with the common AGENTS.md (one source for every harness).
+c=/usr/share/agnt-snbx/AGENTS.md
+if [[ -r $c ]] && head -c "$(wc -c <"$c")" /etc/claude-code/CLAUDE.md 2>/dev/null | cmp -s - "$c"; then
+    ok "Claude hints = common AGENTS.md + Claude additions"
+else
+    bad "/etc/claude-code/CLAUDE.md does not start with $c"
 fi
 
 if (( ! task )); then
