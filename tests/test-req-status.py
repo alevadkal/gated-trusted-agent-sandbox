@@ -74,6 +74,7 @@ with tempfile.TemporaryDirectory() as d:
                     "| [b.md](b.md) | Beta | B-1 | |".replace("| |", "|  |")], f"index generated from files ({exp[2:6]})")
     ok(exp[6] == "| [open.md](open.md) | Open questions |  |  |" and exp[-3:] == [rs.END, "tail", ""],
        "non-requirement files last, text outside markers kept")
+    ok("- `[~]` **A-2** ([a.md](a.md)). Left: y." in exp, f"open list has ID, title, Left")
     with open(os.path.join(d, "README.md"), "w") as f:
         f.write("no markers\n")
     ok(rs.index_lines(d, rows)[2] is not None, "missing markers reported")

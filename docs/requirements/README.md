@@ -77,6 +77,90 @@ What we protect, by priority:
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |
 | [open.md](open.md) | Open questions, deferred, ideas |  |  |
+
+**Open requirements** (ID, what it is, what is left; dependency order and graph:
+`tools/req-status.py`, [deps.dot](deps.dot)):
+
+- `[~]` **OB-4** Frame-by-frame debugging without code changes ([agent-observability.md](agent-observability.md)). Left: renderdoc frame capture unsolved (no Vulkan-on-Wayland, no keyboard-less trigger); decide X11/Xvfb path or accept apitrace.
+- `[~]` **OB-10** Input for the agent ([agent-observability.md](agent-observability.md)). Left: record/replay in the game itself belongs to the game repo; environment side done.
+- `[~]` **D-6** The author of agents' commits = the host user ([agents.md](agents.md)). Left: live: container git config has only user.name/email equal to the host; an agent commit has that author. After: N-8.
+- `[~]` **D-7** Orchestration from the host ([agents.md](agents.md)). Left: no safe command yet (open.md "D-7 without bare docker exec"): fixed-target command for `claude -p` with a hook, injection review of the report; manual via `shell` until then.
+- `[~]` **D-8** The sandbox as the host agent's workplace ([agents.md](agents.md)). Left: inner-agent half and end-to-end host -> sandbox -> result cycle under Podman. After: D-7, X-11, X-6.
+- `[~]` **D-9** A cheap path for an agent that only uses the sandbox tools ([agents.md](agents.md)). Left: repeat the fresh-session test with the renamed `sandbox-task` skill.
+- `[~]` **D-10** Third-party AI providers -- legal risks for the user ([agents.md](agents.md)). Left: check the warning text is in the rebuilt image and loaded into the sessions. After: O-4.
+- `[~]` **O-1** OpenCode is installed into the image ([agents.md](agents.md)). Left: version still current at the next build; build on the Podman path after the base/dev split. After: N-8.
+- `[~]` **O-2** OpenCode config in the image, root-owned ([agents.md](agents.md)). Left: test that a project `opencode.json` in `/work` cannot weaken the system policies (`opencode debug config`). After: O-1.
+- `[~]` **O-3** Prohibition of push/publish/external side effects ([agents.md](agents.md)). Left: a real OpenCode session trying `git push` is blocked; record bypasses covered by S-13 and the network. After: O-2, S-13.
+- `[~]` **O-4** Instructions for the OpenCode agent ([agents.md](agents.md)). Left: prove in a real OpenCode session that AGENTS.md reaches the prompt. After: O-1.
+- `[ ]` **O-5** OpenCode does not weaken the sudo gate ([agents.md](agents.md)). Left: OpenCode `sudo` goes through the gate; `check` scans OpenCode config/XDG dirs for sockets, tokens, bypass instructions. After: O-2, S-13.
+- `[~]` **O-6** Checking OpenCode in N-3/N-4 ([agents.md](agents.md)). Left: compare the version with the pin, deny/policy files with the image reference, scan XDG dirs for credentials. After: O-1, O-2.
+- `[ ]` **O-7** OpenCode documentation ([agents.md](agents.md)). Left: README section: running OpenCode, config/logs, updating the pin, differences from Claude Code. After: O-1, O-2, O-3.
+- `[~]` **A-3** N-3 checks (profile display): pactl load-module module-null- ([audio.md](audio.md)). Left: live `check` in `display` under Podman; confirm `pactl kill-client` and `paplay` cases are covered. After: N-8.
+- `[ ]` **A-4** Fallback options ([audio.md](audio.md)). Left: fallback only if A-3 fails; close as not needed once A-3 passes. After: A-3.
+- `[~]` **S-1** Agents run only in the container. The main way: sandbox.sh s ([boundary.md](boundary.md)). Left: live: `shell`/`task shell` run as `dev` under Podman, recorded. After: N-8.
+- `[~]` **S-2** No privileged. No container engine socket (docker or podman) ([boundary.md](boundary.md)). Left: live `check` under Podman confirming caps, no engine socket, seccomp/AppArmor defaults. After: N-8.
+- `[~]` **S-4** Limits: pids_limit (dev 8192, task 4096, in .env) and oom_sc ([boundary.md](boundary.md)). Left: `check` reads `pids.max` and `oom_score_adj` and compares with `.env`; live under Podman. After: N-8.
+- `[~]` **S-12** check-sandbox.sh as dev checks (including with VS Code attac ([boundary.md](boundary.md)). Left: add `ssh-add -l`, `gpg -K`, `~/.docker/config.json` to `check-sandbox.sh` (open.md Checks); live with VS Code attached. After: N-8.
+- `[~]` **S-13** The container has no tokens for git hostings and registries ([boundary.md](boundary.md)). Left: add a token scan to `check` (`~/.git-credentials`, `gh/hosts.yml`, `.npmrc`, `.pypirc`, `GH_TOKEN`/`GITHUB_TOKEN`...). After: S-12.
+- `[~]` **N-2** sandbox.sh: up [headless|display], down, stop-host, shell, r ([checks.md](checks.md)). Left: live run of each subcommand under Podman. After: N-8.
+- `[~]` **N-3** check-sandbox.sh as dev, without sudo: no engine socket (doc ([checks.md](checks.md)). Left: live `check` under Podman incl. the manual `sudo true` -> window -> Deny step. After: N-8.
+- `[~]` **N-4** sandbox.sh check additionally runs as root (podman exec -u 0 ([checks.md](checks.md)). Left: rebuild under Podman (new reference.sha256, setuid.txt), then live `check`. After: N-8.
+- `[ ]` **N-8** Live verification pass after the Podman switch ([checks.md](checks.md)). Left: `. Left: prepare the pass as one automated script in `tests/manual/` (N-6), the user runs it.
+- `[~]` **P-2** [to verify]: Vulkan (RADV) and GL (EGL) in the container ren ([display.md](display.md)). Left: experiment: Vulkan/GL frames via Weston linux-dmabuf without CPU copies, frame rate/vsync vs native.
+- `[ ]` **P-3** X-only clients (if needed): rootful Xwayland inside the cont ([display.md](display.md)). Left: deferred (open.md): Xwayland inside the container if needed.
+- `[~]` **P-5** Input ([display.md](display.md)). Left: gamepads deferred (open.md: `devices:` mechanism); keyboard and mouse verified 2026-11-30.
+- `[~]` **P-6** Task container `agnt-snbx-task` ([display.md](display.md)). Left: live `task up` + `task check` under Podman recorded. After: N-8.
+- `[~]` **X-2** Transport: remote sandbox = ext::podman exec -i -u dev agnt- ([exchange.md](exchange.md)). Left: live `init`/`push`/`fetch` round trip under Podman. After: N-8.
+- `[~]` **X-6** rsync ([exchange.md](exchange.md)). Left: live `pull-files`: no symlinks, setuid stripped, bad paths rejected; rsync >= 3.4. After: X-2.
+- `[~]` **X-9** sandbox.sh init: git init /work/main as dev + push. sandbox ([exchange.md](exchange.md)). Left: live `init` -> `reset` (fetch first, volume recreated) -> `reset --all`. After: X-2.
+- `[~]` **X-11** `sandbox.sh put-files [--task] [--force] <host directory> [n ([exchange.md](exchange.md)). Left: live `put-files` for dev and `--task`: name validation, `--force`, owner, no symlinks/setuid. After: X-6.
+- `[~]` **X-15** Live test of D-9 (2026-12-02) ([exchange.md](exchange.md)). Left: confirm `sandbox-task help`/skill text after Podman; decide on `--allow-root` for system packages (open.md).
+- `[~]` **L-1** Two repositories ([layout.md](layout.md)). Left: live `init/push/fetch --env` under Podman; superseded by M-3 (`--env` dropped). After: N-8.
+- `[~]` **L-4** Layout of /work (owner dev): /work/main -- the main git repo ([layout.md](layout.md)). Left: live: `/work/main` and `/work/trees` exist in dev. After: N-8.
+- `[~]` **L-5** Lifecycle -- only `sandbox.sh` ([layout.md](layout.md)). Left: live under Podman: relogin (stopped dev) and `up` after a host reboot. After: N-8.
+- `[~]` **S-6** iptables in the netguard netns, only the filter table (the n ([network.md](network.md)). Left: live `check` with the rebuilt netguard under Podman; confirm the iptables-legacy backend works next to netavark. After: N-8.
+- `[~]` **S-9** DNS: dns: [${DNS_SERVER}] on netguard (default 192.168.0.1) ([network.md](network.md)). Left: live: DNS resolves, gateway:53 open, other gateway ports closed. After: S-6.
+- `[~]` **S-10** "Host ip:port" exceptions -- a list in the netguard config, ([network.md](network.md)). Left: one live test: `ALLOW_HOST` opens only the given ip:port. After: S-6.
+- `[ ]` **M-1** Terms ([sandboxes.md](sandboxes.md)). Left: terms used consistently in code and docs once the M-17 rewrites are done. After: M-17.
+- `[ ]` **M-2** Engine install ([sandboxes.md](sandboxes.md)). Left: `install.sh` copies the whole engine and records the source path; `check` WARN; offline test M-19.
+- `[ ]` **M-3** The engine is developed in an ordinary sandbox ([sandboxes.md](sandboxes.md)). Left: drop `--env` (`/work/env`, X-10) once the engine itself lives in a sandbox. After: M-16.
+- `[ ]` **M-4** Sandbox directory, created by a script ([sandboxes.md](sandboxes.md)). Left: `agnt-snbx new` creating `DIR` (`agnt-snbx.conf`, generated `.env`, `.gitignore`, `sandbox-out/`), refusal of `DIR` inside `REPO`. After: M-5.
+- `[ ]` **M-5** Name = sandbox ID ([sandboxes.md](sandboxes.md)). Left: derive every host-side name from `NAME` in compose, CLI and gate; labels; name validation with offline test (interpolation verified by the spike).
+- `[ ]` **M-6** Registry ([sandboxes.md](sandboxes.md)). Left: registry, re-point with confirmation, `rm`, `--uninstall` refusal, refusal texts; offline tests. After: M-4.
+- `[ ]` **M-7** git-style CLI ([sandboxes.md](sandboxes.md)). Left: `agnt-snbx` CLI: walk-up to `agnt-snbx.conf`, `-C DIR`, per-sandbox and engine-wide subcommands, link in `~/.local/bin`. After: M-4, M-6.
+- `[ ]` **M-8** Image contract ([sandboxes.md](sandboxes.md)). Left: contract document extracted from the current image and scripts (implementation step 2); `check` verifies it.
+- `[ ]` **M-9** Distro-specific code only in environment recipes ([sandboxes.md](sandboxes.md)). Left: move distro-specific code into `environments/` and per-base adapters; offline grep test. After: M-8, M-10.
+- `[ ]` **M-10** Where environments live and how images are built ([sandboxes.md](sandboxes.md)). Left: `environments/tumbleweed`, engine-appended final stage (gate parts, hints, harden), image tags, task image on the same final stage. After: M-8.
+- `[ ]` **M-11** Agent harnesses are pluggable ([sandboxes.md](sandboxes.md)). Left: harness adapter boundary; hints rendered from one source; harness checks from the adapter. After: M-8.
+- `[ ]` **M-12** Several sandboxes up at the same time, in the unprivileged ` ([sandboxes.md](sandboxes.md)). Left: parallel `headless` run with per-sandbox `VNC_PORT`; `stop-host` for all sandboxes. After: M-5, M-13.
+- `[ ]` **M-13** Gate per sandbox ([sandboxes.md](sandboxes.md)). Left: one gate unit per sandbox (directory, container, window text with the sandbox name, `GATE_UI` from the config). After: M-5.
+- `[ ]` **M-14** Isolation between sandboxes ([sandboxes.md](sandboxes.md)). Left: `check` proves other sandboxes unreachable from inside; S-3 mount check by container target. After: M-12.
+- `[ ]` **M-15** Task container stays one, shared ([sandboxes.md](sandboxes.md)). Left: confirm the task container names and image are untouched by the renames. After: M-5.
+- `[ ]` **M-16** Migration of the current sandbox ([sandboxes.md](sandboxes.md)). Left: migration of the current sandbox to `ourgame` (volumes, remote, VS Code profile), old resources removed after the user's check. After: M-7, M-12, M-13.
+- `[ ]` **M-17** Rows of other files to rewrite ([sandboxes.md](sandboxes.md)). Left: rewrite the listed rows of other files as each step lands. After: M-16.
+- `[ ]` **M-18** Host agent hooks ([sandboxes.md](sandboxes.md)). Left: `task-hook` and `ask` rules for `agnt-snbx`. After: M-7.
+- `[ ]` **M-19** Tests ([sandboxes.md](sandboxes.md)). Left: offline tests per step; automatic two-sandbox test run by the user. After: M-7, M-12, M-14.
+- `[~]` **D-1** A single user dev (uid/gid 1000) for agents and VS Code. sud ([sudo-gate.md](sudo-gate.md)). Left: add checks for NOSETENV/empty env_keep (`sudo -l`) and a locked root password; setuid part already in `check`. After: N-8.
+- `[~]` **D-3** The container is disposable; what survives a rebuild - L-3, ([sudo-gate.md](sudo-gate.md)). Left: README says what survives a rebuild; one rebuild test (files in `/work` and `/home/dev` survive, changes outside are gone). After: N-8.
+- `[~]` **D-4** Agent login inside the container, stored in agnt-snbx-home ([sudo-gate.md](sudo-gate.md)). Left: live: Claude and OpenCode logins survive a rebuild; confirm OpenCode V2 XDG paths are under `/home/dev`. After: N-8.
+- `[~]` **G-1** The control point is a sudo approval plugin ([sudo-gate.md](sudo-gate.md)). Left: checks: caller's PYTHONPATH/PYTHONHOME ignored, `sudoedit` denied, `sudo -l`/`-v` do not reach the plugin; drop the pam_exec fallback text. After: N-8.
+- `[~]` **G-2** Data for the decision: argv, basename(argv[0]) (exactly sudo ([sudo-gate.md](sudo-gate.md)). Left: offline test of `_chain` (`/proc` exe, `?[pid]` fallback) and of sudoedit denial. After: G-3.
+- `[~]` **G-3** Auto-deny ([sudo-gate.md](sudo-gate.md)). Left: offline table test of `_auto_checks` for every rule (non-ASCII, lengths, options, shells/interpreters, realpath, owner, writable ancestor).
+- `[~]` **G-4** The gate plugin (lists, limits, timeouts - constants at the ([sudo-gate.md](sudo-gate.md)). Left: live N-4 run on the rebuilt image showing plugin/sudoers/sudo.conf/managed settings unmodified; decide on the PAM config hash. After: N-4.
+- `[~]` **G-5** Request ([sudo-gate.md](sudo-gate.md)). Left: offline test of request writing (O_EXCL/O_NOFOLLOW, rename, 128-bit nonce, printable reason from user_env). After: G-3.
+- `[~]` **G-6** Waiting ([sudo-gate.md](sudo-gate.md)). Left: live sequence: allow, timeout (short `SUDO_GATE_TIMEOUT`), daemon-rejected request = immediate deny, hint on each deny. After: G-9.
+- `[~]` **G-7** Auto-deny is notified ([sudo-gate.md](sudo-gate.md)). Left: check of timeout and gate-error hints and the `.denied` format; test that HINTS match the requirement text. After: G-6.
+- `[~]` **G-8** Directories ([sudo-gate.md](sudo-gate.md)). Left: live: tmpfs nosuid,nodev, requests rw / answers ro, orphaned-dir detection after relogin and `up` recreating dev. After: N-8.
+- `[~]` **G-9** File checks ([sudo-gate.md](sudo-gate.md)). Left: offline daemon test of request-file checks (symlink, FIFO, wrong owner, nonce mismatch) and immediate deny; live owner check under Podman.
+- `[~]` **G-11** Window ([sudo-gate.md](sudo-gate.md)). Left: short manual run: Enter/Esc/close = deny, Stop button, position/topmost over Weston, reason row incl. `(none given)`. After: N-8.
+- `[~]` **G-13** Manual pause ([sudo-gate.md](sudo-gate.md)). Left: daemon test with a fake engine: freeze/thaw flag, deny pending at start, old answers removed, pause failure = deny, junk in requests/.
+- `[~]` **G-17** Mode ([sudo-gate.md](sudo-gate.md)). Left: the user runs `tests/manual/gate-console-only.sh` (after `./install.sh`), PASS recorded in history.md.
+- `[ ]` **G-18** Agent reviewers - architecture only, not implemented ([sudo-gate.md](sudo-gate.md)). Left: deferred (open.md): scanner/decider agents later; keep the hooks (`show --json` untrusted, `by` field).
+- `[~]` **T-6** VS Code extensions (in the attached config): clangd, CMake T ([toolchain.md](toolchain.md)). Left: add a shader-language extension to the attached config (choose the extension ID).
+- `[~]` **T-7** Several agents -- worktree (L-4), each in its own tmux windo ([toolchain.md](toolchain.md)). Left: one recorded run of two agents in parallel worktrees and tmux windows. After: L-4.
+- `[~]` **T-8** Two images in layers ([toolchain.md](toolchain.md)). Left: full rebuild under Podman and `task check` recorded. After: N-8.
+- `[~]` **T-9** Rebuild without repeated downloads ([toolchain.md](toolchain.md)). Left: command to reset buildah cache mounts (to verify); rebuild timing under Podman. After: N-8.
+- `[ ]` **V-3** The main work scenario ([vscode.md](vscode.md)). Left: README Scenarios: VS Code inside the container as the first row; orchestration from the host as the second. After: D-7.
 <!-- /index -->
 
 Each file is self-contained within its subsystem. A new requirement goes into the file of its subsystem; if there is no such subsystem - a new file (its `# ` heading = the subsystem name). The table above is generated (`tools/req-status.py --write-index`, N-7), never edited by hand.

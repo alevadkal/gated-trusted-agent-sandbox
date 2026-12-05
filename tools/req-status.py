@@ -54,7 +54,8 @@ def load(d):
                 tm = TITLE.match(text.strip())
                 rows[rid] = {
                     "id": rid, "s": s, "where": where,
-                    "title": (tm[1] if tm and not tm[1].startswith("[") else re.sub(r"[*`]", "", text).strip())[:60].rstrip(" .:"),
+                    "title": (tm[1] if tm and not tm[1].startswith("[") else
+                              re.sub(r"[*`]", "", re.split(r"\*{0,2}Left:", text)[0]).strip())[:60].rstrip(" .:|"),
                     "left": lm[1].strip(" .*") if lm else None,
                     "after": ID.findall(am[1]) if am else [],
                 }
@@ -130,6 +131,13 @@ def table(d, rows):
         opn = "; ".join(f"`[{c}]` " + ", ".join(r["id"] for r in rs_ if r["s"] == c)
                         for c in "!~ " if any(r["s"] == c for r in rs_))
         out.append(f"| [{f}]({f}) | {head} | {done} | {opn} |")
+    out += ["", "**Open requirements** (ID, what it is, what is left; dependency order and graph:",
+            "`tools/req-status.py`, [deps.dot](deps.dot)):", ""]
+    for f in names:
+        for r in files.get(f, []):
+            if r["s"] != "x":
+                out.append(f"- `[{r['s']}]` **{r['id']}** " + (r["title"] + " " if r["title"] else "") + f"([{f}]({f})). "
+                           f"Left: {r['left'] or '?'}." + (f" After: {', '.join(r['after'])}." if r["after"] else ""))
     return out
 
 

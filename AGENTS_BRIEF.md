@@ -24,6 +24,10 @@ any other agent working on this repo.
   A model above the session's default only by the user's decision.
 - **Questions before actions**: if the user's message mixes a go-ahead with a question (especially
   legal or risk), answer the question first and act only after it is resolved.
+- **Never a bare ID for a human** (user 2026-12-05): wherever a person reads requirement IDs
+  (chat, reports, index, commit bodies), put a short description next to each ID, e.g.
+  "D-7 (host agent gives tasks to the inner agent)"; the index alone is not enough. The
+  generated index lists every open row with its title and `Left:`.
 - **Asking the user to verify something**: restate the requirement (ID + one line), exactly what
   they should see (text, where) and what each answer leads to; never a bare "did X appear?".
 - **Manual tests are minimized** (N-6) and run by the user; an agent never approves or denies
