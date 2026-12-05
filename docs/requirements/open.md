@@ -40,4 +40,5 @@ Items from the 4th review were incorporated into v0.6.
 - **Confirmation from the host console** -> G-15..G-17 (2026-12-05); agent reviewers -> G-18 (architecture only). Options kept for G-18: `allow <nonce> -- <argv>` with an argv check, so the Claude Code prompt shows the exact command being approved; `allow` that asks `/dev/tty`.
 - **Forwarding gate notifications to a phone** (request waiting, auto-deny). This is a channel to the outside: the notification carries only the fact and the time, without the command text. If done via an external service, then after the user chooses the service.
 - **Several repos in one sandbox** (e.g. a game and its engine library built together): push/fetch by repo name into `/work/NAME`. Deferred (user 2026-12-05): one sandbox = one project; another project = another sandbox from the same image (M-1).
-- **Task container per sandbox** (from that sandbox's image, M-12).
+- **Task container per sandbox** (from that sandbox's image, M-15).
+- **Nested containers (podman in podman) in a sandbox** (e.g. for developing the engine in a sandbox, M-3): rejected for now (user 2026-12-05): host-side parts (units, windows, `install.sh`) cannot be tested inside anyway, and nested user namespaces/`/dev/fuse`/relaxed seccomp weaken the boundary for every agent in that container.
