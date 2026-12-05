@@ -324,6 +324,12 @@ gate_inode_mismatch() {
     dev_ino=$(podman exec "$DEV" stat -c %i /run/sudo-gate/requests 2>/dev/null) || return 0
     [[ "$host_ino" != "$dev_ino" ]]
 }
+# L-5: under Podman a container another one depends on (netguard: dev/task join its user and
+# network namespaces) cannot be recreated while the dependent exists, so `compose up` fails when
+# netguard's config changed (e.g. HOST_IPS after a relogin). Stopped containers hold no state
+# (volumes do): if the main container exists but is not running, remove the project's containers.
+stopped() { podman container exists "$1" && ! podman inspect -f '{{.State.Running}}' "$1" | grep -qx true; }
+
 dev_stale() {
     podman inspect -f '{{.State.Running}}' "$DEV" 2>/dev/null | grep -q true || return 1
     gate_inode_mismatch && return 0
@@ -374,6 +380,7 @@ cmd_up() {
     start_gate
     [[ "$PROFILE" == display ]] && start_display
     build_base
+    stopped "$DEV" && { echo "sandbox: dev is stopped - removing the stopped containers (volumes stay)"; compose down --remove-orphans; }
     compose up -d --build --remove-orphans
     sync_git_identity
     if dev_stale; then
@@ -470,6 +477,7 @@ cmd_task() {
             # Via the dev compose, not podman build: same labels -> one image, no re-tagging
             # of agnt-snbx-netguard:latest back and forth between `up` and `task up`.
             compose build -q netguard
+            stopped "$TASK" && { echo "sandbox: the task container is stopped - removing it (volumes stay)"; task_compose down --remove-orphans; }
             task_compose up -d
             sync_git_identity "$TASK"
             echo "agnt-snbx-task is up: ./sandbox.sh task shell; for agents on the host: sandbox-task help" ;;
