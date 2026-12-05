@@ -76,20 +76,18 @@ digraph req {
   }
   subgraph cluster_10 { label="sudo-gate.md"; style=dashed;
     "D-4" [label="D-4\nAgent login inside the\ncontainer, stored in\nagnt-snbx-home", fillcolor=khaki1, tooltip="Left: OpenCode V2 XDG paths under `/home/dev`; a real Claude/OpenCode login surviving a rebuild (home volume survival verified by the N-8 run)"];
-    "G-13" [label="G-13\nManual pause", fillcolor=khaki1, tooltip="Left: daemon test with a fake engine: freeze/thaw flag, deny pending at start, old answers removed, pause failure = deny, junk in requests/"];
+    "G-13" [label="G-13\nManual pause", fillcolor=khaki1, tooltip="Left: `startup()` runs outside the `try` of `run()`: an ENOSPC while denying stale requests at startup would stop the daemon (found by the offline test author); the rest verified 2026-12-05 by `tests/test-gate-daemon-requests.py` (freeze flag, stale requests denied, old answers removed, pause failure = deny, junk and chmod 000 in requests/) and live freeze/thaw (N-8 run)"];
     "G-17" [label="G-17\nMode", fillcolor=khaki1, tooltip="Left: the user runs `tests/manual/gate-console-only.sh` (after `./install.sh`), PASS recorded in history.md"];
     "G-18" [label="G-18\nAgent reviewers - architecture\nonly, not implemented", fillcolor=gray90, tooltip="Left: deferred (open.md): scanner/decider agents later; keep the hooks (`show --json` untrusted, `by` field)"];
-    "G-3" [label="G-3\nAuto-deny", fillcolor=khaki1, tooltip="Left: offline table test of `_auto_checks` for every rule (non-ASCII, lengths, options, shells/interpreters, realpath, owner, writable ancestor)"];
     "G-4" [label="G-4\nThe gate plugin (lists,\nlimits, timeouts - constants\nat the", fillcolor=khaki1, tooltip="Left: live N-4 run on the rebuilt image showing plugin/sudoers/sudo.conf/managed settings unmodified; decide on the PAM config hash"];
+    "G-5" [label="G-5\nRequest", fillcolor=khaki1, tooltip="Left: offline test of request writing (O_EXCL/O_NOFOLLOW, rename, 128-bit nonce, printable reason from user_env)"];
+    "G-6" [label="G-6\nWaiting", fillcolor=khaki1, tooltip="Left: live sequence: allow, timeout (short `SUDO_GATE_TIMEOUT`), daemon-rejected request = immediate deny, hint on each deny"];
     "G-8" [label="G-8\nDirectories", fillcolor=khaki1, tooltip="Left: orphaned gate directory after a real logout/relogin: detected by `check`, fixed by `up`; mounts verified by the N-8 run"];
-    "G-9" [label="G-9\nFile checks", fillcolor=khaki1, tooltip="Left: offline daemon test of request-file checks (symlink, FIFO, wrong owner, nonce mismatch) and immediate deny; live owner check under Podman"];
     "D-1" [label="D-1\nA single user dev (uid/gid\n1000) for agents and VS Code.\nsud", fillcolor=khaki1, tooltip="Left: add checks for NOSETENV/empty env_keep (`sudo -l`) and a locked root password; setuid part already in `check`"];
     "G-1" [label="G-1\nThe control point is a sudo\napproval plugin", fillcolor=khaki1, tooltip="Left: checks: caller's PYTHONPATH/PYTHONHOME ignored, `sudoedit` denied, `sudo -l`/`-v` do not reach the plugin; drop the pam_exec fallback text"];
     "G-11" [label="G-11\nWindow", fillcolor=khaki1, tooltip="Left: short manual run: Enter/Esc/close = deny, Stop button, position/topmost over Weston, reason row incl. `(none given)`"];
-    "G-2" [label="G-2\nData for the decision: argv,\nbasename(argv[0]) (exactly\nsudo", fillcolor=khaki1, tooltip="Left: offline test of `_chain` (`/proc` exe, `?[pid]` fallback) and of sudoedit denial"];
-    "G-5" [label="G-5\nRequest", fillcolor=khaki1, tooltip="Left: offline test of request writing (O_EXCL/O_NOFOLLOW, rename, 128-bit nonce, printable reason from user_env)"];
-    "G-6" [label="G-6\nWaiting", fillcolor=khaki1, tooltip="Left: live sequence: allow, timeout (short `SUDO_GATE_TIMEOUT`), daemon-rejected request = immediate deny, hint on each deny"];
     "G-7" [label="G-7\nAuto-deny is notified", fillcolor=khaki1, tooltip="Left: check of timeout and gate-error hints and the `.denied` format; test that HINTS match the requirement text"];
+    "G-2" [label="G-2\nData for the decision: argv,\nbasename(argv[0]) (exactly\nsudo", fillcolor=khaki1, tooltip="Left: a live look at a real chain in the window; `_chain` and sudoedit denial verified offline by `tests/test-gate-plugin-rules.py`"];
   }
   subgraph cluster_11 { label="toolchain.md"; style=dashed;
     "T-10" [label="T-10\nPerformance measurement", fillcolor=gray90, tooltip="Left: the user's decision on `CAP_PERFMON`; then a live check that `perf record -g` of a test binary works in dev and `perf` on a host-wide event (`-a`) fails; T-2 and S-2 rewritten accordingly"];
@@ -107,9 +105,7 @@ digraph req {
   "X-6" -> "D-8";
   "N-8" -> "G-1";
   "N-8" -> "G-11";
-  "G-3" -> "G-2";
-  "G-3" -> "G-5";
-  "G-9" -> "G-6";
+  "G-6" -> "G-7";
   "M-8" -> "M-10";
   "M-8" -> "M-11";
   "M-5" -> "M-13";
@@ -126,7 +122,7 @@ digraph req {
   "D-7" -> "V-3";
   "A-3" -> "A-4";
   "O-4" -> "D-10";
-  "G-6" -> "G-7";
+  "G-11" -> "G-2";
   "M-5" -> "M-12";
   "M-13" -> "M-12";
   "M-4" -> "M-6";

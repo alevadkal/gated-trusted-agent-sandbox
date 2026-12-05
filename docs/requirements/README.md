@@ -72,7 +72,7 @@ What we protect, by priority:
 | [layout.md](layout.md) | Composition and layout | L-1..L-3, L-6 | `[~]` L-4, L-5 |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-7..S-9 | `[~]` S-6, S-10 |
 | [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes |  | `[ ]` M-1, M-2, M-3, M-4, M-5, M-6, M-7, M-8, M-9, M-10, M-11, M-12, M-13, M-14, M-15, M-16, M-17, M-18, M-19 |
-| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2..D-3, G-10, G-12, G-14..G-16 | `[~]` D-1, D-4, G-1, G-2, G-3, G-4, G-5, G-6, G-7, G-8, G-9, G-11, G-13, G-17; `[ ]` G-18 |
+| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2..D-3, G-3, G-9..G-10, G-12, G-14..G-16 | `[~]` D-1, D-4, G-1, G-2, G-4, G-5, G-6, G-7, G-8, G-11, G-13, G-17; `[ ]` G-18 |
 | [toolchain.md](toolchain.md) | Toolchain | T-1..T-5, T-8 | `[~]` T-6, T-7, T-9; `[ ]` T-10 |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |
@@ -137,16 +137,14 @@ What we protect, by priority:
 - `[~]` **D-1** A single user dev (uid/gid 1000) for agents and VS Code. sud ([sudo-gate.md](sudo-gate.md)). Left: add checks for NOSETENV/empty env_keep (`sudo -l`) and a locked root password; setuid part already in `check`. After: N-8.
 - `[~]` **D-4** Agent login inside the container, stored in agnt-snbx-home ([sudo-gate.md](sudo-gate.md)). Left: OpenCode V2 XDG paths under `/home/dev`; a real Claude/OpenCode login surviving a rebuild (home volume survival verified by the N-8 run).
 - `[~]` **G-1** The control point is a sudo approval plugin ([sudo-gate.md](sudo-gate.md)). Left: checks: caller's PYTHONPATH/PYTHONHOME ignored, `sudoedit` denied, `sudo -l`/`-v` do not reach the plugin; drop the pam_exec fallback text. After: N-8.
-- `[~]` **G-2** Data for the decision: argv, basename(argv[0]) (exactly sudo ([sudo-gate.md](sudo-gate.md)). Left: offline test of `_chain` (`/proc` exe, `?[pid]` fallback) and of sudoedit denial. After: G-3.
-- `[~]` **G-3** Auto-deny ([sudo-gate.md](sudo-gate.md)). Left: offline table test of `_auto_checks` for every rule (non-ASCII, lengths, options, shells/interpreters, realpath, owner, writable ancestor).
+- `[~]` **G-2** Data for the decision: argv, basename(argv[0]) (exactly sudo ([sudo-gate.md](sudo-gate.md)). Left: a live look at a real chain in the window; `_chain` and sudoedit denial verified offline by `tests/test-gate-plugin-rules.py`. After: G-11.
 - `[~]` **G-4** The gate plugin (lists, limits, timeouts - constants at the ([sudo-gate.md](sudo-gate.md)). Left: live N-4 run on the rebuilt image showing plugin/sudoers/sudo.conf/managed settings unmodified; decide on the PAM config hash. After: N-4.
 - `[~]` **G-5** Request ([sudo-gate.md](sudo-gate.md)). Left: offline test of request writing (O_EXCL/O_NOFOLLOW, rename, 128-bit nonce, printable reason from user_env). After: G-3.
 - `[~]` **G-6** Waiting ([sudo-gate.md](sudo-gate.md)). Left: live sequence: allow, timeout (short `SUDO_GATE_TIMEOUT`), daemon-rejected request = immediate deny, hint on each deny. After: G-9.
 - `[~]` **G-7** Auto-deny is notified ([sudo-gate.md](sudo-gate.md)). Left: check of timeout and gate-error hints and the `.denied` format; test that HINTS match the requirement text. After: G-6.
 - `[~]` **G-8** Directories ([sudo-gate.md](sudo-gate.md)). Left: orphaned gate directory after a real logout/relogin: detected by `check`, fixed by `up`; mounts verified by the N-8 run.
-- `[~]` **G-9** File checks ([sudo-gate.md](sudo-gate.md)). Left: offline daemon test of request-file checks (symlink, FIFO, wrong owner, nonce mismatch) and immediate deny; live owner check under Podman.
 - `[~]` **G-11** Window ([sudo-gate.md](sudo-gate.md)). Left: short manual run: Enter/Esc/close = deny, Stop button, position/topmost over Weston, reason row incl. `(none given)`. After: N-8.
-- `[~]` **G-13** Manual pause ([sudo-gate.md](sudo-gate.md)). Left: daemon test with a fake engine: freeze/thaw flag, deny pending at start, old answers removed, pause failure = deny, junk in requests/.
+- `[~]` **G-13** Manual pause ([sudo-gate.md](sudo-gate.md)). Left: `startup()` runs outside the `try` of `run()`: an ENOSPC while denying stale requests at startup would stop the daemon (found by the offline test author); the rest verified 2026-12-05 by `tests/test-gate-daemon-requests.py` (freeze flag, stale requests denied, old answers removed, pause failure = deny, junk and chmod 000 in requests/) and live freeze/thaw (N-8 run).
 - `[~]` **G-17** Mode ([sudo-gate.md](sudo-gate.md)). Left: the user runs `tests/manual/gate-console-only.sh` (after `./install.sh`), PASS recorded in history.md.
 - `[ ]` **G-18** Agent reviewers - architecture only, not implemented ([sudo-gate.md](sudo-gate.md)). Left: deferred (open.md): scanner/decider agents later; keep the hooks (`show --json` untrusted, `by` field).
 - `[~]` **T-6** VS Code extensions (in the attached config): clangd, CMake T ([toolchain.md](toolchain.md)). Left: add a shader-language extension to the attached config (choose the extension ID).

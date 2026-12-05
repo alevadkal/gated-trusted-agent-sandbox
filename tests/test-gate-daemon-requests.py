@@ -21,6 +21,7 @@ loader = importlib.machinery.SourceFileLoader("gate", path)
 spec = importlib.util.spec_from_loader("gate", loader)
 g = importlib.util.module_from_spec(spec)
 loader.exec_module(g)
+assert g.BASE.startswith(TMP + os.sep), f"refusing to run: gate dir {g.BASE} is not under {TMP}"
 
 fails = 0
 ME = os.getuid()
