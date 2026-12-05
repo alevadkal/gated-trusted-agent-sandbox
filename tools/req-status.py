@@ -10,8 +10,8 @@ Every row that is not [x] must say in its text:
 Usage:
   req-status.py [--dir DIR]           list of open rows in dependency order (ready first)
   req-status.py --graph [--dir DIR]   the same as a Mermaid graph (open rows, After edges)
-  req-status.py --dot [--dir DIR]     the same for Graphviz (clusters = files, color = status,
-                                      tooltip = Left): req-status.py --dot | dot -Tsvg > g.svg
+  req-status.py --dot [--dir DIR]     all rows for Graphviz (clusters = files, color = status,
+                                      done rows pale green, tooltip = Left): req-status.py --dot | dot -Tsvg > g.svg
   req-status.py --check [--dir DIR]   exit 1 on: open row without Left:, duplicate ID,
                                       After: naming an unknown ID, a dependency cycle, and an
                                       index (README.md table between the markers) that differs
@@ -153,11 +153,12 @@ def index_lines(d, rows):
 
 
 DOT = "deps.dot"                          # generated dependency graph of open rows (Graphviz)
-COLOR = {"~": "khaki1", " ": "gray90", "!": "salmon"}
+COLOR = {"x": "honeydew2", "~": "khaki1", " ": "gray90", "!": "salmon"}
 
 
 def dot(rows, seq):
-    """Graphviz text: open rows grouped by file, edge = prerequisite -> dependent."""
+    """Graphviz text: all rows grouped by file (open ones in dependency order first),
+    edge = prerequisite -> dependent."""
     def q(*lines):                          # quoted dot string, lines joined by \n
         return '"' + "\\n".join(t.replace("\\", "/").replace('"', "'") for t in lines) + '"'
 
@@ -174,22 +175,23 @@ def dot(rows, seq):
     nd = sum(1 for r in rows.values() if r["s"] == "x")
     out = ["digraph req {",
            '  rankdir=LR; node [shape=box, style="rounded,filled", fontsize=10];',
-           "  label=" + q(f"Open requirements only: {len(rows) - nd} of {len(rows)}; "
-                          f"{nd} done [x] are not drawn (see the index in README.md).",
-                          "Yellow [~] partial, gray [ ] not done, red [!] blocked.",
+           "  label=" + q(f"Requirements: {len(rows)}, done {nd}, open {len(rows) - nd}.",
+                          "Green [x] done, yellow [~] partial, gray [ ] not done, red [!] blocked.",
                           "Arrow A -> B: A must be done first. Hover a box: what is left.") + ";"]
+    keys = [k for k, _ in seq] + sorted(k for k in rows if rows[k]["s"] == "x")
     files = {}
-    for k, _ in seq:
+    for k in keys:
         files.setdefault(rows[k]["where"].split(":")[0], []).append(k)
     for n, (f, ks) in enumerate(sorted(files.items())):
         out.append(f"  subgraph cluster_{n} {{ label={q(f)}; style=dashed;")
         for k in ks:
             r = rows[k]
+            tip = "done" if r["s"] == "x" else "Left: " + (r["left"] or "?")
             out.append(f"    {q(k)} [label={q(k, *wrap(r['title']))}, fillcolor={COLOR[r['s']]}, "
-                       f"tooltip={q('Left: ' + (r['left'] or '?'))}];")
+                       f"tooltip={q(tip)}];")
         out.append("  }")
-    for k, deps in seq:
-        out += [f"  {q(a)} -> {q(k)};" for a in deps]
+    for k in keys:
+        out += [f"  {q(a)} -> {q(k)};" for a in rows[k]["after"] if a in rows]
     out.append("}")
     return "\n".join(out)
 
