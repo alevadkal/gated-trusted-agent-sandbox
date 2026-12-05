@@ -75,7 +75,6 @@ digraph req {
   }
   subgraph cluster_10 { label="sudo-gate.md"; style=dashed;
     "D-4" [label="D-4\nAgent login inside the\ncontainer, stored in\nagnt-snbx-home", fillcolor=khaki1, tooltip="Left: OpenCode V2 XDG paths under `/home/dev`; a real Claude/OpenCode login surviving a rebuild (home volume survival verified by the N-8 run)"];
-    "G-17" [label="G-17\nMode", fillcolor=khaki1, tooltip="Left: the user runs `tests/manual/gate-console-only.sh` (after `./install.sh`), PASS recorded in history.md"];
     "G-18" [label="G-18\nAgent reviewers - architecture\nonly, not implemented", fillcolor=gray90, tooltip="Left: deferred (open.md): scanner/decider agents later; keep the hooks (`show --json` untrusted, `by` field)"];
     "G-4" [label="G-4\nThe gate plugin (lists,\nlimits, timeouts - constants\nat the", fillcolor=khaki1, tooltip="Left: live N-4 run on the rebuilt image showing plugin/sudoers/sudo.conf/managed settings unmodified; decide on the PAM config hash"];
     "G-5" [label="G-5\nRequest", fillcolor=khaki1, tooltip="Left: offline test of request writing (O_EXCL/O_NOFOLLOW, rename, 128-bit nonce, printable reason from user_env)"];
