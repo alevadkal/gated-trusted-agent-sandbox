@@ -153,7 +153,7 @@ def index_lines(d, rows):
 
 
 DOT = "deps.dot"                          # generated dependency graph of open rows (Graphviz)
-COLOR = {"x": "honeydew2", "~": "khaki1", " ": "gray90", "!": "salmon"}
+COLOR = {"x": "\"#a8dca8\"", "~": "\"#ffe34d\"", " ": "gray90", "!": "salmon"}
 
 
 def dot(rows, seq):
