@@ -9,6 +9,19 @@ bad()  { printf '  \e[31mFAIL\e[0m %s\n' "$*"; fails=$((fails+1)); }
 
 tcp_open() { timeout 3 bash -c "exec 3<>/dev/tcp/$1/$2" 2>/dev/null; }
 expect_closed() { if tcp_open "$1" "$2"; then bad "reachable $1:$2 (must be closed)"; else ok "closed $1:$2"; fi; }
+# expect_closed_all IP:PORT...: probes in parallel (each up to 3 s), results in the given order.
+# The timeout is not lowered for speed: a slow open port would then pass as "closed".
+expect_closed_all() {
+    local d t i=0; d=$(mktemp -d)
+    for t in "$@"; do ( tcp_open "${t%:*}" "${t##*:}" && : >"$d/$i" ) & i=$((i+1)); done
+    wait
+    i=0
+    for t in "$@"; do
+        if [[ -e "$d/$i" ]]; then bad "reachable $t (must be closed)"; else ok "closed $t"; fi
+        i=$((i+1))
+    done
+    rm -rf "$d"
+}
 expect_open()   { if tcp_open "$1" "$2"; then ok "reachable $1:$2"; else bad "unreachable $1:$2 (must be open)"; fi; }
 
 echo "== Container boundary"
@@ -38,12 +51,12 @@ cred=$(printf 'protocol=https\nhost=github.com\n\n' | GIT_TERMINAL_PROMPT=0 git 
 echo "== Network: host and LAN closed"
 gw=$(ip -4 route show default | awk '{print $3; exit}')
 # HOST_PORTS: TCP ports the host listens on beyond loopback (found by sandbox.sh via ss).
+targets=()
 for port in ${HOST_PORTS:-22}; do
-    expect_closed "$gw" "$port"
-    for ip in ${HOST_IPS:-}; do expect_closed "$ip" "$port"; done
+    targets+=("$gw:$port")
+    for ip in ${HOST_IPS:-}; do targets+=("$ip:$port"); done
 done
-expect_closed "${DNS_SERVER:-192.168.0.1}" 80
-expect_closed 172.17.0.1 22
+expect_closed_all "${targets[@]}" "${DNS_SERVER:-192.168.0.1}:80" 172.17.0.1:22
 
 echo "== Network: DNS and internet open"
 expect_open "${DNS_SERVER:-192.168.0.1}" 53

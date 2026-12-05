@@ -53,6 +53,10 @@ stopped dev, `stop-host`/`up`; volumes stay), creates and removes a test branch 
 `/work/n8<pid>.marker`, `/home/dev/.n8<pid>.marker`. It ends with the sandbox up in the profile
 from `.env`. **No gate request is approved** (only the auto-denied `sudo` of `check`).
 
+**Who runs it:** the user, or an agent after the user confirms the whole run (it approves no gate
+request and does not touch the home directory, N-6). Each command line shows its time, each step
+its total.
+
 **Needs:** the sandbox images buildable (internet), `.env` set up. `--display`: also the
 `display` profile (a Weston window opens; run it at the desk). No questions are asked; logs of
 every command go to `sandbox-out/n8-<date>/`.

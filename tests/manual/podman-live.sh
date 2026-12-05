@@ -1,5 +1,6 @@
 #!/bin/bash
-# Manual test (no questions, run by the user): live verification pass after the Podman switch (N-8).
+# Live test (no questions; the user or, with the user's confirmation of the whole run, an agent
+# runs it): live verification pass after the Podman switch (N-8).
 # Description: tests/manual/README.md. Run on the host: tests/manual/podman-live.sh [--display]
 # It drives podman/systemd on the host (every podman call of an agent prompts the user, H-5),
 # recreates the containers (volumes stay) and leaves the sandbox up in the profile from .env.
@@ -14,13 +15,18 @@ mkdir -p "$LOG"
 pass=0 fail=0
 ok()   { echo "  PASS $*"; pass=$((pass + 1)); }
 bad()  { echo "  FAIL $*"; fail=$((fail + 1)); }
-step() { echo; echo "=== $*"; }
+STEP_T=
+step() {        # prints how long the previous step took, then the new header
+    [[ -n "$STEP_T" ]] && echo "  (step: $((SECONDS - STEP_T)) s)"
+    STEP_T=$SECONDS; echo; echo "=== $*"
+}
 cx()   { podman exec -u dev "$DEV" bash -c "$1"; }          # command in dev as dev
 check_log() {   # check_log NAME CMD...: run, keep the output, PASS/FAIL by exit code + FAIL lines
     local name=$1; shift
-    "$@" >"$LOG/$name.log" 2>&1; local rc=$?
+    local t0=$SECONDS
+    "$@" 2>&1 | sed 's/\x1b\[[0-9;]*m//g' >"$LOG/$name.log"; local rc=${PIPESTATUS[0]}
     local nf; nf=$(grep -c ' FAIL' "$LOG/$name.log")
-    [[ $rc -eq 0 && $nf -eq 0 ]] && ok "$name: no FAIL ($(grep -c ' OK\| PASS' "$LOG/$name.log") OK)" \
+    [[ $rc -eq 0 && $nf -eq 0 ]] && ok "$name: no FAIL ($(grep -c '^ *\(OK\|PASS\)' "$LOG/$name.log") OK, $((SECONDS - t0)) s)" \
         || { bad "$name: rc=$rc, FAIL lines:"; grep ' FAIL' "$LOG/$name.log" | sed 's/^/      /'; }
 }
 
@@ -37,9 +43,7 @@ PROFILE0=$(sed -n 's/^PROFILE=//p' .env 2>/dev/null); PROFILE0=${PROFILE0:-headl
 trap cleanup EXIT
 
 step "1. Build and start (N-4 rebuilt reference, T-8 two images, L-5 lifecycle)"
-t0=$SECONDS
-check_log up ./sandbox.sh up
-echo "  (up took $((SECONDS - t0)) s; T-9: cached rebuild time)"
+check_log up ./sandbox.sh up        # its time = T-9 cached rebuild time
 
 step "2. sandbox.sh check (N-3 checks inside dev, S-2 caps/no engine socket, S-6/S-9 netguard and DNS, N-4 root reference, G-8 gate dir)"
 check_log check ./sandbox.sh check
@@ -70,8 +74,6 @@ cid="$(cx 'git config user.name') <$(cx 'git config user.email')>"
 pin=$(sed -n 's/^ARG OPENCODE_VERSION=//p' container/Dockerfile.base)
 ver=$(cx 'opencode --version 2>/dev/null' | tr -d '\r' | tail -1)
 [[ -n "$pin" && "$ver" == *"$pin"* ]] && ok "O-1 opencode $ver = pin $pin" || bad "O-1 opencode '$ver', pin '$pin'"
-cx 'test -d /work/trees' && ok "L-4 /work/trees exists" || bad "L-4 /work/trees missing (run ./sandbox.sh init once)"
-cx 'test -d /work/main/.git' && ok "L-4 /work/main is a git repo" || echo "  INFO L-4 /work/main not initialized yet (./sandbox.sh init): not a failure"
 
 step "6. Exchange round trip via the environment repo (X-2 git transport, L-1 init/push/fetch --env, D-6 author)"
 check_log init-env ./sandbox.sh init --env
@@ -80,6 +82,8 @@ check_log fetch-env ./sandbox.sh fetch --env
 want=$(tail -1 "$LOG/commit.txt")
 got=$(git rev-parse -q --verify "refs/remotes/sandbox/$TAG" 2>/dev/null)
 [[ -n "$got" && "$got" == "$want" ]] && ok "X-2 commit from the container arrived as sandbox/$TAG" || bad "X-2 sandbox/$TAG = '$got', container commit '$want'"
+cx 'test -d /work/trees' && ok "L-4 /work/trees exists (created by init)" || bad "L-4 /work/trees missing after init"
+cx 'test -d /work/main/.git' && ok "L-4 /work/main is a git repo" || echo "  INFO L-4 /work/main not initialized yet (./sandbox.sh init): not a failure"
 author=$(git log -1 --format='%an <%ae>' "refs/remotes/sandbox/$TAG" 2>/dev/null)
 [[ "$author" == "$host_id" ]] && ok "D-6 agent commit author = host user" || bad "D-6 author '$author'"
 
@@ -97,6 +101,7 @@ check_log pull ./sandbox.sh pull-files "inbox/$TAG"
     && ok "X-6 pulled: file present, no symlink, no setuid" || bad "X-6 pulled: $(ls -la "sandbox-out/$TAG" 2>&1 | tr '\n' ' ')"
 ./sandbox.sh pull-files ../etc >/dev/null 2>&1 && bad "X-6 path with .. accepted" || ok "X-6 path with .. rejected"
 ./sandbox.sh pull-files /etc >/dev/null 2>&1 && bad "X-6 absolute path accepted" || ok "X-6 absolute path rejected"
+cx "rm -rf /work/inbox/$TAG"      # the setuid test file would (rightly) fail the final check (N-4)
 
 step "8. Manual pause (G-13 freeze/thaw, N-2 subcommands)"
 ./sandbox.sh freeze >/dev/null 2>&1
@@ -119,7 +124,7 @@ podman stop -t 5 "$DEV" >/dev/null 2>&1
 check_log up-after-stop ./sandbox.sh up
 [[ $(podman inspect -f '{{.State.Running}}' "$DEV") == true ]] && ok "L-5 dev running again after up" || bad "L-5 dev not running"
 
-step "11. stop-host and back (N-2, H-2 host units)"
+step "11. stop-host and back (N-2, H-2 host units), final check"
 check_log stop-host ./sandbox.sh stop-host
 check_log up-after-stop-host ./sandbox.sh up
 check_log check-final ./sandbox.sh check
@@ -133,5 +138,5 @@ else
     echo; echo "  INFO profile display skipped (A-3): run with --display at the desk"
 fi
 
-step "Result: $pass passed, $fail failed"
+step "Result: $pass passed, $fail failed (total $SECONDS s)"
 [[ $fail -eq 0 ]]
