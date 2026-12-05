@@ -71,7 +71,7 @@ What we protect, by priority:
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
 | [layout.md](layout.md) | Composition and layout | L-1..L-3, L-6 | `[~]` L-4, L-5 |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-7..S-9 | `[~]` S-6, S-10 |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-3, M-5..M-6, M-15..M-16 | `[~]` M-4, M-7, M-13; `[ ]` M-1, M-2, M-8, M-9, M-10, M-11, M-12, M-14, M-17, M-18, M-19, M-20, M-21 |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-3, M-5..M-6, M-12, M-14..M-16 | `[~]` M-4, M-7, M-13, M-18, M-19; `[ ]` M-1, M-2, M-8, M-9, M-10, M-11, M-17, M-20, M-21 |
 | [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2..D-3, G-3, G-9..G-10, G-12..G-17 | `[~]` D-1, D-4, G-1, G-2, G-4, G-5, G-6, G-7, G-8, G-11; `[ ]` G-18 |
 | [toolchain.md](toolchain.md) | Toolchain | T-1..T-5, T-8, T-10 | `[~]` T-6, T-7, T-9 |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
@@ -126,12 +126,10 @@ What we protect, by priority:
 - `[ ]` **M-9** Distro-specific code only in environment recipes ([sandboxes.md](sandboxes.md)). Left: move distro-specific code into `environments/` and per-base adapters; offline grep test. After: M-8, M-10.
 - `[ ]` **M-10** Where environments live and how images are built ([sandboxes.md](sandboxes.md)). Left: `environments/tumbleweed`, engine-appended final stage (gate parts, hints, harden), image tags, task image on the same final stage. After: M-8.
 - `[ ]` **M-11** Agent harnesses are pluggable ([sandboxes.md](sandboxes.md)). Left: harness adapter boundary; harness checks from the adapter. After: M-8.
-- `[ ]` **M-12** Several sandboxes up at the same time, in the unprivileged ` ([sandboxes.md](sandboxes.md)). Left: parallel `headless` run with per-sandbox `VNC_PORT`; `stop-host` for all sandboxes. After: M-5, M-13.
-- `[~]` **M-13** Gate per sandbox ([sandboxes.md](sandboxes.md)). Left: `GATE_UI` from `agnt-snbx.conf` (M-4; today the engine repo's `agnt-snbx.conf`), `gate watch --all` (M-7); the window text is not tested live (user: assumed, no test). After: M-4, M-7.
-- `[ ]` **M-14** Isolation between sandboxes ([sandboxes.md](sandboxes.md)). Left: `check` proves other sandboxes unreachable from inside; S-3 mount check by container target. After: M-12.
+- `[~]` **M-13** Gate per sandbox ([sandboxes.md](sandboxes.md)). Left: `gate watch --all` (M-7); the window text is not tested live (user: assumed, no test). After: M-4, M-7.
 - `[ ]` **M-17** Rows of other files to rewrite ([sandboxes.md](sandboxes.md)). Left: the other listed rows, as each step lands. After: M-16.
-- `[ ]` **M-18** Host agent hooks ([sandboxes.md](sandboxes.md)). Left: `task-hook` and `ask` rules for `agnt-snbx`. After: M-7.
-- `[ ]` **M-19** Tests ([sandboxes.md](sandboxes.md)). Left: offline tests per step; automatic two-sandbox test run by the user. After: M-7, M-12, M-14.
+- `[~]` **M-18** Host agent hooks ([sandboxes.md](sandboxes.md)). Left: the user's `ask` rule `Bash(agnt-snbx root:*)` in `~/.claude/settings.json` (a second layer; not edited by agents). After: M-7.
+- `[~]` **M-19** Tests ([sandboxes.md](sandboxes.md)). Left: M-2 and M-11 offline tests; tests per built-in recipe (M-21). After: M-7, M-12, M-14.
 - `[ ]` **M-20** Test sandbox for gate tests ([sandboxes.md](sandboxes.md)). Left: the `test` sandbox, gate tests moved to it (`tests/manual/gate-console-only.sh` still has the old names `agnt-snbx-dev`/`agnt-snbx-sudo-gate` and does not run until then: it is approved at a commit, N-6), the volume/login check. After: M-13, M-12.
 - `[ ]` **M-21** Terms and structure cleanup ([sandboxes.md](sandboxes.md)). Left: rename in requirements and code; split `sandbox.sh` when step 4 lands. After: M-4.
 - `[~]` **D-1** A single user dev (uid/gid 1000) for agents and VS Code. sud ([sudo-gate.md](sudo-gate.md)). Left: add checks for NOSETENV/empty env_keep (`sudo -l`) and a locked root password; setuid part already in `check`. After: N-8.

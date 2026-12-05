@@ -449,6 +449,31 @@ write_vars() {
     } > "$VARS.tmp" && mv "$VARS.tmp" "$VARS"
 }
 
+# S-5/M-12: the user picks the noVNC port per sandbox (VNC_WEB_PORT); the engine does not.
+check_port() {
+    local port=${VNC_WEB_PORT:-6080}
+    podman port "$NETGUARD" 2>/dev/null | grep -q "127.0.0.1:$port\$" && return 0   # ours already
+    ss -Htln "sport = :$port" | grep -q . || return 0
+    die "noVNC port $port is taken (another sandbox: agnt-snbx list, or another program): set another VNC_WEB_PORT in $CONF"
+}
+
+# M-14: what `check` must find closed from inside: other running sandboxes' netguard addresses
+# (noVNC listens on 6080 there) and the host noVNC ports of all other registered sandboxes.
+OTHER_IPS='' OTHER_PORTS=''
+other_sandboxes() {
+    local link n port ips
+    for link in "$REG"/*; do
+        [[ -L "$link" ]] || continue
+        n=${link##*/}
+        [[ "$n" == "$NAME" ]] && continue
+        OTHER_IPS+=" $(podman inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "agnt-snbx-$n-netguard" 2>/dev/null || true)"
+        port=$(sed -n 's/^VNC_WEB_PORT=//p' "$(readlink "$link")/agnt-snbx.conf" 2>/dev/null | tail -1)
+        OTHER_PORTS+=" ${port:-6080}"
+    done
+    read -ra ips <<< "$OTHER_IPS"; OTHER_IPS="${ips[*]}"     # one space between
+    OTHER_PORTS=$(tr ' ' '\n' <<< "$OTHER_PORTS" | sort -un | paste -sd' ')
+}
+
 cmd_up() {
     local profile=${1:-}
     [[ -n "$profile" ]] && set_conf PROFILE "$profile"
@@ -458,6 +483,7 @@ cmd_up() {
         *) die "unknown profile '$PROFILE'" ;;
     esac
     write_vars
+    check_port
     start_gate
     [[ "$PROFILE" == display ]] && start_display
     build_base
@@ -511,8 +537,10 @@ cmd_thaw() {
 # and passed via stdin so the agent cannot substitute it.
 cmd_check() {
     load_env
+    other_sandboxes
     local rc=0
-    podman exec -i -u dev -e HOST_IPS="$(host_ips)" -e HOST_PORTS="$(host_ports)" -e DNS_SERVER="$DNS_SERVER" -e CHECK_PROFILE=dev \
+    podman exec -i -u dev -e HOST_IPS="$(host_ips)" -e HOST_PORTS="$(host_ports)" -e DNS_SERVER="${DNS_SERVER:-192.168.0.1}" -e CHECK_PROFILE=dev \
+        -e CHECK_NAME="$NAME" -e OTHER_IPS="$OTHER_IPS" -e OTHER_PORTS="$OTHER_PORTS" \
         -e PULSE_RAW_TEST="$(cat "$ROOT/container/pulse-raw-record.py")" "$DEV" \
         bash -s < "$ROOT/container/check-sandbox.sh" || rc=1
     podman exec -i -u 0 "$DEV" bash -s < "$ROOT/container/check-root.sh" || rc=1
@@ -590,8 +618,10 @@ cmd_task() {
         shell) exec podman exec -it -u dev -w /work "$TASK" bash -c 'umask 022; exec tmux new -A -s task' ;;
         check)
             task_vars
+            other_sandboxes
             local rc=0
             podman exec -i -u dev -e HOST_IPS="$(host_ips)" -e HOST_PORTS="$(host_ports)" -e DNS_SERVER="$DNS_SERVER" -e CHECK_PROFILE=task \
+                -e OTHER_IPS="$OTHER_IPS" -e OTHER_PORTS="$OTHER_PORTS" \
                 "$TASK" bash -s < "$ROOT/container/check-sandbox.sh" || rc=1
             podman exec -i -u 0 "$TASK" bash -s < "$ROOT/container/check-root.sh" || rc=1
             return $rc ;;

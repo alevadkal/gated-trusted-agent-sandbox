@@ -85,3 +85,20 @@ every command go to `SANDBOX_DIR/sandbox-out/n8-<date>/`.
 
 Not covered (stay `[~]` with their own `Left:`): G-1 extra plugin checks, G-11 window details,
 D-1 `sudo -l` view, S-12 extra credential checks, S-1 interactive `shell`.
+
+## multi-sandbox.sh -- several sandboxes at once (M-12, M-14, M-19), fully automatic
+
+**Run:** `tests/manual/multi-sandbox.sh` (no arguments; other sandboxes such as `ourgame` may stay up).
+
+**Changes your environment:** creates two throwaway sandboxes `t<random>a`/`t<random>b` in a temporary
+directory with free noVNC ports, starts them in `headless` (own gate daemons), runs `check` in both,
+tries `up` with a taken port, then `rm` of both (containers, volumes, network, gate units, registry
+entries). **No gate request is approved**, so an agent may run it like the N-8 run.
+
+| Step | Requirements (what) |
+|---|---|
+| 1 `new`, `up` x2 | M-4 (sandbox directory), M-12 (own `VNC_WEB_PORT`) |
+| 2 names and labels | M-5 (derived names, `agnt-snbx.sandbox` label), M-13 (gate daemon per sandbox) |
+| 3 `check` x2 | M-14 (other sandbox closed, mounts of this sandbox only), S-5 (noVNC on its own port) |
+| 4 taken port | M-12 (`up` refuses with a hint, the other sandbox keeps running) |
+| 5 `list`, `rm` | M-6 (`rm` removes everything but the directory), M-7 (`list`) |

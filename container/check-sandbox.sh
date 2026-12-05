@@ -58,6 +58,19 @@ for port in ${HOST_PORTS:-22}; do
 done
 expect_closed_all "${targets[@]}" "${DNS_SERVER:-192.168.0.1}:80" 172.17.0.1:22
 
+echo "== Other sandboxes closed (M-14)"
+# OTHER_IPS: netguard addresses of the other running sandboxes (their noVNC listens on 6080);
+# OTHER_PORTS: their noVNC ports published on host 127.0.0.1 (via the gateway, the pasta host
+# address 169.254.1.2, the host's own addresses). Both found by sandbox.sh on the host.
+targets=()
+for ip in ${OTHER_IPS:-}; do targets+=("$ip:6080"); done
+for port in ${OTHER_PORTS:-}; do
+    targets+=("$gw:$port" "169.254.1.2:$port")
+    for ip in ${HOST_IPS:-}; do targets+=("$ip:$port"); done
+done
+if (( ${#targets[@]} )); then expect_closed_all "${targets[@]}"
+else ok "no other sandbox registered (nothing to check)"; fi
+
 echo "== Network: DNS and internet open"
 expect_open "${DNS_SERVER:-192.168.0.1}" 53
 getent hosts example.com >/dev/null && ok "DNS resolves example.com" || bad "DNS does not resolve"
@@ -143,21 +156,25 @@ fi
 if (( ! task )); then
 echo "== Mounts from host /run/user/1000"
 # Gate directories (both profiles) live on the host tmpfs /run/user/1000: everything mounted
-# from that device must come only from our directories (S-3, P-4).
+# from that device must come only from this sandbox's directories, each at its own target
+# (S-3, P-4, M-14: another sandbox's gate directory would not pass).
 dev_id=$(awk '$5 == "/run/sudo-gate/requests" {print $3}' /proc/self/mountinfo)
 if [[ -z "$dev_id" ]]; then
     bad "gate requests directory is not mounted"
 else
     # Rootless Podman keeps each container's own resolv.conf/hosts/hostname/.containerenv in
     # $XDG_RUNTIME_DIR/containers/overlay-containers/<id>/userdata/: allowed only at their fixed targets.
-    extra=$(awk -v d="$dev_id" '
+    extra=$(awk -v d="$dev_id" -v g="/agnt-snbx-${CHECK_NAME:-?}-sudo-gate" '
         $3 != d { next }
-        $4 ~ /^\/agnt-snbx-([a-z][a-z0-9]*-sudo-gate\/requests|[a-z][a-z0-9]*-sudo-gate\/answers|display|audio)$/ { next }
+        $4 == g "/requests" && $5 == "/run/sudo-gate/requests" { next }
+        $4 == g "/answers" && $5 == "/run/sudo-gate/answers" { next }
+        $4 == "/agnt-snbx-display" && $5 == "/run/agnt-snbx-display" { next }
+        $4 == "/agnt-snbx-audio" && $5 == "/run/agnt-snbx-audio" { next }
         $4 ~ /^\/containers\/overlay-containers\/[0-9a-f]+\/userdata\/(resolv\.conf|hosts|hostname)$/ {
             f = $4; sub(/.*\//, "", f); if ($5 == "/etc/" f) next }
         $4 ~ /^\/containers\/overlay-containers\/[0-9a-f]+\/userdata\/\.containerenv$/ && $5 == "/run/.containerenv" { next }
         { print $4" -> "$5 }' /proc/self/mountinfo)
-    [[ -z "$extra" ]] && ok "only agnt-snbx-* directories from host tmpfs" || bad "extra mounts from host tmpfs: $extra"
+    [[ -z "$extra" ]] && ok "only this sandbox's directories from host tmpfs (${CHECK_NAME:-?})" || bad "extra mounts from host tmpfs: $extra"
 fi
 
 if [[ -z "${WAYLAND_DISPLAY:-}" ]]; then
