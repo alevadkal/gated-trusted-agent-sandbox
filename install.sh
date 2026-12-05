@@ -73,7 +73,8 @@ case "${1:-}" in
         link "$HOST_HOME/task/sandbox-task" "$BIN_LINK"
         link "$HOST_HOME/skills/sandbox-task" "$SKILL_LINK"
         hooks add
-        echo "installed: $HOST_HOME -> $(readlink -f "$HOST_HOME")"
+        if [[ -L "$HOST_HOME" ]]; then echo "installed: $HOST_HOME -> $(readlink -f "$HOST_HOME") (link)"
+        else echo "installed: $HOST_HOME (copy of $ROOT/host)"; fi
         command -v sandbox-task >/dev/null || echo "note: ~/.local/bin is not on PATH (task-hook needs sandbox-task there)"
         echo "restart Claude Code sessions to pick up the hooks; then ./sandbox.sh up" ;;
     --uninstall)
