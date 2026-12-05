@@ -4,7 +4,10 @@
 # Running it last covers setuid binaries brought in by any package above (fuse3 -> fusermount3).
 set -euo pipefail
 find / -xdev -type f -perm /6000 ! -path /usr/bin/sudo -exec chmod ug-s {} +
-getcap -r / 2>/dev/null | awk '{print $1}' | xargs -r -n1 setcap -r
+# getcap prints "PATH CAPS": drop the last field only, so paths with spaces stay whole.
+getcap -r / 2>/dev/null | sed 's/ [^ ]*$//' | xargs -r -d '\n' -n1 setcap -r
+caps=$(getcap -r / 2>/dev/null) || true
+[[ -z "$caps" ]] || { echo "harden: file capabilities left:"; echo "$caps"; exit 1; }
 find / -xdev -type f -perm /6000 | sort > /usr/share/agnt-snbx/setuid.txt
 # The reference must be exactly "sudo only": otherwise the build fails (a missed file would
 # silently become part of the reference and N-4 would pass).

@@ -12,7 +12,7 @@ RUN --mount=type=cache,target=/var/cache/zypp,sharing=locked \
  && zypper --non-interactive install -y --no-recommends \
       # base
       sudo sudo-plugin-python tmux git-core ripgrep fd findutils rsync diffutils procps iproute2 bind-utils which less vim \
-      tar gzip unzip curl ca-certificates-mozilla libcap-progs \
+      tar gzip unzip curl ca-certificates-mozilla libcap-progs ShellCheck \
       # C/C++ (T-2)
       gcc gcc-c++ clang clang-tools lldb gdb cmake ninja meson make pkgconf \
       mold ccache valgrind perf strace ltrace \

@@ -22,8 +22,8 @@ request() {
 }
 # wait_nonce: nonce of the request being asked (up to 20 s)
 wait_nonce() {
-    local i n
-    for i in {1..100}; do
+    local n
+    for _ in {1..100}; do
         n=$("${GATE[@]}" list 2>/dev/null | awk 'NR==1 {print $1}')
         [[ -n "$n" ]] && { echo "$n"; return 0; }
         sleep 0.2

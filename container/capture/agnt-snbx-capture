@@ -81,7 +81,8 @@ display_up() { # WxH
 audio_up() {
     alive pipewire-pulse && [ -S "$PULSE_SOCK" ] && return 0
     [ -d "$DATA/pipewire.conf.d" ] || die "config drop-ins not found in $DATA"
-    mkdir -p -m 700 "$STATE/pw" "$PULSE_DIR" "$STATE/xdg/pipewire" "$STATE/xdg/wireplumber"
+    mkdir -p "$STATE/pw" "$PULSE_DIR" "$STATE/xdg/pipewire" "$STATE/xdg/wireplumber"
+    chmod 700 "$STATE" "$STATE/pw" "$PULSE_DIR" "$STATE/xdg" "$STATE/xdg/pipewire" "$STATE/xdg/wireplumber"   # also if they exist
     rm -rf "$STATE/xdg/pipewire/pipewire.conf.d" "$STATE/xdg/wireplumber/wireplumber.conf.d"
     cp -r "$DATA/pipewire.conf.d" "$STATE/xdg/pipewire/"
     cp -r "$DATA/wireplumber.conf.d" "$STATE/xdg/wireplumber/"
@@ -99,7 +100,7 @@ audio_up() {
 }
 
 cmd_up() {
-    mkdir -p -m 700 "$STATE"
+    mkdir -p "$STATE" && chmod 700 "$STATE"
     display_up "${1:-1920x1080}"
     audio_up
 }

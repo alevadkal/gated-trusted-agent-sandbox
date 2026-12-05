@@ -8,7 +8,6 @@
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 DEV=agnt-snbx-dev
-TASK=agnt-snbx-task
 TAG=n8$$
 LOG=sandbox-out/n8-$(date +%Y%m%d-%H%M%S)
 mkdir -p "$LOG"

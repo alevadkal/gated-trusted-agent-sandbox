@@ -56,7 +56,7 @@ load_env() {
 # Two repos can be exchanged: the game repo (default, $GAME_REPO <-> /work/main) and,
 # with --env, this environment repo ($ROOT <-> /work/env, L-1). Agent branches of the
 # env repo change the sandbox itself: review them with extra care.
-REPO= CDIR= SANDBOX_URL=
+REPO='' CDIR='' SANDBOX_URL=''
 
 select_repo() {           # sets REPO/CDIR/SANDBOX_URL; returns 0 if --env was consumed
     if [[ "${1:-}" == --env ]]; then
@@ -288,8 +288,7 @@ start_gate() {
         systemctl --user stop "$GATE_UNIT"
     fi
     run_unit "$GATE_UNIT" --setenv=GATE_UI="$ui" "$HOST_HOME/sudo-gate/agnt-snbx-sudo-gate"
-    local i
-    for i in {1..50}; do
+    for _ in {1..50}; do
         [[ -d "$GATE_DIR/requests" && -d "$GATE_DIR/answers" ]] && return 0
         sleep 0.1
     done
@@ -300,7 +299,7 @@ start_gate() {
 DISPLAY_DIR="$XDG_RUNTIME_DIR/agnt-snbx-display"
 AUDIO_DIR="$XDG_RUNTIME_DIR/agnt-snbx-audio"
 start_display() {
-    mkdir -p -m 700 "$DISPLAY_DIR" "$AUDIO_DIR"
+    mkdir -p "$DISPLAY_DIR" "$AUDIO_DIR" && chmod 700 "$DISPLAY_DIR" "$AUDIO_DIR"   # also if they exist
     # No --debug (debug/screenshot protocols), kiosk: clients fill the whole window.
     run_unit agnt-snbx-weston.service --setenv=XDG_RUNTIME_DIR="$DISPLAY_DIR" \
         /usr/bin/weston --backend=x11 --renderer=gl --shell=kiosk --socket=agnt-snbx-wayland \
@@ -308,8 +307,7 @@ start_display() {
     # A-1: separate pipewire-pulse, no modules, no recording.
     run_unit agnt-snbx-pulse.service --setenv=PULSE_RUNTIME_PATH="$AUDIO_DIR" \
         /usr/bin/pipewire-pulse -c "$HOST_HOME/pulse/pipewire-pulse-agnt-snbx.conf"
-    local i
-    for i in {1..50}; do
+    for _ in {1..50}; do
         [[ -S "$DISPLAY_DIR/agnt-snbx-wayland" && -S "$AUDIO_DIR/native" ]] && return 0
         sleep 0.1
     done

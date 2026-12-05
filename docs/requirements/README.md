@@ -65,7 +65,7 @@ What we protect, by priority:
 | [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-5..D-6 | `[~]` D-7, D-8, D-9, D-10, O-1, O-2, O-3, O-4, O-6; `[ ]` D-11, O-5, O-7, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-2 | `[~]` A-3; `[ ]` A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-2..S-5, S-11 | `[~]` S-1, S-12, S-13 |
-| [checks.md](checks.md) | Non-functional requirements and checks | N-1, N-4..N-7 | `[~]` N-2, N-3, N-8; `[ ]` N-9, N-10 |
+| [checks.md](checks.md) | Non-functional requirements and checks | N-1, N-4..N-7 | `[~]` N-2, N-3, N-8, N-9; `[ ]` N-10 |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4 | `[~]` P-2, P-5, P-6; `[ ]` P-3 |
 | [exchange.md](exchange.md) | Code exchange with the host | X-1..X-5, X-7..X-8, X-10, X-12..X-14 | `[~]` X-6, X-9, X-11, X-15 |
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
@@ -104,7 +104,7 @@ What we protect, by priority:
 - `[~]` **N-2** sandbox.sh: up [headless|display], down, stop-host, shell, r ([checks.md](checks.md)). Left: live `shell`, `root`, `code`, `reset` (interactive); the others verified by the N-8 run.
 - `[~]` **N-3** check-sandbox.sh as dev, without sudo: no engine socket (doc ([checks.md](checks.md)). Left: the `display` profile clauses (no host X11, sound) in a `--display` run; keep a log of the window-step run (`gate-console.sh`); the headless clauses verified by the N-8 run.
 - `[~]` **N-8** Live verification pass after the Podman switch ([checks.md](checks.md)). Left: a non-cached rebuild run and a `--display` run (N-3, A-3); save the full run output in the log dir; the cached headless pass done (36/36).
-- `[ ]` **N-9** shellcheck for shell scripts ([checks.md](checks.md)). Left: fix the warnings (tests/manual/gate-console-only.sh is approved at a commit, N-6: fix it when moving it to the M-20 test sandbox), verify and fix the review findings, the lint command, the pre-commit hook, ShellCheck in the image.
+- `[~]` **N-9** shellcheck for shell scripts ([checks.md](checks.md)). Left: the SC2034 warning in tests/manual/gate-console-only.sh (approved at a commit, N-6: fixed when it moves to the M-20 test sandbox). After: M-20.
 - `[ ]` **N-10** Python linters ([checks.md](checks.md)). Left: the choice of linters and their config, the lint command and the pre-commit hook. After: D-7.
 - `[~]` **P-2** [to verify]: Vulkan (RADV) and GL (EGL) in the container ren ([display.md](display.md)). Left: experiment: Vulkan/GL frames via Weston linux-dmabuf without CPU copies, frame rate/vsync vs native.
 - `[ ]` **P-3** X-only clients (if needed): rootful Xwayland inside the cont ([display.md](display.md)). Left: deferred (open.md): Xwayland inside the container if needed.
