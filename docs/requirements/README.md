@@ -71,7 +71,7 @@ What we protect, by priority:
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
 | [layout.md](layout.md) | Composition and layout | L-1..L-3, L-6 | `[~]` L-4, L-5 |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-7..S-9 | `[~]` S-6, S-10 |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes |  | `[ ]` M-1, M-2, M-3, M-4, M-5, M-6, M-7, M-8, M-9, M-10, M-11, M-12, M-13, M-14, M-15, M-16, M-17, M-18, M-19 |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes |  | `[ ]` M-1, M-2, M-3, M-4, M-5, M-6, M-7, M-8, M-9, M-10, M-11, M-12, M-13, M-14, M-15, M-16, M-17, M-18, M-19, M-20 |
 | [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2..D-3, G-3, G-9..G-10, G-12..G-17 | `[~]` D-1, D-4, G-1, G-2, G-4, G-5, G-6, G-7, G-8, G-11; `[ ]` G-18 |
 | [toolchain.md](toolchain.md) | Toolchain | T-1..T-5, T-8, T-10 | `[~]` T-6, T-7, T-9 |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
@@ -133,6 +133,7 @@ What we protect, by priority:
 - `[ ]` **M-17** Rows of other files to rewrite ([sandboxes.md](sandboxes.md)). Left: rewrite the listed rows of other files as each step lands. After: M-16.
 - `[ ]` **M-18** Host agent hooks ([sandboxes.md](sandboxes.md)). Left: `task-hook` and `ask` rules for `agnt-snbx`. After: M-7.
 - `[ ]` **M-19** Tests ([sandboxes.md](sandboxes.md)). Left: offline tests per step; automatic two-sandbox test run by the user. After: M-7, M-12, M-14.
+- `[ ]` **M-20** Test sandbox for gate tests ([sandboxes.md](sandboxes.md)). Left: the `test` sandbox, gate tests moved to it, the volume/login check. After: M-13, M-12.
 - `[~]` **D-1** A single user dev (uid/gid 1000) for agents and VS Code. sud ([sudo-gate.md](sudo-gate.md)). Left: add checks for NOSETENV/empty env_keep (`sudo -l`) and a locked root password; setuid part already in `check`. After: N-8.
 - `[~]` **D-4** Agent login inside the container, stored in agnt-snbx-home ([sudo-gate.md](sudo-gate.md)). Left: OpenCode V2 XDG paths under `/home/dev`; a real Claude/OpenCode login surviving a rebuild (home volume survival verified by the N-8 run).
 - `[~]` **G-1** The control point is a sudo approval plugin ([sudo-gate.md](sudo-gate.md)). Left: checks: caller's PYTHONPATH/PYTHONHOME ignored, `sudoedit` denied, `sudo -l`/`-v` do not reach the plugin; drop the pam_exec fallback text. After: N-8.

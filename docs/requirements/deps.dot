@@ -65,6 +65,7 @@ digraph req {
     "M-6" [label="M-6\nRegistry", fillcolor=gray90, tooltip="Left: registry, re-point with confirmation, `rm`, `--uninstall` refusal, refusal texts; offline tests"];
     "M-9" [label="M-9\nDistro-specific code only in\nenvironment recipes", fillcolor=gray90, tooltip="Left: move distro-specific code into `environments/` and per-base adapters; offline grep test"];
     "M-14" [label="M-14\nIsolation between sandboxes", fillcolor=gray90, tooltip="Left: `check` proves other sandboxes unreachable from inside; S-3 mount check by container target"];
+    "M-20" [label="M-20\nTest sandbox for gate tests", fillcolor=gray90, tooltip="Left: the `test` sandbox, gate tests moved to it, the volume/login check"];
     "M-7" [label="M-7\ngit-style CLI", fillcolor=gray90, tooltip="Left: `agnt-snbx` CLI: walk-up to `agnt-snbx.conf`, `-C DIR`, per-sandbox and engine-wide subcommands, link in `~/.local/bin`"];
     "M-16" [label="M-16\nMigration of the current\nsandbox", fillcolor=gray90, tooltip="Left: migration of the current sandbox to `ourgame` (volumes, remote, VS Code profile), old resources removed after the user's check"];
     "M-18" [label="M-18\nHost agent hooks", fillcolor=gray90, tooltip="Left: `task-hook` and `ask` rules for `agnt-snbx`"];
@@ -127,6 +128,8 @@ digraph req {
   "O-2" -> "O-6";
   "S-12" -> "S-13";
   "M-12" -> "M-14";
+  "M-13" -> "M-20";
+  "M-12" -> "M-20";
   "M-4" -> "M-7";
   "M-6" -> "M-7";
   "O-2" -> "O-3";
