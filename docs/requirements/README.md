@@ -65,7 +65,7 @@ What we protect, by priority:
 | [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-5 | `[~]` D-6, D-7, D-8, D-9, D-10, O-1, O-2, O-3, O-4, O-6; `[ ]` O-5, O-7 |
 | [audio.md](audio.md) | Audio | A-1..A-2 | `[~]` A-3; `[ ]` A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-3, S-5, S-11 | `[~]` S-1, S-2, S-4, S-12, S-13 |
-| [checks.md](checks.md) | Non-functional requirements and checks | N-1, N-5..N-6 | `[~]` N-2, N-3, N-4, N-7 |
+| [checks.md](checks.md) | Non-functional requirements and checks | N-1, N-5..N-7 | `[~]` N-2, N-3, N-4; `[ ]` N-8 |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4 | `[~]` P-2, P-5, P-6; `[ ]` P-3 |
 | [exchange.md](exchange.md) | Code exchange with the host | X-1, X-3..X-5, X-7..X-8, X-10, X-12..X-14 | `[~]` X-2, X-6, X-9, X-11, X-15 |
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
@@ -74,7 +74,7 @@ What we protect, by priority:
 | [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes |  | `[ ]` M-1, M-2, M-3, M-4, M-5, M-6, M-7, M-8, M-9, M-10, M-11, M-12, M-13, M-14, M-15, M-16, M-17, M-18, M-19 |
 | [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2, G-10, G-12, G-14..G-16 | `[~]` D-1, D-3, D-4, G-1, G-2, G-3, G-4, G-5, G-6, G-7, G-8, G-9, G-11, G-13, G-17; `[ ]` G-18 |
 | [toolchain.md](toolchain.md) | Toolchain | T-1..T-5 | `[~]` T-6, T-7, T-8, T-9 |
-| [vscode.md](vscode.md) | VS Code | V-1 | `[~]` V-2; `[ ]` V-3 |
+| [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |
 | [open.md](open.md) | Open questions, deferred, ideas |  |  |
 <!-- /index -->
