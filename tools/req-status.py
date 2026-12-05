@@ -16,9 +16,10 @@ Usage:
                                       After: naming an unknown ID, a dependency cycle, and an
                                       index (README.md table between the markers) that differs
                                       from the files
-  req-status.py --write-index [--dir DIR]  regenerate deps.dot and the index table: every *.md file,
+  req-status.py --write-index [--dir DIR]  regenerate the index table (every *.md file,
                                       subsystem = its `# ` heading,
-                                      done IDs as ranges, every open ID listed with its status
+                                      done IDs as ranges, every open ID listed with its status)
+                                      and the local graph deps.dot (not tracked in git)
 """
 import os
 import re
@@ -132,7 +133,7 @@ def table(d, rows):
                         for c in "!~ " if any(r["s"] == c for r in rs_))
         out.append(f"| [{f}]({f}) | {head} | {done} | {opn} |")
     out += ["", "**Open requirements** (ID, what it is, what is left; dependency order and graph:",
-            "`tools/req-status.py`, [deps.dot](deps.dot)):", ""]
+            "`tools/req-status.py`; local Graphviz graph: `tools/req-status.py --dot`):", ""]
     for f in names:
         for r in files.get(f, []):
             if r["s"] != "x":
@@ -152,7 +153,7 @@ def index_lines(d, rows):
     return cur, cur[:b + 1] + table(d, rows) + cur[e:], None
 
 
-DOT = "deps.dot"                          # generated dependency graph of open rows (Graphviz)
+DOT = "deps.dot"                          # local Graphviz graph (gitignored, user 2026-12-05)
 COLOR = {"x": "\"#a8dca8\"", "~": "\"#ffe34d\"", " ": "gray90", "!": "salmon"}
 
 
@@ -225,9 +226,6 @@ def main(argv):
             errs.append(prob)
         elif cur != exp:
             errs.append("README.md: index is stale (run tools/req-status.py --write-index)")
-        dp = os.path.join(d, DOT)
-        if not os.path.exists(dp) or open(dp, encoding="utf-8").read() != dot(rows, seq) + "\n":
-            errs.append(f"{DOT}: dependency graph is stale (run tools/req-status.py --write-index)")
         for e in errs:
             print(e)
         n = sum(1 for r in rows.values() if r["s"] != "x")

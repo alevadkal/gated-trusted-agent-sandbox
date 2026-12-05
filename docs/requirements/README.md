@@ -79,7 +79,7 @@ What we protect, by priority:
 | [open.md](open.md) | Open questions, deferred, ideas |  |  |
 
 **Open requirements** (ID, what it is, what is left; dependency order and graph:
-`tools/req-status.py`, [deps.dot](deps.dot)):
+`tools/req-status.py`; local Graphviz graph: `tools/req-status.py --dot`):
 
 - `[~]` **OB-4** Frame-by-frame debugging without code changes ([agent-observability.md](agent-observability.md)). Left: renderdoc frame capture unsolved (no Vulkan-on-Wayland, no keyboard-less trigger); decide X11/Xvfb path or accept apitrace.
 - `[~]` **OB-10** Input for the agent ([agent-observability.md](agent-observability.md)). Left: record/replay in the game itself belongs to the game repo; environment side done.
