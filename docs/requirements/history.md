@@ -70,3 +70,4 @@ Part of the environment requirements; general topics (goal, threat model, risks)
 - 2026-12-05, multi-sandbox step 2: audit of the image code (docs/reports/2026-12-05-environments-audit.md): file map for environments/engine/netguard/adapters, distro-specific engine spots, the image contract as used, harness boundary, hard-coded names for the NAME step; findings put into M-8..M-11.
 - 2026-12-05, M-11 (user): agent hints have one source, `container/agents/AGENTS.md`; `CLAUDE.md` keeps only Claude-specific additions and is built in the image as AGENTS.md + additions; checked by `check`; live: rebuild + check all passed.
 - 2026-12-05, N-7 (user): deps.dot is no longer tracked in git (a different workflow here): generated locally by --write-index, gitignored, not checked by --check.
+- 2026-12-05 (user): the requirement-graph animation idea is not for this project; removed from open.md.
