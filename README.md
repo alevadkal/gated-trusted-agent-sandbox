@@ -73,7 +73,7 @@ then log in again and add `mem_limit:`/`cpus:` to the `dev`/`task` services in a
 |---|---|
 | `up [headless\|display]` / `down` | start / stop the sandbox (and Weston/sound; the gate daemon stays) |
 | `stop-host` | stop the host units (gate daemon, Weston, sound) |
-| `shell` | tmux in the container as `dev` |
+| `shell [--plain]` | tmux session `main` in the container as `dev` (survives closing the terminal); `--plain`: an ordinary bash without tmux |
 | `root` | root shell in the container **bypassing the gate** (for you only) |
 | `code` | a separate VS Code connected to the container |
 | `init` / `push [branch]` | send a host branch to the container as `host/<branch>` |

@@ -419,7 +419,14 @@ cmd_stop_host() {
 }
 
 # umask: podman exec uses 0000, the tmux server would inherit it.
-cmd_shell() { exec podman exec -it -u dev -w /work "$DEV" bash -c 'umask 022; exec tmux new -A -s main'; }
+# shell: tmux session `main` (survives closing the terminal); shell --plain: a plain bash.
+cmd_shell() {
+    case "${1:-}" in
+        "") exec podman exec -it -u dev -w /work "$DEV" bash -c 'umask 022; exec tmux new -A -s main' ;;
+        --plain) exec podman exec -it -u dev -w /work "$DEV" bash -c 'umask 022; exec bash -l' ;;
+        *) die "usage: shell [--plain]" ;;
+    esac
+}
 
 # Maintenance root login for the user from the host, bypassing the gate (N-2).
 cmd_root() { exec podman exec -it -u 0 -w /root "$DEV" bash; }
@@ -537,11 +544,11 @@ case "${1:-}" in
     up)       shift; cmd_up "$@" ;;
     down)     cmd_down ;;
     stop-host) cmd_stop_host ;;
-    shell)    cmd_shell ;;
+    shell)    shift; cmd_shell "$@" ;;
     root)     cmd_root ;;
     freeze)   cmd_freeze ;;
     thaw)     cmd_thaw ;;
     check)    cmd_check ;;
     gate)     shift; need_install; AGNT_SNBX_NAME=$NAME exec "$HOST_HOME/sudo-gate/agnt-snbx-sudo-gate" "${@:-list}" ;;
-    *) echo "usage: $0 {up [headless|display]|down|stop-host|shell|root|code|init [--env]|push [--env] [branch]|fetch [--env]|pull-files [--task] <path>|put-files [--task] [--force] <dir> [name]|task {up|down|shell|check|reset}|freeze|thaw|gate [list|show|allow|deny|stop|watch]|reset [--all]|check}" >&2; exit 2 ;;
+    *) echo "usage: $0 {up [headless|display]|down|stop-host|shell [--plain]|root|code|init [--env]|push [--env] [branch]|fetch [--env]|pull-files [--task] <path>|put-files [--task] [--force] <dir> [name]|task {up|down|shell|check|reset}|freeze|thaw|gate [list|show|allow|deny|stop|watch]|reset [--all]|check}" >&2; exit 2 ;;
 esac
