@@ -62,15 +62,15 @@ What we protect, by priority:
 | File | Subsystem | Done `[x]` | Open (each listed) |
 |---|---|---|---|
 | [agent-observability.md](agent-observability.md) | Observability for the agent: picture and sound | OB-1..OB-3, OB-5..OB-9, OB-11 | `[~]` OB-4, OB-10 |
-| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-5..D-6, O-1 | `[~]` D-7, D-8, D-9, D-10, O-2, O-3, O-4, O-6; `[ ]` O-5, O-7 |
+| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-5..D-6 | `[~]` D-7, D-8, D-9, D-10, O-1, O-2, O-3, O-4, O-6; `[ ]` O-5, O-7 |
 | [audio.md](audio.md) | Audio | A-1..A-2 | `[~]` A-3; `[ ]` A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-3..S-5, S-11 | `[~]` S-1, S-2, S-12, S-13 |
-| [checks.md](checks.md) | Non-functional requirements and checks | N-1, N-3..N-8 | `[~]` N-2 |
-| [display.md](display.md) | Run profiles, display, input | P-1, P-4, P-6 | `[~]` P-2, P-5; `[ ]` P-3 |
-| [exchange.md](exchange.md) | Code exchange with the host | X-1..X-8, X-10, X-12..X-14 | `[~]` X-9, X-11, X-15 |
+| [checks.md](checks.md) | Non-functional requirements and checks | N-1, N-4..N-7 | `[~]` N-2, N-3, N-8 |
+| [display.md](display.md) | Run profiles, display, input | P-1, P-4 | `[~]` P-2, P-5, P-6; `[ ]` P-3 |
+| [exchange.md](exchange.md) | Code exchange with the host | X-1..X-5, X-7..X-8, X-10, X-12..X-14 | `[~]` X-6, X-9, X-11, X-15 |
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
-| [layout.md](layout.md) | Composition and layout | L-1..L-6 |  |
-| [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-9 | `[~]` S-10 |
+| [layout.md](layout.md) | Composition and layout | L-1..L-3, L-6 | `[~]` L-4, L-5 |
+| [network.md](network.md) | Network: internet open, host and LAN closed | S-7..S-9 | `[~]` S-6, S-10 |
 | [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes |  | `[ ]` M-1, M-2, M-3, M-4, M-5, M-6, M-7, M-8, M-9, M-10, M-11, M-12, M-13, M-14, M-15, M-16, M-17, M-18, M-19 |
 | [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2..D-3, G-10, G-12, G-14..G-16 | `[~]` D-1, D-4, G-1, G-2, G-3, G-4, G-5, G-6, G-7, G-8, G-9, G-11, G-13, G-17; `[ ]` G-18 |
 | [toolchain.md](toolchain.md) | Toolchain | T-1..T-5, T-8 | `[~]` T-6, T-7, T-9; `[ ]` T-10 |
@@ -83,10 +83,11 @@ What we protect, by priority:
 
 - `[~]` **OB-4** Frame-by-frame debugging without code changes ([agent-observability.md](agent-observability.md)). Left: renderdoc frame capture unsolved (no Vulkan-on-Wayland, no keyboard-less trigger); decide X11/Xvfb path or accept apitrace.
 - `[~]` **OB-10** Input for the agent ([agent-observability.md](agent-observability.md)). Left: record/replay in the game itself belongs to the game repo; environment side done.
-- `[~]` **D-7** Orchestration from the host ([agents.md](agents.md)). Left: no safe command yet (open.md "D-7 without bare docker exec"): fixed-target command for `claude -p` with a hook, injection review of the report; manual via `shell` until then.
+- `[~]` **D-7** Orchestration from the host ([agents.md](agents.md)). Left: no safe command yet (open.md "D-7 without bare docker exec"): fixed-target command for `claude -p` with a hook, injection review of the report; manual via `shell` until then; its tests use a stub script in place of the agent (writes a report, commits), not a real `claude`.
 - `[~]` **D-8** The sandbox as the host agent's workplace ([agents.md](agents.md)). Left: inner-agent half and end-to-end host -> sandbox -> result cycle under Podman. After: D-7, X-11, X-6.
 - `[~]` **D-9** A cheap path for an agent that only uses the sandbox tools ([agents.md](agents.md)). Left: repeat the fresh-session test with the renamed `sandbox-task` skill.
 - `[~]` **D-10** Third-party AI providers -- legal risks for the user ([agents.md](agents.md)). Left: check the warning text is in the rebuilt image and loaded into the sessions. After: O-4.
+- `[~]` **O-1** OpenCode is installed into the image ([agents.md](agents.md)). Left: the row's `[to verify]` (version freshness, binary path, no optional runtime deps / size) and a real non-cached `podman build` of the pin; version = pin verified by the N-8 run.
 - `[~]` **O-2** OpenCode config in the image, root-owned ([agents.md](agents.md)). Left: test that a project `opencode.json` in `/work` cannot weaken the system policies (`opencode debug config`). After: O-1.
 - `[~]` **O-3** Prohibition of push/publish/external side effects ([agents.md](agents.md)). Left: a real OpenCode session trying `git push` is blocked; record bypasses covered by S-13 and the network. After: O-2, S-13.
 - `[~]` **O-4** Instructions for the OpenCode agent ([agents.md](agents.md)). Left: prove in a real OpenCode session that AGENTS.md reaches the prompt. After: O-1.
@@ -100,12 +101,19 @@ What we protect, by priority:
 - `[~]` **S-12** check-sandbox.sh as dev checks (including with VS Code attac ([boundary.md](boundary.md)). Left: add `ssh-add -l`, `gpg -K`, `~/.docker/config.json` to `check-sandbox.sh` (open.md Checks); live with VS Code attached. After: N-8.
 - `[~]` **S-13** The container has no tokens for git hostings and registries ([boundary.md](boundary.md)). Left: add a token scan to `check` (`~/.git-credentials`, `gh/hosts.yml`, `.npmrc`, `.pypirc`, `GH_TOKEN`/`GITHUB_TOKEN`...). After: S-12.
 - `[~]` **N-2** sandbox.sh: up [headless|display], down, stop-host, shell, r ([checks.md](checks.md)). Left: live `shell`, `root`, `code`, `reset` (interactive); the others verified by the N-8 run.
+- `[~]` **N-3** check-sandbox.sh as dev, without sudo: no engine socket (doc ([checks.md](checks.md)). Left: the `display` profile clauses (no host X11, sound) in a `--display` run; keep a log of the window-step run (`gate-console.sh`); the headless clauses verified by the N-8 run.
+- `[~]` **N-8** Live verification pass after the Podman switch ([checks.md](checks.md)). Left: a non-cached rebuild run and a `--display` run (N-3, A-3); save the full run output in the log dir; the cached headless pass done (36/36).
 - `[~]` **P-2** [to verify]: Vulkan (RADV) and GL (EGL) in the container ren ([display.md](display.md)). Left: experiment: Vulkan/GL frames via Weston linux-dmabuf without CPU copies, frame rate/vsync vs native.
 - `[ ]` **P-3** X-only clients (if needed): rootful Xwayland inside the cont ([display.md](display.md)). Left: deferred (open.md): Xwayland inside the container if needed.
 - `[~]` **P-5** Input ([display.md](display.md)). Left: gamepads deferred (open.md: `devices:` mechanism); keyboard and mouse verified 2026-11-30.
+- `[~]` **P-6** Task container `agnt-snbx-task` ([display.md](display.md)). Left: fix the row: `TASK_MEM_LIMIT`/`TASK_CPUS` do not exist (only `TASK_PIDS_LIMIT`; memory/CPU are not ours, S-4); live `task down|shell|reset`, `put-files/pull-files --task`, task pids limit; `task up|check` verified by the N-8 run.
+- `[~]` **X-6** rsync ([exchange.md](exchange.md)). Left: test the path charset check and `go-w`; a version check for rsync >= 3.4; `--task` variant (symlink/setuid stripping verified by the N-8 run).
 - `[~]` **X-9** sandbox.sh init: git init /work/main as dev + push. sandbox ([exchange.md](exchange.md)). Left: live `init` -> `reset` (fetch first, volume recreated) -> `reset --all`. After: X-2.
 - `[~]` **X-11** `sandbox.sh put-files [--task] [--force] <host directory> [n ([exchange.md](exchange.md)). Left: the `--task` variant live; the dev variant verified by the N-8 run.
 - `[~]` **X-15** Live test of D-9 (2026-12-02) ([exchange.md](exchange.md)). Left: confirm `sandbox-task help`/skill text after Podman; decide on `--allow-root` for system packages (open.md).
+- `[~]` **L-4** Layout of /work (owner dev): /work/main -- the main git repo ([layout.md](layout.md)). Left: a check that is not vacuous (`/work/trees` is created by `init` right before the test looks), owner `dev` on `/work`, `/work/main` after `init`.
+- `[~]` **L-5** Lifecycle -- only `sandbox.sh` ([layout.md](layout.md)). Left: fix the row: `up` writes only its own keys (`HOST_IPS`, `PROFILE`, dirs, `COMPOSE_FILE`), not `DNS_SERVER`/limits; `set_env` breaks on values with `|`; a real logout/reboot (stale gate dir -> `--force-recreate dev`), stopped task container, netguard crashed while dev stays (stopped dev and stop-host + up verified by the N-8 run).
+- `[~]` **S-6** iptables in the netguard netns, only the filter table (the n ([network.md](network.md)). Left: the row's `[to verify]` on the iptables backend next to netavark; probes of 100.64/10, 169.254/16, 224/4, 240/4; behaviour of the probed ranges verified by the N-8 run.
 - `[~]` **S-10** "Host ip:port" exceptions -- a list in the netguard config, ([network.md](network.md)). Left: one live test: `ALLOW_HOST` opens only the given ip:port. After: S-6.
 - `[ ]` **M-1** Terms ([sandboxes.md](sandboxes.md)). Left: terms used consistently in code and docs once the M-17 rewrites are done. After: M-17.
 - `[ ]` **M-2** Engine install ([sandboxes.md](sandboxes.md)). Left: `install.sh` copies the whole engine and records the source path; `check` WARN; offline test M-19.

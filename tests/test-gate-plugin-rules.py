@@ -1,0 +1,215 @@
+#!/usr/bin/python3 -I
+# Offline table test of the sudo plugin auto-deny rules (G-3) and _chain (G-2 part):
+# container/sudo/sudo_gate.py with a fake `sudo` module. No sudo, no container.
+# Usage: python3 -I tests/test-gate-plugin-rules.py
+import importlib.util
+import os
+import sys
+import tempfile
+import types
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+
+# --- fake `sudo` module: only the names sudo_gate.py uses ---
+fake = types.ModuleType("sudo")
+
+
+class _Plugin:
+    pass
+
+
+class _RC:
+    ACCEPT, REJECT = "ACCEPT", "REJECT"
+
+
+fake.Plugin = _Plugin
+fake.RC = _RC
+fake.options_as_dict = lambda opts: dict(o.partition("=")[::2] for o in (opts or ()))
+fake.log_info = lambda *a: None
+fake.log_error = lambda *a: None
+sys.modules["sudo"] = fake
+
+path = os.path.join(ROOT, "container", "sudo", "sudo_gate.py")
+spec = importlib.util.spec_from_file_location("sudo_gate_under_test", path)
+g = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(g)
+
+fails = 0
+
+
+def ok(name, cond):
+    global fails
+    print(("PASS " if cond else "FAIL ") + name)
+    fails += not cond
+
+
+REAL_TRUE = os.path.realpath("/usr/bin/true")
+
+
+def make(argv=("sudo", "/usr/bin/true"), cwd="/work", reason="", progname="sudo",
+         optind=1, settings_extra=()):
+    s = [f"progname={progname}", *settings_extra]
+    return g.SudoGate([f"SUDO_GATE_REASON={reason}"] if reason is not None else [],
+                      s, "1", [f"cwd={cwd}"], [], optind, list(argv))
+
+
+def ci(command=REAL_TRUE, uid="0", user="root", extra=()):
+    return fake.options_as_dict([f"command={command}", f"runas_uid={uid}", f"runas_user={user}", *extra])
+
+
+def code(gate, cinfo, run_argv):
+    """None if allowed by the rules, else the Reject code."""
+    try:
+        gate._auto_checks(cinfo, run_argv)
+    except g.Reject as e:
+        return e.code
+    return None
+
+
+def case(name, expect, gate=None, cinfo=None, run_argv=None):
+    gate = gate or make()
+    cinfo = cinfo or ci()
+    run_argv = run_argv if run_argv is not None else [cinfo.get("command", "")]
+    got = code(gate, cinfo, run_argv)
+    ok(f"{name}: expect {expect}, got {got}", got == expect)
+
+
+# --- allowed case ---
+case("allowed: sudo /usr/bin/true", None)
+
+# --- sudo options / not plain sudo ---
+case("progname not sudo", "not-plain-sudo", make(progname="sudoedit"))
+case("argv[0] not sudo", "not-plain-sudo", make(argv=("sudoedit", "/usr/bin/true")))
+case("sudoedit setting", "not-plain-sudo", make(settings_extra=("sudoedit=true",)))
+case("sudoedit in command_info", "not-plain-sudo", cinfo=ci(extra=("sudoedit=true",)))
+for opt in ("-u", "-s", "-i", "-E", "-g", "--user"):
+    case(f"option {opt} in argv[1]", "sudo-options", make(argv=("sudo", opt, "root", "/usr/bin/true")))
+case("submit_optind != 1", "sudo-options", make(optind=2))
+case("no command (argv len 1)", "sudo-options", make(argv=("sudo",)))
+case("assignment in argv[1]", "env-assignment", make(argv=("sudo", "FOO=1", "/usr/bin/true")))
+case("assignment later in argv is fine here", None, make(argv=("sudo", "/usr/bin/true", "a=b")))
+
+# --- non-ASCII / non-printable ---
+for label, bad in (("high byte", "caf" + chr(0xe9)), ("control char", "a\x01b"), ("newline", "a\nb"),
+                   ("DEL", "a\x7fb"), ("tab", "a\tb")):
+    case(f"{label} in argv", "non-ascii", make(argv=("sudo", "/usr/bin/true", bad)))
+    case(f"{label} in cwd", "non-ascii", make(cwd="/work/" + bad))
+    case(f"{label} in reason", "reason-non-ascii", make(reason=bad))
+
+# --- length limits ---
+case("argv joined = 1024 ok", None,
+     make(argv=("sudo", "/usr/bin/true", "a" * (1024 - len("sudo /usr/bin/true "))))
+     , run_argv=[REAL_TRUE])
+case("argv joined = 1025", "too-long",
+     make(argv=("sudo", "/usr/bin/true", "a" * (1025 - len("sudo /usr/bin/true ")))),
+     run_argv=[REAL_TRUE])
+# shlex.join inflates: 600 spaces in one arg -> quotes; joined by spaces is short
+case("shlex.join form > 1024 (quotes inflate)", "too-long",
+     make(argv=("sudo", "/usr/bin/true", "'" * 600)), run_argv=[REAL_TRUE, "'" * 600])
+case("cwd 256 ok", None, make(cwd="/" + "c" * 255))
+case("cwd 257", "cwd-too-long", make(cwd="/" + "c" * 256))
+case("reason 500 ok", None, make(reason="r" * 500))
+case("reason 501", "reason-too-long", make(reason="r" * 501))
+
+# --- runas / command path ---
+case("runas not root (uid)", "runas-not-root", cinfo=ci(uid="1000"))
+case("runas not root (user)", "runas-not-root", cinfo=ci(user="dev"))
+case("relative command", "no-command-path", cinfo=ci(command="true"), run_argv=["true"])
+case("empty command", "no-command-path", cinfo=ci(command=""), run_argv=[])
+for label, cmd in (("dotdot", "/usr/bin/../bin/true"), ("double slash", "/usr//bin/true")):
+    case(f"realpath mismatch: {label}", "symlink-path", cinfo=ci(command=cmd), run_argv=[cmd])
+with tempfile.TemporaryDirectory(prefix="gate-rules-") as td:
+    real = os.path.join(td, "real")
+    open(real, "w").close()
+    link = os.path.join(td, "link")
+    os.symlink(real, link)
+    case("realpath mismatch: symlink", "symlink-path", cinfo=ci(command=link), run_argv=[link])
+
+# --- forbidden names: every one the code lists, plus wildcard samples ---
+# /nonexistent-gate-test/<name> has realpath == itself, the name check comes before the path walk.
+names = [p for p in g.FORBIDDEN if not p.endswith("*")]
+wild = {"python*": ["python", "python3", "python3.12"], "perl*": ["perl", "perl5.38"],
+        "ruby*": ["ruby", "ruby3.2"], "node*": ["node", "nodejs"], "lua*": ["lua", "lua5.4"],
+        "tclsh*": ["tclsh", "tclsh8.6"], "wish*": ["wish", "wish8.6"], "php*": ["php", "php8"],
+        "ld-*": ["ld-linux-x86-64.so.2"], "npm*": ["npm"], "npx*": ["npx"], "pip*": ["pip", "pip3"]}
+ok("FORBIDDEN wildcards all covered by this table",
+   {p for p in g.FORBIDDEN if p.endswith("*")} == set(wild))
+for n in names + [x for v in wild.values() for x in v]:
+    cmd = f"/nonexistent-gate-test/{n}"
+    case(f"forbidden name {n}", "interpreter", cinfo=ci(command=cmd), run_argv=[cmd])
+for p in ("make", "find", "git", "vim", "su", "sudo", "env", "bash", "awk", "xargs", "busybox",
+          "timeout", "chroot", "nsenter", "less", "perf", "valgrind", "cmake", "meson", "ninja"):
+    ok(f"table lists {p}", p in g.FORBIDDEN or any(f.endswith("*") and p.startswith(f[:-1]) for f in g.FORBIDDEN))
+# the name is also taken from run_argv[0]
+case("forbidden via run_argv[0]", "interpreter", cinfo=ci(command="/nonexistent-gate-test/ok"),
+     run_argv=["/nonexistent-gate-test/bash"])
+# lookalikes are not forbidden by name (they fail later on the path walk, not as interpreter)
+for n in ("shx", "mypython", "bashful", "envx", "sshd"):
+    cmd = f"/nonexistent-gate-test/{n}"
+    try:
+        got = code(make(), ci(command=cmd), [cmd])
+    except FileNotFoundError:
+        got = "path-walk"      # reached the ancestor walk = passed the name check
+    ok(f"not forbidden by name: {n} (got {got})", got != "interpreter")
+
+# --- owner / writable ancestors ---
+me = os.getuid()
+with tempfile.TemporaryDirectory(prefix="gate-rules-") as td:
+    f = os.path.join(td, "tool")
+    open(f, "w").close()
+    os.chmod(f, 0o755)
+    f = os.path.realpath(f)
+    if me != 0:
+        case("binary owned by non-root", "writable-path", cinfo=ci(command=f), run_argv=[f])
+        ok("_writable_by_nonroot: non-root owned file", g._writable_by_nonroot(f))
+    else:
+        print("SKIP non-root owner cases (tests run as root)")
+ok("_writable_by_nonroot: /usr/bin/true is root-owned, not writable", not g._writable_by_nonroot(REAL_TRUE))
+# writable ancestor of a root-owned binary: fake lstat result for /usr/bin only
+orig = g._writable_by_nonroot
+for bad in ("/usr/bin", "/usr", "/"):
+    g._writable_by_nonroot = lambda p, bad=bad: True if p == bad else orig(p)
+    case(f"writable ancestor {bad}", "writable-path")
+g._writable_by_nonroot = orig
+# real group/other-writable bit on an ancestor (temp dir with mode 0777 is also non-root owned)
+with tempfile.TemporaryDirectory(prefix="gate-rules-") as td:
+    os.chmod(td, 0o777)
+    ok("_writable_by_nonroot: 0777 dir", g._writable_by_nonroot(td))
+    ok("_writable_by_nonroot: 0755 mine is non-root-owned" if me else "_writable_by_nonroot: root 0777",
+       g._writable_by_nonroot(td))
+# fake lstat for the bit check: root-owned but group-writable
+real_lstat = os.lstat
+class St:
+    st_uid = 0
+    st_mode = 0o40775
+g.os.lstat = lambda p: St()
+try:
+    ok("group-writable root-owned dir is writable-by-nonroot", g._writable_by_nonroot("/x"))
+    St.st_mode = 0o40755
+    ok("root-owned 0755 is not", not g._writable_by_nonroot("/x"))
+    St.st_mode = 0o40757
+    ok("other-writable root-owned dir is", g._writable_by_nonroot("/x"))
+finally:
+    g.os.lstat = real_lstat
+
+# --- check(): a rule reject goes to REJECT (no host request), fail-closed on errors ---
+gate = make(argv=("sudo", "-s"))
+g.os.path.ismount = lambda p: True
+g._denied_notice = lambda *a: None
+gate._denied_notice = lambda *a: None
+ok("check(): rule reject -> REJECT", gate.check(["command=/bin/sh", "runas_uid=0", "runas_user=root"], ["/bin/sh"], []) == "REJECT")
+gate2 = make()
+gate2._auto_checks = lambda *a: (_ for _ in ()).throw(RuntimeError("boom"))
+ok("check(): internal error -> REJECT (fail-closed)", gate2.check([], [], []) == "REJECT")
+g.os.path.ismount = lambda p: False
+ok("check(): no gate mounts -> REJECT", make().check([], [], []) == "REJECT")
+
+# --- _chain (G-2) ---
+ok("_chain pid<=0 -> exec-from-host", g._chain(0) == "exec-from-host" and g._chain(-1) == "exec-from-host")
+ch = g._chain(os.getpid())
+ok(f"_chain own pid has exe[pid]: {ch[:60]}", f"[{os.getpid()}]" in ch and ch.split("[")[0].startswith("/"))
+ok("_chain nonexistent pid -> ?[pid]", g._chain(4194303) == "?[4194303]")
+ok("_clean replaces non-printable", g._clean("a\x1b[b" + chr(0xe9)) == "a?[b?")
+
+print(f"=== Result: {'FAIL' if fails else 'PASS'} ({fails} failed)")
+sys.exit(1 if fails else 0)

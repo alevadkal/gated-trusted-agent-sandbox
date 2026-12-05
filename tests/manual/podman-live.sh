@@ -12,6 +12,7 @@ TASK=agnt-snbx-task
 TAG=n8$$
 LOG=sandbox-out/n8-$(date +%Y%m%d-%H%M%S)
 mkdir -p "$LOG"
+exec > >(tee "$LOG/run.log") 2>&1          # the whole run is kept with the logs
 pass=0 fail=0
 ok()   { echo "  PASS $*"; pass=$((pass + 1)); }
 bad()  { echo "  FAIL $*"; fail=$((fail + 1)); }
