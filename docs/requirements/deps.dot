@@ -1,6 +1,6 @@
 digraph req {
   rankdir=LR; node [shape=box, style="rounded,filled", fontsize=10];
-  label="Open requirements. Yellow [~] partial, gray [ ] not done, red [!] blocked.\nArrow A -> B: A must be done first. Hover a box: what is left.";
+  label="Open requirements only: 71 of 140; 69 done [x] are not drawn (see the index in README.md).\nYellow [~] partial, gray [ ] not done, red [!] blocked.\nArrow A -> B: A must be done first. Hover a box: what is left.";
   subgraph cluster_0 { label="agent-observability.md"; style=dashed;
     "OB-10" [label="OB-10\nInput for the agent", fillcolor=khaki1, tooltip="Left: record/replay in the game itself belongs to the game repo; environment side done"];
     "OB-4" [label="OB-4\nFrame-by-frame debugging\nwithout code changes", fillcolor=khaki1, tooltip="Left: renderdoc frame capture unsolved (no Vulkan-on-Wayland, no keyboard-less trigger); decide X11/Xvfb path or accept apitrace"];

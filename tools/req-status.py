@@ -171,9 +171,12 @@ def dot(rows, seq):
                 cur = (cur + " " + w).strip()
         return out + [cur] if cur else out
 
+    nd = sum(1 for r in rows.values() if r["s"] == "x")
     out = ["digraph req {",
            '  rankdir=LR; node [shape=box, style="rounded,filled", fontsize=10];',
-           "  label=" + q("Open requirements. Yellow [~] partial, gray [ ] not done, red [!] blocked.",
+           "  label=" + q(f"Open requirements only: {len(rows) - nd} of {len(rows)}; "
+                          f"{nd} done [x] are not drawn (see the index in README.md).",
+                          "Yellow [~] partial, gray [ ] not done, red [!] blocked.",
                           "Arrow A -> B: A must be done first. Hover a box: what is left.") + ";"]
     files = {}
     for k, _ in seq:

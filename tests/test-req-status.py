@@ -92,6 +92,7 @@ with tempfile.TemporaryDirectory() as d:
     dotx = rs.dot(r, rs.order(r)[0])
     ok('"A-2" [label=' in dotx and '"A-1" [label=' not in dotx and "fillcolor=khaki1" in dotx,
        "dot: only open rows, colored by status")
+    ok("Open requirements only: 2 of 6; 4 done [x] are not drawn" in dotx, "dot: label counts done rows")
 
 print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")
 sys.exit(1 if fails else 0)
