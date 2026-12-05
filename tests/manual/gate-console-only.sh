@@ -1,84 +1,74 @@
 #!/bin/bash
-# Manual test: console-only gate mode, no window (G-17).
-# Description: tests/manual/README.md. Run by the user on the host: tests/manual/gate-console-only.sh
+# Manual test (no questions, run by the user): console-only gate mode, no window (G-17).
+# Description: tests/manual/README.md. Run on the host: tests/manual/gate-console-only.sh
+# It approves/denies its own test requests through `gate watch`, so it is run by the user,
+# never by an agent (an agent does not decide on gate requests, G-18).
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 DEV=agnt-snbx-dev
 UNIT=agnt-snbx-sudo-gate.service
-GATE=(./sandbox.sh gate)
 OUT=$(mktemp -d)
 pass=0 fail=0
 ok()   { echo "  PASS $*"; pass=$((pass + 1)); }
 bad()  { echo "  FAIL $*"; fail=$((fail + 1)); }
 step() { echo; echo "=== $*"; }
-ask_yes() { local a; read -r -p "  $1 [y/N] " a; [[ "$a" == y || "$a" == Y ]]; }
 unit_ui() { systemctl --user show -p Environment "$UNIT" | grep -o 'GATE_UI=[a-z]*'; }
+SINCE=$(date '+%Y-%m-%d %H:%M:%S')
 
 # Always go back to the mode from .env (default both), even on Ctrl-C.
 restore() {
+    [[ -n "${MON:-}" ]] && kill "$MON" 2>/dev/null
     step "Restore: ./sandbox.sh up (gate mode from .env)"
     ./sandbox.sh up >/dev/null 2>&1 && echo "  gate daemon: $(unit_ui)" || echo "  ./sandbox.sh up failed: run it by hand"
     rm -rf "$OUT"
 }
 trap restore EXIT
 
-request() {   # NAME REASON CMD
-    podman exec -u dev -w /work "$DEV" bash -c "SUDO_GATE_REASON='$2' sudo $3" \
-        >"$OUT/$1" 2>&1 </dev/null &
-    echo $! >"$OUT/$1.pid"
-}
-wait_nonce() {
-    local i n
-    for i in {1..100}; do
-        n=$("${GATE[@]}" list 2>/dev/null | awk 'NR==1 {print $1}')
-        [[ -n "$n" ]] && { echo "$n"; return 0; }
+# case_run NAME ANSWER CMD: `gate watch` gets ANSWER on stdin; the container runs `sudo CMD`;
+# while the request waits, no window process may exist; then watch is stopped.
+case_run() {
+    local name=$1 answer=$2 cmd=$3 i win=0
+    printf '%s\n' "$answer" | ./sandbox.sh gate watch >"$OUT/$name.watch" 2>&1 &
+    local watch=$!
+    sleep 1
+    podman exec -u dev -w /work "$DEV" bash -c "SUDO_GATE_REASON='console-only test $name' sudo $cmd" \
+        >"$OUT/$name" 2>&1 </dev/null &
+    local req=$!
+    for i in {1..100}; do                       # while the request is being decided
+        pgrep -f "agnt-snbx-sudo-gate dialog" >/dev/null && win=1
+        kill -0 "$req" 2>/dev/null || break
         sleep 0.2
     done
-    return 1
+    wait "$req"
+    kill "$watch" 2>/dev/null
+    wait "$watch" 2>/dev/null
+    [[ $win -eq 0 ]] && ok "$name: no window process" || bad "$name: a window process was started"
 }
-wait_gone() {  # NONCE: until it is no longer pending (up to 120 s)
-    local i
-    for i in {1..600}; do
-        "${GATE[@]}" list 2>/dev/null | grep -q "^$1" || return 0
-        sleep 0.2
-    done
-    return 1
-}
-finish() { wait "$(cat "$OUT/$1.pid")" 2>/dev/null; }
 
 step "0. Gate daemon in console mode (GATE_UI=console, .env is not changed)"
 GATE_UI=console ./sandbox.sh up >/dev/null || { echo "GATE_UI=console ./sandbox.sh up failed"; exit 1; }
 [[ "$(unit_ui)" == GATE_UI=console ]] && ok "daemon runs with GATE_UI=console" || bad "daemon: $(unit_ui)"
+dbus-monitor --session "type='method_call',interface='org.freedesktop.Notifications',member='Notify'" \
+    >"$OUT/notify" 2>&1 &
+MON=$!
+sleep 0.5
 
-step "A. Answer in 'gate watch' in another terminal (the way you will use it)"
-echo "  Open a second terminal and run:"
-echo "      cd $PWD && ./sandbox.sh gate watch"
-read -r -p "  Press Enter when 'gate: waiting for requests' is shown there... " _
-request A "console-only test A" "id -u"
-if n=$(wait_nonce); then
-    echo "  Request ${n:0:8}... is waiting. In the second terminal answer: y"
-    wait_gone "$n" || bad "no decision within 120 s"
-    finish A
-    grep -qx 0 "$OUT/A" && ok "container got root (id -u = 0)" || { bad "container output:"; cat "$OUT/A"; }
-    ask_yes "Was there NO approval window this time?" && ok "no window in console mode" || bad "a window appeared"
-    ask_yes "Did a desktop notification 'sudo-gate: request waits' appear?" \
-        && ok "notification shown" || bad "no notification"
-else
-    bad "no pending request appeared"
-fi
+step "A. gate watch answers y -> allow"
+case_run A y "id -u"
+grep -qx 0 "$OUT/A" && ok "A: container got root (id -u = 0)" || { bad "A: container output:"; cat "$OUT/A"; }
+grep -q "allow sent" "$OUT/A.watch" && ok "A: watch sent allow" || { bad "A: watch output:"; cat "$OUT/A.watch"; }
+grep -q "console-only test A" "$OUT/A.watch" && ok "A: watch showed the agent's reason" || bad "A: reason not shown"
 
-step "B. Deny from the console (watch: answer Enter = default no)"
-request B "console-only test B" "id -g"
-if n=$(wait_nonce); then
-    echo "  Request ${n:0:8}... is waiting. In the second terminal just press Enter (default: deny)."
-    wait_gone "$n" || bad "no decision within 120 s"
-    finish B
-    grep -q "declined root" "$OUT/B" && ok "container got the human deny hint" \
-        || { bad "container output:"; cat "$OUT/B"; }
-else
-    bad "no pending request appeared"
-fi
-echo "  You can stop 'gate watch' in the second terminal now (Ctrl-C)."
+step "B. gate watch answers Enter -> deny (default)"
+case_run B "" "id -g"
+grep -q "declined root" "$OUT/B" && ok "B: container got the human deny hint" || { bad "B: container output:"; cat "$OUT/B"; }
+grep -q "deny sent" "$OUT/B.watch" && ok "B: watch sent deny" || { bad "B: watch output:"; cat "$OUT/B.watch"; }
+
+step "Daemon side"
+n=$(grep -c "sudo-gate: request waits" "$OUT/notify")
+[[ $n -ge 2 ]] && ok "desktop notification sent for each request ($n)" || bad "notifications seen: $n (expected 2)"
+n=$(journalctl --user -u "$UNIT" --since "$SINCE" | grep -c "decided by console")
+[[ $n -ge 2 ]] && ok "daemon log: decided by console ($n)" || bad "daemon log: 'decided by console' x$n (expected 2)"
 
 step "Result: $pass passed, $fail failed"
 [[ $fail -eq 0 ]]

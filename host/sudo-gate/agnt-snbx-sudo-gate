@@ -500,6 +500,7 @@ def decide_cli(value, nonce, by):
 
 
 def watch():
+    sys.stdout.reconfigure(line_buffering=True)   # also when piped to a file or tee
     asked = set()
     print("gate: waiting for requests (Ctrl-C to quit)")
     while True:

@@ -28,16 +28,18 @@ Offline tests without a human are in `tests/` (`python3 -I tests/test-*.py`).
 Different commands per step (`id -u`, `id -un`, `id -g`): a repeat of a denied argv+cwd within
 10 s is auto-denied (G-10).
 
-## gate-console-only.sh -- console-only gate mode, no window (G-17)
+## gate-console-only.sh -- console-only gate mode, no window (G-17), fully automatic
 
 **Changes your environment:** runs `GATE_UI=console ./sandbox.sh up` (restarts the gate daemon in
 console mode; `.env` is not changed) and at the end, also on Ctrl-C, `./sandbox.sh up` to return
-to the mode from `.env`.
+to the mode from `.env`. **Approves its own test request** (`sudo id -u` with a test reason) via
+`gate watch`: run it yourself, an agent does not decide on gate requests (G-18).
 
-**Needs:** the sandbox up, a second terminal, a graphical session (to see the notification).
+**Needs:** the sandbox up, a graphical session (D-Bus notifications). No questions are asked.
 
-| Step | You do | The script checks |
+| Step | The script does | The script checks |
 |---|---|---|
-| 0 | nothing | the daemon runs with `GATE_UI=console` |
-| A | run `./sandbox.sh gate watch` in a second terminal; answer `y` there; confirm there was no window and there was a notification | container gets `id -u` = 0; no window, notification (your answers) |
-| B | press Enter in `gate watch` (default: deny) | container gets the "declined root" hint |
+| 0 | `GATE_UI=console ./sandbox.sh up`; starts `dbus-monitor` for notifications | the daemon runs with `GATE_UI=console` |
+| A | `printf 'y\n' \| ./sandbox.sh gate watch`; `sudo id -u` in the container | no window process while waiting; container gets 0; watch printed the reason and sent allow |
+| B | the same with an empty answer (Enter); `sudo id -g` | no window process; container gets the "declined root" hint; watch sent deny |
+| - | - | a `sudo-gate: request waits` notification per request; daemon log `decided by console` twice |
