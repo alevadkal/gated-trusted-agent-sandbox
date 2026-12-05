@@ -71,4 +71,3 @@ Part of the environment requirements; general topics (goal, threat model, risks)
 - 2026-12-05, M-11 (user): agent hints have one source, `container/agents/AGENTS.md`; `CLAUDE.md` keeps only Claude-specific additions and is built in the image as AGENTS.md + additions; checked by `check`; live: rebuild + check all passed.
 - 2026-12-05, N-7 (user): deps.dot is no longer tracked in git (a different workflow here): generated locally by --write-index, gitignored, not checked by --check.
 - 2026-12-05 (user): the requirement-graph animation idea is not for this project; removed from open.md.
-- 2026-12-05 (user): no dependency graph in this project: --dot/--graph and deps.dot removed from tools/req-status.py; After: and the dependency order of the open list stay.

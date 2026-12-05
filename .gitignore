@@ -5,3 +5,5 @@
 # Files pulled from the sandbox via rsync (X-6)
 sandbox-out/
 __pycache__/
+# Local requirement graph (tools/req-status.py --write-index, N-7), not tracked
+docs/requirements/deps.dot

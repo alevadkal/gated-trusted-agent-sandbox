@@ -83,8 +83,13 @@ with tempfile.TemporaryDirectory() as d:
     ok(rs.index_lines(d, rows)[2] is not None, "missing markers reported")
     with open(os.path.join(d, "README.md"), "w") as f:
         f.write(rs.BEGIN + "\n" + rs.END + "\n")
-    ok(rs.main(["--write-index", "--dir", d]) == 0 and rs.main(["--check", "--dir", d]) == 0,
-       "after --write-index, --check passes")
+    ok(rs.main(["--write-index", "--dir", d]) == 0 and rs.main(["--check", "--dir", d]) == 0
+       and os.path.exists(os.path.join(d, rs.DOT)), "after --write-index, --check passes; deps.dot written")
+    r = rs.load(d)[0]
+    dotx = rs.dot(r, rs.order(r)[0])
+    ok('"A-2" [label=' in dotx and "fillcolor=\"#ffe34d\"" in dotx and '"A-1" [label="A-1\\nt", fillcolor=\"#a8dca8\"' in dotx,
+       "dot: all rows, colored by status (done pale green)")
+    ok("Requirements: 6, done 4, open 2." in dotx, "dot: label counts")
 
 print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")
 sys.exit(1 if fails else 0)

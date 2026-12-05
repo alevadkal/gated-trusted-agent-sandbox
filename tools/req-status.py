@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-"""Open requirements in dependency order and the generated index (N-7).
+"""Open requirements and their dependency graph (N-7).
 
 Rows in docs/requirements/*.md: table `| [s] | ID | text |` or list `- [s] ID: text`,
 s = x (done), ~ (partial / not verified), space (not done), ! (blocked/contradictory).
@@ -9,13 +9,17 @@ Every row that is not [x] must say in its text:
 
 Usage:
   req-status.py [--dir DIR]           list of open rows in dependency order (ready first)
+  req-status.py --graph [--dir DIR]   the same as a Mermaid graph (open rows, After edges)
+  req-status.py --dot [--dir DIR]     all rows for Graphviz (clusters = files, color = status,
+                                      done rows pale green, tooltip = Left): req-status.py --dot | dot -Tsvg > g.svg
   req-status.py --check [--dir DIR]   exit 1 on: open row without Left:, duplicate ID,
                                       After: naming an unknown ID, a dependency cycle, and an
                                       index (README.md table between the markers) that differs
                                       from the files
-  req-status.py --write-index [--dir DIR]  regenerate the index table: every *.md file,
+  req-status.py --write-index [--dir DIR]  regenerate the index table (every *.md file,
                                       subsystem = its `# ` heading,
-                                      done IDs as ranges, every open ID listed with its status
+                                      done IDs as ranges, every open ID listed with its status)
+                                      and the local graph deps.dot (not tracked in git)
 """
 import os
 import re
@@ -128,8 +132,8 @@ def table(d, rows):
         opn = "; ".join(f"`[{c}]` " + ", ".join(r["id"] for r in rs_ if r["s"] == c)
                         for c in "!~ " if any(r["s"] == c for r in rs_))
         out.append(f"| [{f}]({f}) | {head} | {done} | {opn} |")
-    out += ["", "**Open requirements** (ID, what it is, what is left; dependency order:",
-            "`tools/req-status.py`):", ""]
+    out += ["", "**Open requirements** (ID, what it is, what is left; dependency order and graph:",
+            "`tools/req-status.py`; local Graphviz graph: `tools/req-status.py --dot`):", ""]
     for f in names:
         for r in files.get(f, []):
             if r["s"] != "x":
@@ -149,6 +153,50 @@ def index_lines(d, rows):
     return cur, cur[:b + 1] + table(d, rows) + cur[e:], None
 
 
+DOT = "deps.dot"                          # local Graphviz graph (gitignored, user 2026-12-05)
+COLOR = {"x": "\"#a8dca8\"", "~": "\"#ffe34d\"", " ": "gray90", "!": "salmon"}
+
+
+def dot(rows, seq):
+    """Graphviz text: all rows grouped by file (open ones in dependency order first),
+    edge = prerequisite -> dependent."""
+    def q(*lines):                          # quoted dot string, lines joined by \n
+        return '"' + "\\n".join(t.replace("\\", "/").replace('"', "'") for t in lines) + '"'
+
+    def wrap(t, n=30):
+        out, cur = [], ""
+        for w in t.split():
+            if cur and len(cur) + 1 + len(w) > n:
+                out.append(cur)
+                cur = w
+            else:
+                cur = (cur + " " + w).strip()
+        return out + [cur] if cur else out
+
+    nd = sum(1 for r in rows.values() if r["s"] == "x")
+    out = ["digraph req {",
+           '  rankdir=LR; node [shape=box, style="rounded,filled", fontsize=10];',
+           "  label=" + q(f"Requirements: {len(rows)}, done {nd}, open {len(rows) - nd}.",
+                          "Green [x] done, yellow [~] partial, gray [ ] not done, red [!] blocked.",
+                          "Arrow A -> B: A must be done first. Hover a box: what is left.") + ";"]
+    keys = [k for k, _ in seq] + sorted(k for k in rows if rows[k]["s"] == "x")
+    files = {}
+    for k in keys:
+        files.setdefault(rows[k]["where"].split(":")[0], []).append(k)
+    for n, (f, ks) in enumerate(sorted(files.items())):
+        out.append(f"  subgraph cluster_{n} {{ label={q(f)}; style=dashed;")
+        for k in ks:
+            r = rows[k]
+            tip = "done" if r["s"] == "x" else "Left: " + (r["left"] or "?")
+            out.append(f"    {q(k)} [label={q(k, *wrap(r['title']))}, fillcolor={COLOR[r['s']]}, "
+                       f"tooltip={q(tip)}];")
+        out.append("  }")
+    for k in keys:
+        out += [f"  {q(a)} -> {q(k)};" for a in rows[k]["after"] if a in rows]
+    out.append("}")
+    return "\n".join(out)
+
+
 def main(argv):
     d = "docs/requirements"
     if "--dir" in argv:
@@ -156,7 +204,7 @@ def main(argv):
         d = argv[i + 1]
         del argv[i:i + 2]
     mode = argv[0] if argv else "list"
-    if mode not in ("list", "--check", "--write-index"):
+    if mode not in ("list", "--graph", "--dot", "--check", "--write-index"):
         print(__doc__)
         return 2
     rows, errs = load(d)
@@ -168,6 +216,8 @@ def main(argv):
             return 1
         with open(os.path.join(d, "README.md"), "w", encoding="utf-8") as fh:
             fh.write("\n".join(exp))
+        with open(os.path.join(d, DOT), "w", encoding="utf-8") as fh:
+            fh.write(dot(rows, seq) + "\n")
         return 0
     if mode == "--check":
         errs = check(rows, errs)
@@ -181,6 +231,18 @@ def main(argv):
         n = sum(1 for r in rows.values() if r["s"] != "x")
         print(f"{len(rows)} requirements, {n} open, {len(errs)} problems")
         return 1 if errs else 0
+    if mode == "--dot":
+        print(dot(rows, seq))
+        return 0
+    if mode == "--graph":
+        print("graph TD")
+        for k, deps in seq:
+            r = rows[k]
+            label = f"{k} [{r['s']}] {r['title']}".replace('"', "'")
+            print(f'  {k.replace("-", "_")}["{label}"]')
+            for a in deps:
+                print(f'  {a.replace("-", "_")} --> {k.replace("-", "_")}')
+        return 0
     for k, deps in seq:
         r = rows[k]
         tail = f"  after {', '.join(deps)}" if deps else "  (ready)"
