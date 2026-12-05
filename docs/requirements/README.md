@@ -73,7 +73,7 @@ What we protect, by priority:
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-9 | `[~]` S-10 |
 | [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes |  | `[ ]` M-1, M-2, M-3, M-4, M-5, M-6, M-7, M-8, M-9, M-10, M-11, M-12, M-13, M-14, M-15, M-16, M-17, M-18, M-19 |
 | [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2..D-3, G-10, G-12, G-14..G-16 | `[~]` D-1, D-4, G-1, G-2, G-3, G-4, G-5, G-6, G-7, G-8, G-9, G-11, G-13, G-17; `[ ]` G-18 |
-| [toolchain.md](toolchain.md) | Toolchain | T-1..T-5, T-8 | `[~]` T-6, T-7, T-9 |
+| [toolchain.md](toolchain.md) | Toolchain | T-1..T-5, T-8 | `[~]` T-6, T-7, T-9; `[ ]` T-10 |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |
 | [open.md](open.md) | Open questions, deferred, ideas |  |  |
@@ -96,7 +96,7 @@ What we protect, by priority:
 - `[~]` **A-3** N-3 checks (profile display): pactl load-module module-null- ([audio.md](audio.md)). Left: live `check` in `display` under Podman; confirm `pactl kill-client` and `paplay` cases are covered. After: N-8.
 - `[ ]` **A-4** Fallback options ([audio.md](audio.md)). Left: fallback only if A-3 fails; close as not needed once A-3 passes. After: A-3.
 - `[~]` **S-1** Agents run only in the container. The main way: sandbox.sh s ([boundary.md](boundary.md)). Left: live: `shell`/`task shell` run as `dev` under Podman, recorded. After: N-8.
-- `[~]` **S-2** No privileged. No container engine socket (docker or podman) ([boundary.md](boundary.md)). Left: a check that `perf` and `bwrap` fail (seccomp/AppArmor defaults); caps and engine socket verified by the N-8 run.
+- `[~]` **S-2** No privileged. No container engine socket (docker or podman) ([boundary.md](boundary.md)). Left: the decision on `CAP_PERFMON` for profiling (T-10) changes the caps clause; caps and engine socket verified by the N-8 run, no `security_opt`/`privileged` in compose. After: T-10.
 - `[~]` **S-12** check-sandbox.sh as dev checks (including with VS Code attac ([boundary.md](boundary.md)). Left: add `ssh-add -l`, `gpg -K`, `~/.docker/config.json` to `check-sandbox.sh` (open.md Checks); live with VS Code attached. After: N-8.
 - `[~]` **S-13** The container has no tokens for git hostings and registries ([boundary.md](boundary.md)). Left: add a token scan to `check` (`~/.git-credentials`, `gh/hosts.yml`, `.npmrc`, `.pypirc`, `GH_TOKEN`/`GITHUB_TOKEN`...). After: S-12.
 - `[~]` **N-2** sandbox.sh: up [headless|display], down, stop-host, shell, r ([checks.md](checks.md)). Left: live `shell`, `root`, `code`, `reset` (interactive); the others verified by the N-8 run.
@@ -144,6 +144,7 @@ What we protect, by priority:
 - `[~]` **T-6** VS Code extensions (in the attached config): clangd, CMake T ([toolchain.md](toolchain.md)). Left: add a shader-language extension to the attached config (choose the extension ID).
 - `[~]` **T-7** Several agents -- worktree (L-4), each in its own tmux windo ([toolchain.md](toolchain.md)). Left: one recorded run of two agents in parallel worktrees and tmux windows. After: L-4.
 - `[~]` **T-9** Rebuild without repeated downloads ([toolchain.md](toolchain.md)). Left: command to reset buildah cache mounts (to verify); rebuild timing under Podman. After: N-8.
+- `[ ]` **T-10** Performance measurement ([toolchain.md](toolchain.md)). Left: the user's decision on `CAP_PERFMON`; then a live check that `perf record -g` of a test binary works in dev and `perf` on a host-wide event (`-a`) fails; T-2 and S-2 rewritten accordingly.
 - `[ ]` **V-3** The main work scenario ([vscode.md](vscode.md)). Left: README Scenarios: VS Code inside the container as the first row; orchestration from the host as the second. After: D-7.
 <!-- /index -->
 
