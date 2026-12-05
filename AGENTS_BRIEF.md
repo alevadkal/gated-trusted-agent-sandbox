@@ -3,6 +3,41 @@
 This file records process agreements so that they do not get mixed with the technical
 requirements in `docs/requirements/` (by subsystem, index -- `README.md`).
 
+## How we run the project (rules for every agent, any harness)
+
+Collected from the user's decisions (2026-12-02..05); they apply to Claude Code, OpenCode and
+any other agent working on this repo.
+
+- **Work cycle** (KISS, small steps): requirement first (`docs/requirements/`, with ID and
+  status) -> code -> offline tests (`tests/`, in the task container) -> commit -> cold review by a
+  fresh agent -> findings into the requirements -> next step. Commit after each step, one topic
+  per commit. **Push (and any force-push) only when the user says so.**
+- **Stages.** Before a new stage look at `tools/req-status.py` (N-7); a stage is closed only when
+  its rows are `[x]` or deferred to open.md. A closed stage may get a git tag.
+- **Cold review**: the reviewer gets the code and the requirements, not our conclusions (an
+  agent handed a hypothesis tends to confirm it). Every finding of a reviewer or a weaker model is
+  verified against the code by the agent who applies it. Findings go into the requirements: what
+  was fixed, which attacks were checked and do **not** work, accepted residual risk (example X-14).
+- **Subagent model per task**, stated in one line: a small/cheap model for mechanical work
+  (lookups, format passes, bulk simple edits), a mid model for routine work (straightforward code,
+  per-file triage), the strongest only for judgment (security review, requirement design).
+  A model above the session's default only by the user's decision.
+- **Questions before actions**: if the user's message mixes a go-ahead with a question (especially
+  legal or risk), answer the question first and act only after it is resolved.
+- **Asking the user to verify something**: restate the requirement (ID + one line), exactly what
+  they should see (text, where) and what each answer leads to; never a bare "did X appear?".
+- **Manual tests are minimized** (N-6) and run by the user; an agent never approves or denies
+  sudo gate requests, not even its own test requests.
+- **Permissions**: never work around prompts, `deny` rules or hooks (H-5); do not read `.env*`
+  files; sudo on the host only as the user describes in H-6. If a needed action is not covered by a
+  tool or a skill, say so and propose a tool (through the requirements), do not use a bare
+  `podman exec` instead (D-7 is the example).
+- **Public repo hygiene**: no host-specific details (user names, home paths, local ports and
+  services of the user's machine) and no wording that describes a particular host as vulnerable
+  in docs or git history; state such facts generically.
+- **Commit trailers**: keep the model co-author line (`Co-Authored-By: <agent/model> <...>`);
+  never add session links. Code and configs are printable ASCII (`tools/check-text.py --all`).
+
 ## Maintaining requirements
 
 - **Source of truth** -- `docs/requirements/` (one file per subsystem). Any new/changed
@@ -62,7 +97,7 @@ requirements in `docs/requirements/` (by subsystem, index -- `README.md`).
 
 ## Agent commits
 
-- For commits made by this agent, use the prefix `[Big Picle OpenCode]`.
+- Commits made by the OpenCode agent use the prefix `[Big Picle OpenCode]`.
 - Before making changes, check `git status`; do not wipe uncommitted changes that are someone else's or
   unclear. If you need to safely record the state before work -- a separate temporary
   commit with an explicit mark.
