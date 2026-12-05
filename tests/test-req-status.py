@@ -77,6 +77,17 @@ with tempfile.TemporaryDirectory() as d:
     with open(os.path.join(d, "README.md"), "w") as f:
         f.write("no markers\n")
     ok(rs.index_lines(d, rows)[2] is not None, "missing markers reported")
+    with open(os.path.join(d, "README.md"), "w") as f:
+        f.write(rs.BEGIN + "\n" + rs.END + "\n")
+    ok(rs.main(["--write-index", "--dir", d]) == 0 and rs.main(["--check", "--dir", d]) == 0,
+       "after --write-index, --check passes (index and deps.dot current)")
+    with open(os.path.join(d, rs.DOT), "a") as f:
+        f.write("// edited\n")
+    ok(rs.main(["--check", "--dir", d]) == 1, "edited deps.dot reported as stale")
+    r = rs.load(d)[0]
+    dotx = rs.dot(r, rs.order(r)[0])
+    ok('"A-2" [label=' in dotx and '"A-1" [label=' not in dotx and "fillcolor=khaki1" in dotx,
+       "dot: only open rows, colored by status")
 
 print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")
 sys.exit(1 if fails else 0)
