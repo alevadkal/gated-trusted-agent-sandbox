@@ -36,6 +36,15 @@ requirements in `docs/requirements/` (by subsystem, index -- `README.md`).
 - Answer briefly and to the point; when changing requirements/code, state what exactly was verified
   against the repository and what remains `[to verify]`.
 
+## Working on this repo from the host (user's decision 2026-12-05)
+
+- The host agent runs checks and experiments that do not need the host (offline tests
+  `tests/test-*.py`, `tools/check-text.py`, `bash -n`, trying code) in the task container via
+  `sandbox-task put` + `sandbox-task run` (X-12/X-13: no prompts for the user), not on the host.
+- On the host only what really touches the host: `podman`, `systemctl --user`, `install.sh`,
+  `sudo` (all of them prompt the user, H-5/H-6), and git in this repo.
+- Manual tests that approve gate requests or change the user's home are run by the user (N-6).
+
 ## Third-party AI providers (D-10)
 
 - **Third-party AI providers.** Before sending data to another provider's model (API,

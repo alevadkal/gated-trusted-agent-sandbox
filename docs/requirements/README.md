@@ -46,7 +46,7 @@ What we protect, by priority:
 ## Host facts (2026-11-28)
 - openSUSE Tumbleweed, XFCE on **X11**, AppArmor (no SELinux). 32 CPU, 125 GB RAM.
 - GPU **AMD RX 7900** (Mesa/RADV): `/dev/dri/card1`, `/dev/dri/renderD128`. GIDs on the host: `video=485`, `render=488`.
-- Container engine: **rootless Podman 6.1** (since 2026-12-03, keep-id user namespace: `dev` uid 1000 = the host user, container root = the first subordinate uid; to verify live), compose provider docker-compose, cgroup v2; openSUSE delegates only `pids` to users (memory/CPU limits are not ours, S-4). Before the switch: Docker 29 rootful. The host user (uid/gid 1000) is still in the `docker` group until the user leaves it. firewalld is active.
+- Container engine: **rootless Podman 6.1** (since 2026-12-03, keep-id user namespace: `dev` uid 1000 = the host user, container root = the first subordinate uid; to verify live), compose provider docker-compose, cgroup v2; openSUSE delegates only `pids` to users (memory/CPU limits are not ours, S-4). Before the switch: Docker 29 rootful. firewalld is active.
 - Network services listen on the host (sshd and others) - on all addresses and on `127.0.0.1`. Why it matters: anything listening not only on loopback would be reachable by the container via the container network gateway or the host's LAN address; this is what netguard closes (S-6). How to find them on your host: `ss -tln`; `sandbox.sh check` itself takes the ports listening not on loopback and verifies that they are closed from the container (N-3).
 - Host DNS is the router (by default `DNS_SERVER=192.168.0.1` in `.env`; change it for your network).
 - An SSH agent (`SSH_AUTH_SOCK=/run/user/1000/keyring/ssh`) and gpg-agent (`/run/user/1000/gnupg/`) are running.
@@ -72,6 +72,7 @@ What we protect, by priority:
 | [audio.md](audio.md) | sound | A-* |
 | [host-package.md](host-package.md) | host components (no package) | H-* |
 | [checks.md](checks.md) | non-functional, checks, ASCII | N-* |
+| [sandboxes.md](sandboxes.md) | several sandboxes: engine, environments, image contract, named sandboxes | M-* |
 | [agent-observability.md](agent-observability.md) | picture and sound for the agent: screenshots, sound recording, `agnt-snbx-capture` | OB-* |
 | [history.md](history.md) | decision history | |
 | [open.md](open.md) | open questions, deferred, ideas | |
