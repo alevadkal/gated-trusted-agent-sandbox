@@ -31,7 +31,7 @@ digraph req {
     "S-13" [label="S-13\nThe container has no tokens\nfor git hostings and\nregistries", fillcolor=khaki1, tooltip="Left: add a token scan to `check` (`~/.git-credentials`, `gh/hosts.yml`, `.npmrc`, `.pypirc`, `GH_TOKEN`/`GITHUB_TOKEN`...)"];
   }
   subgraph cluster_4 { label="checks.md"; style=dashed;
-    "N-8" [label="N-8\nLive verification pass after\nthe Podman switch", fillcolor=gray90, tooltip="Left: `. Left: prepare the pass as one automated script in `tests/manual/` (N-6), the user runs it"];
+    "N-8" [label="N-8\nLive verification pass after\nthe Podman switch", fillcolor=khaki1, tooltip="Left: the user runs it and sends the Result line and FAIL lines; then the rows are updated"];
     "N-2" [label="N-2\nsandbox.sh: up\n[headless|display], down,\nstop-host, shell, r", fillcolor=khaki1, tooltip="Left: live run of each subcommand under Podman"];
     "N-3" [label="N-3\ncheck-sandbox.sh as dev,\nwithout sudo: no engine socket\n(doc", fillcolor=khaki1, tooltip="Left: live `check` under Podman incl. the manual `sudo true` -> window -> Deny step"];
     "N-4" [label="N-4\nsandbox.sh check additionally\nruns as root (podman exec -u 0", fillcolor=khaki1, tooltip="Left: rebuild under Podman (new reference.sha256, setuid.txt), then live `check`"];

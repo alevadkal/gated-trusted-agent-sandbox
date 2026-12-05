@@ -65,7 +65,7 @@ What we protect, by priority:
 | [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-5 | `[~]` D-6, D-7, D-8, D-9, D-10, O-1, O-2, O-3, O-4, O-6; `[ ]` O-5, O-7 |
 | [audio.md](audio.md) | Audio | A-1..A-2 | `[~]` A-3; `[ ]` A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-3, S-5, S-11 | `[~]` S-1, S-2, S-4, S-12, S-13 |
-| [checks.md](checks.md) | Non-functional requirements and checks | N-1, N-5..N-7 | `[~]` N-2, N-3, N-4; `[ ]` N-8 |
+| [checks.md](checks.md) | Non-functional requirements and checks | N-1, N-5..N-7 | `[~]` N-2, N-3, N-4, N-8 |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4 | `[~]` P-2, P-5, P-6; `[ ]` P-3 |
 | [exchange.md](exchange.md) | Code exchange with the host | X-1, X-3..X-5, X-7..X-8, X-10, X-12..X-14 | `[~]` X-2, X-6, X-9, X-11, X-15 |
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
@@ -105,7 +105,7 @@ What we protect, by priority:
 - `[~]` **N-2** sandbox.sh: up [headless|display], down, stop-host, shell, r ([checks.md](checks.md)). Left: live run of each subcommand under Podman. After: N-8.
 - `[~]` **N-3** check-sandbox.sh as dev, without sudo: no engine socket (doc ([checks.md](checks.md)). Left: live `check` under Podman incl. the manual `sudo true` -> window -> Deny step. After: N-8.
 - `[~]` **N-4** sandbox.sh check additionally runs as root (podman exec -u 0 ([checks.md](checks.md)). Left: rebuild under Podman (new reference.sha256, setuid.txt), then live `check`. After: N-8.
-- `[ ]` **N-8** Live verification pass after the Podman switch ([checks.md](checks.md)). Left: `. Left: prepare the pass as one automated script in `tests/manual/` (N-6), the user runs it.
+- `[~]` **N-8** Live verification pass after the Podman switch ([checks.md](checks.md)). Left: the user runs it and sends the Result line and FAIL lines; then the rows are updated.
 - `[~]` **P-2** [to verify]: Vulkan (RADV) and GL (EGL) in the container ren ([display.md](display.md)). Left: experiment: Vulkan/GL frames via Weston linux-dmabuf without CPU copies, frame rate/vsync vs native.
 - `[ ]` **P-3** X-only clients (if needed): rootful Xwayland inside the cont ([display.md](display.md)). Left: deferred (open.md): Xwayland inside the container if needed.
 - `[~]` **P-5** Input ([display.md](display.md)). Left: gamepads deferred (open.md: `devices:` mechanism); keyboard and mouse verified 2026-11-30.

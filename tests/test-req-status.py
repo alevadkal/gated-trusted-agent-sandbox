@@ -43,6 +43,9 @@ ok(rows["A-2"]["title"] == "Half", "title = first bold text")
 ok([k for k, _ in seq] == ["A-3", "B-1", "A-2"], f"order: ready first, done deps ignored ({seq})")
 ok(cyc == [], "no cycle")
 
+rows, errs, _ = run({"a.md": "| [ ] | A-1 | **T** each row gets `Left:` and `After: A-9`. Left: real. |\n"})
+ok(rows["A-1"]["left"] == "real" and rows["A-1"]["after"] == [], "Left:/After: in backticks are mentions, not fields")
+
 rows, errs, _ = run({"a.md": "| [~] | A-1 | **No left** |\n| [x] | A-1 | dup |\n"
                              "| [!] | A-2 | Left: x. After: Z-9 |\n"})
 ok(any("no 'Left:'" in e for e in errs), "open row without Left reported")

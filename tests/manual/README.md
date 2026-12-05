@@ -43,3 +43,34 @@ to the mode from `.env`. **Approves its own test request** (`sudo id -u` with a 
 | A | `printf 'y\n' \| ./sandbox.sh gate watch`; `sudo id -u` in the container | no window process while waiting; container gets 0; watch printed the reason and sent allow |
 | B | the same with an empty answer (Enter); `sudo id -g` | no window process; container gets the "declined root" hint; watch sent deny |
 | - | - | a `sudo-gate: request waits` notification per request; daemon log `decided by console` twice |
+
+## podman-live.sh -- live verification pass after the Podman switch (N-8), fully automatic
+
+**Changes your environment:** rebuilds the images (cached), `./sandbox.sh up` in the profile
+from `.env`, starts the task container, recreates the dev containers twice (`down`/`up`, a
+stopped dev, `stop-host`/`up`; volumes stay), creates and removes a test branch `n8<pid>` in
+`/work/env` and `refs/remotes/sandbox/n8<pid>` in this repo, and files `/work/inbox/n8<pid>`,
+`/work/n8<pid>.marker`, `/home/dev/.n8<pid>.marker`. It ends with the sandbox up in the profile
+from `.env`. **No gate request is approved** (only the auto-denied `sudo` of `check`).
+
+**Needs:** the sandbox images buildable (internet), `.env` set up. `--display`: also the
+`display` profile (a Weston window opens; run it at the desk). No questions are asked; logs of
+every command go to `sandbox-out/n8-<date>/`.
+
+| Step | Requirements (what) |
+|---|---|
+| 1 `up` | N-4 (root reference rebuilt), T-8 (two images), L-5 (lifecycle via `sandbox.sh`), T-9 (prints the cached rebuild time) |
+| 2 `check` | N-3 (checks inside dev), S-2 (caps, no engine socket), S-6/S-9 (netguard rules, DNS), N-4 (root reference), G-8 (gate dir = daemon dir) |
+| 3 `task up`, `task check` | P-6 (task container), T-8 (base image without graphics) |
+| 4 limits and mounts | S-4 (`pids.max`, `oom_score_adj`), G-8 (requests rw / answers ro, nosuid, nodev) |
+| 5 identity and tools | D-6 (git identity = host user, only name/email), O-1 (OpenCode version = pin), L-4 (`/work/trees`, `/work/main`) |
+| 6 round trip `--env` | X-2 (git transport), L-1 (`init/push/fetch --env`), D-6 (agent commit author) |
+| 7 put/pull files | X-11 (owner dev, setuid stripped, symlink skipped, no overwrite without `--force`, bad name), X-6 (pull without symlinks/setuid, `..` and absolute paths rejected) |
+| 8 freeze/thaw | G-13 (manual pause), N-2 (subcommands) |
+| 9 recreate | D-3 (`/work` survives, changes outside volumes do not), D-4 (`/home/dev` survives) |
+| 10 stopped dev | L-5 (`up` after a relogin removes stopped containers first) |
+| 11 stop-host, up, check | N-2, H-2 (host units come back) |
+| 12 `--display` | A-3 (sound restrictions in `check`), P-* (Weston) |
+
+Not covered (stay `[~]` with their own `Left:`): G-1 extra plugin checks, G-11 window details,
+D-1 `sudo -l` view, S-12 extra credential checks, S-1 interactive `shell`.

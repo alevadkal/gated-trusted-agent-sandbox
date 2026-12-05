@@ -27,8 +27,8 @@ import sys
 ROW = re.compile(r"^(?:\| \[(?P<s1>[x~ !])\] \| (?P<i1>[A-Z]+-\d+[a-z]?) \|(?P<t1>.*)"
                  r"|- \[(?P<s2>[x~ !])\] (?P<i2>[A-Z]+-\d+[a-z]?): (?P<t2>.*))$")
 ID = re.compile(r"\b[A-Z]{1,2}-\d+[a-z]?\b")
-LEFT = re.compile(r"\*{0,2}Left:\*{0,2}\s*(.*?)\s*(?:\*{0,2}After:|\|\s*$|$)")
-AFTER = re.compile(r"\*{0,2}After:\*{0,2}\s*([A-Z0-9a-z, -]+)")
+LEFT = re.compile(r"(?<!`)\*{0,2}Left:\*{0,2}\s*(.*?)\s*(?:\*{0,2}After:|\|\s*$|$)")
+AFTER = re.compile(r"(?<!`)\*{0,2}After:\*{0,2}\s*([A-Z0-9a-z, -]+)")
 TITLE = re.compile(r"\*\*(.+?)\*\*")
 
 
