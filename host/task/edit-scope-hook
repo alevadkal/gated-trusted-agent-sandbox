@@ -1,0 +1,52 @@
+#!/usr/bin/python3 -I
+# PreToolUse hook for Claude Code on the host: any file edit OUTSIDE the project directory asks
+# the human, in every permission mode (H-4). Installed by install.sh as ~/.agnt-snbx/task/edit-scope-hook
+# and enabled in ~/.claude/settings.json with matcher "Edit|Write|MultiEdit|NotebookEdit".
+#
+# Settings rules cannot express "outside the working directory" (no negation), a hook can.
+# Returns "ask" for paths outside, nothing otherwise. Never "allow": inside the project the
+# usual rules and mode decide. On any error it returns "ask" (fail-closed for edits).
+import json
+import os
+import sys
+
+# --- policy: edit these lines -------------------------------------------------
+# Extra directories where edits do not ask (realpath prefixes), e.g. "/tmp/claude-1000".
+EXTRA_ALLOWED = ("/tmp/claude-" + str(os.getuid()),)
+# ------------------------------------------------------------------------------
+
+
+def inside(path, root):
+    root = os.path.realpath(root)
+    return os.path.commonpath([os.path.realpath(path), root]) == root
+
+
+def decide(data):
+    if data.get("tool_name") not in ("Edit", "Write", "MultiEdit", "NotebookEdit"):
+        return None
+    ti = data.get("tool_input") or {}
+    path = ti.get("file_path") or ti.get("notebook_path")
+    if not path:
+        return "the edit has no file path"
+    project = os.environ.get("CLAUDE_PROJECT_DIR") or data.get("cwd") or ""
+    if not os.path.isabs(project) or not os.path.isabs(path):
+        return f"cannot determine the project directory for {path}"
+    if inside(path, project) or any(inside(path, d) for d in EXTRA_ALLOWED):
+        return None
+    return f"edit outside the project directory {project}: {path}"
+
+
+def main():
+    try:
+        reason = decide(json.load(sys.stdin))
+    except Exception as e:
+        reason = f"edit-scope-hook error: {type(e).__name__}"
+    if reason:
+        print(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": "ask",
+            "permissionDecisionReason": reason}}))
+
+
+if __name__ == "__main__":
+    main()

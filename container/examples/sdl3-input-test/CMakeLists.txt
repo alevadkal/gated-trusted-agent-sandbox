@@ -1,0 +1,6 @@
+cmake_minimum_required(VERSION 3.20)
+project(agnt-snbx-input-test C)
+find_package(SDL3 REQUIRED)
+add_executable(agnt-snbx-input-test main.c)
+target_link_libraries(agnt-snbx-input-test PRIVATE SDL3::SDL3 m)
+install(TARGETS agnt-snbx-input-test)

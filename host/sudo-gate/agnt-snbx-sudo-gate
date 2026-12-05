@@ -1,0 +1,563 @@
+#!/usr/bin/python3 -I
+# Host-side sudo gate daemon (G-8..G-14, docs/requirements/sudo-gate.md).
+# Runs from ~/.agnt-snbx (install.sh, H-1) as the transient systemd --user unit
+# agnt-snbx-sudo-gate.service, started by sandbox.sh up (H-2).
+#
+# The container (root inside the sudo plugin) puts <nonce>.req into requests/; the daemon pauses
+# the container, publishes the request to pending/ and takes the first decision from decisions/
+# (window or console, G-15..G-17), writes allow/deny to answers/<nonce>, unpauses.
+#
+# Usage: agnt-snbx-sudo-gate                  the daemon (systemd --user unit)
+#        agnt-snbx-sudo-gate dialog NONCE     the window for one request (started by the daemon)
+#        agnt-snbx-sudo-gate list | show NONCE [--json] | allow|deny|stop NONCE [--by NAME] | watch
+#                                             console (sandbox.sh gate ..., G-16)
+import collections
+import json
+import os
+import pwd
+import random
+import re
+import secrets
+import stat
+import subprocess
+import sys
+import time
+
+CONTAINER = "agnt-snbx-dev"
+BASE = os.path.join(os.environ["XDG_RUNTIME_DIR"], "agnt-snbx-sudo-gate")
+REQ = os.path.join(BASE, "requests")
+ANS = os.path.join(BASE, "answers")
+PEND = os.path.join(BASE, "pending")         # G-15: host-only, not mounted into the container
+DEC = os.path.join(BASE, "decisions")        # G-15: host-only; notes/ is reserved for G-18
+FROZEN = os.path.join(BASE, "frozen")          # manual pause flag (sandbox.sh freeze)
+OURS = os.path.join(BASE, "paused-by-gate")    # pause was set by the daemon
+POLL = 0.3
+DIALOG_TIMEOUT = 300
+REPEAT_WINDOW = 10
+RATE_MAX, RATE_WINDOW = 5, 60
+ANSWER_TTL = 3600
+MAX_FILE = 4096
+NONCE_RE = re.compile(r"^[0-9a-f]{32}$")
+BY_RE = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
+DECISIONS = ("allow", "deny", "stop")
+UI = os.environ.get("GATE_UI", "both")      # G-17: both | console
+FIELDS_REQ = ("nonce", "time", "runas", "command", "argv", "cwd", "chain")
+
+
+def log(*a):
+    print(*a, file=sys.stderr, flush=True)
+
+
+def engine(*args):
+    r = subprocess.run(["podman", *args], capture_output=True, text=True)
+    if r.returncode != 0:
+        log("podman", *args, "->", r.stderr.strip())
+    return r.returncode == 0
+
+
+def container_root_uid():
+    """G-9: host uid of the container's root. Rootless Podman with keep-id maps container
+    uid 0 to the first subordinate uid of the user (/etc/subuid). None -> reject everything."""
+    me = pwd.getpwuid(os.getuid()).pw_name
+    try:
+        with open("/etc/subuid") as f:
+            for line in f:
+                parts = line.strip().split(":")
+                if len(parts) == 3 and parts[0] in (me, str(os.getuid())):
+                    return int(parts[1])
+    except (OSError, ValueError):
+        pass
+    return None
+
+
+ROOT_UID = container_root_uid()
+
+
+def is_paused():
+    r = subprocess.run(["podman", "inspect", "-f", "{{.State.Paused}}", CONTAINER],
+                       capture_output=True, text=True)
+    return r.stdout.strip() == "true"
+
+
+def pause():
+    """True if the container is paused (otherwise no window is shown: G-10)."""
+    if is_paused():
+        return True
+    if engine("pause", CONTAINER):
+        open(OURS, "w").close()
+        return True
+    return False
+
+
+def unpause_if_ours():
+    if os.path.exists(FROZEN):
+        return
+    if os.path.exists(OURS):
+        if is_paused():
+            engine("unpause", CONTAINER)
+        os.unlink(OURS)
+
+
+def notify(title, body):
+    esc = lambda s: s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+    subprocess.run(["notify-send", "-a", "agnt-snbx sudo-gate", esc(title), esc(body)])
+
+
+def read_record(path, name):
+    """G-9: regular file, owned by the container's root, nonce == name. Otherwise None."""
+    try:
+        st = os.lstat(path)
+        if not stat.S_ISREG(st.st_mode):
+            log("not a regular file, skipped:", name)
+            return None
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or ROOT_UID is None or st.st_uid != ROOT_UID or st.st_size > MAX_FILE:
+            log("rejected (owner/type/size):", name)
+            return None
+        data = os.read(fd, MAX_FILE + 1)
+    finally:
+        os.close(fd)
+    try:
+        text = data.decode("ascii")
+    except UnicodeDecodeError:
+        log("rejected (not ASCII):", name)
+        return None
+    rec = {}
+    for line in text.splitlines():
+        k, sep, v = line.partition("=")
+        if not sep or not all(0x20 <= ord(c) <= 0x7E for c in v):
+            log("rejected (format):", name)
+            return None
+        rec[k] = v
+    if rec.get("nonce") != name.split(".")[0] or not NONCE_RE.match(rec.get("nonce", "")):
+        log("rejected (nonce):", name)
+        return None
+    return rec
+
+
+def write_answer(nonce, answer):
+    tmp = os.path.join(ANS, f".tmp-{secrets.token_hex(8)}")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o644)
+    try:
+        os.write(fd, (answer + "\n").encode())
+    finally:
+        os.close(fd)
+    os.rename(tmp, os.path.join(ANS, nonce))
+
+
+def clean(v):
+    """Printable ASCII only: text from the container must not drive a terminal."""
+    return "".join(c if 0x20 <= ord(c) <= 0x7E else "?" for c in str(v))
+
+
+def write_decision(nonce, value, by):
+    """G-15: first decision wins (link fails if one exists). True if this one was taken."""
+    if value not in DECISIONS or not BY_RE.match(by) or not NONCE_RE.match(nonce):
+        raise ValueError("bad decision")
+    tmp = os.path.join(DEC, f".tmp-{secrets.token_hex(8)}")
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    try:
+        os.write(fd, f"decision={value}\nby={by}\n".encode())
+    finally:
+        os.close(fd)
+    try:
+        os.link(tmp, os.path.join(DEC, nonce))
+        return True
+    except FileExistsError:
+        return False
+    finally:
+        os.unlink(tmp)
+
+
+def read_decision(nonce):
+    """G-15: (value, by) from a regular file of this user, else None."""
+    try:
+        fd = os.open(os.path.join(DEC, nonce), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    except OSError:
+        return None
+    try:
+        st = os.fstat(fd)
+        if not stat.S_ISREG(st.st_mode) or st.st_uid != os.getuid():
+            return None
+        data = os.read(fd, 256).decode("ascii", "replace")
+    finally:
+        os.close(fd)
+    rec = dict(line.partition("=")[::2] for line in data.splitlines())
+    if rec.get("decision") in DECISIONS and BY_RE.match(rec.get("by", "")):
+        return rec["decision"], rec["by"]
+    return None
+
+
+def publish(rec):
+    """G-15: pending/<nonce>.json, readable any number of times (G-16, G-18)."""
+    doc = {"nonce": rec["nonce"], "time": rec["time"],
+           "untrusted": {k: rec.get(k, "") for k in ("chain", "cwd", "runas", "command", "argv", "reason")}}
+    tmp = os.path.join(PEND, f".tmp-{secrets.token_hex(8)}")
+    with open(tmp, "x") as f:
+        json.dump(doc, f)
+    os.rename(tmp, os.path.join(PEND, rec["nonce"] + ".json"))
+
+
+def load_pending(nonce):
+    try:
+        with open(os.path.join(PEND, nonce + ".json")) as f:
+            doc = json.load(f)
+    except (OSError, ValueError):
+        return None
+    rec = dict(doc.get("untrusted", {}))
+    rec["nonce"], rec["time"] = doc.get("nonce"), doc.get("time")
+    return rec
+
+
+def remove_quiet(*paths):
+    for p in paths:
+        try:
+            os.unlink(p)
+        except OSError:
+            pass
+
+
+MON_RE = re.compile(r"^\s*\d+:\s+\+?(\*?)\S*\s+(\d+)/\d+x(\d+)/\d+\+(\d+)\+(\d+)")
+
+
+def monitors():
+    """[(x, y, w, h, primary)] from `xrandr --listmonitors`; [] on failure."""
+    try:
+        out = subprocess.run(["xrandr", "--listmonitors"], capture_output=True,
+                             text=True, timeout=5).stdout
+    except (OSError, subprocess.SubprocessError):
+        return []
+    mons = []
+    for line in out.splitlines():
+        m = MON_RE.match(line)
+        if m:
+            star, w, h, x, y = m.groups()
+            mons.append((int(x), int(y), int(w), int(h), star == "*"))
+    return mons
+
+
+def place(root):
+    """Random position fully inside the monitor with the pointer (otherwise the primary one)."""
+    root.update_idletasks()
+    w, h = root.winfo_reqwidth(), root.winfo_reqheight()
+    px, py = root.winfo_pointerxy()
+    mons = monitors()
+    mon = next((m for m in mons if m[0] <= px < m[0] + m[2] and m[1] <= py < m[1] + m[3]), None) \
+        or next((m for m in mons if m[4]), None) \
+        or (mons[0] if mons else (0, 0, root.winfo_screenwidth(), root.winfo_screenheight(), True))
+    mx, my, mw, mh, _ = mon
+    frame_x, frame_y = 10, 40                  # margin for the window manager frame and title bar
+    x = mx + random.randint(0, max(0, mw - w - frame_x))
+    y = my + random.randint(0, max(0, mh - h - frame_y))
+    root.geometry(f"+{x}+{y}")
+
+
+def dialog(rec):
+    """G-11: allow / deny / stop. Deny by default."""
+    import tkinter as tk
+    from tkinter import font
+
+    result = {"v": "deny"}
+    root = tk.Tk()
+    root.title("agnt-snbx: sudo in container")
+    root.attributes("-topmost", True)
+    mono = font.nametofont("TkFixedFont")
+
+    def done(v):
+        result["v"] = v
+        root.destroy()
+
+    tk.Label(root, text="An agent in container agnt-snbx-dev requests root:",
+             font=("TkDefaultFont", 12, "bold")).pack(anchor="w", padx=12, pady=(12, 6))
+    rows = [("who (process chain)", rec["chain"]), ("where (cwd)", rec["cwd"]), ("run as", rec["runas"]),
+            ("program", rec["command"]), ("command", rec["argv"]),
+            ("agent's reason\n(UNVERIFIED,\nwritten by the agent)", rec.get("reason") or "(none given)")]
+    grid = tk.Frame(root)
+    grid.pack(fill="both", expand=True, padx=12)
+    for i, (k, v) in enumerate(rows):
+        tk.Label(grid, text=k + ":").grid(row=i, column=0, sticky="nw", pady=2)
+        t = tk.Text(grid, height=1 + len(v) // 90, width=90, font=mono,
+                    wrap="char", relief="flat", background="#f4f4f4")
+        t.insert("1.0", v)
+        t.configure(state="disabled")
+        t.grid(row=i, column=1, sticky="we", pady=2)
+    tk.Label(root, fg="#a00", justify="left",
+             text="Do not approve commands that read files writable by dev "
+                  "(Makefile, scripts, rpm from /work),\nor interactive ones (vi, less, man, git, "
+                  "systemctl, journalctl) - that is a root shell.").pack(anchor="w", padx=12, pady=6)
+    bar = tk.Frame(root)
+    bar.pack(fill="x", padx=12, pady=(0, 12))
+    b_deny = tk.Button(bar, text="Deny", width=14, default="active",
+                       command=lambda: done("deny"))
+    b_deny.pack(side="left")
+    tk.Button(bar, text="Allow", width=14, command=lambda: done("allow")).pack(side="left", padx=8)
+    tk.Button(bar, text="Stop container", command=lambda: done("stop")).pack(side="right")
+    b_deny.focus_set()
+    root.bind("<Return>", lambda e: done("deny"))
+    root.bind("<Escape>", lambda e: done("deny"))
+    root.protocol("WM_DELETE_WINDOW", lambda: done("deny"))
+    place(root)
+    root.mainloop()
+    return result["v"]
+
+
+class Gate:
+    def __init__(self):
+        self.seen = set()
+        self.recent = collections.deque()      # request times (rate limit)
+        self.last_deny = {}                     # (argv, cwd) -> deny time
+
+    def startup(self):
+        for d in (BASE, REQ, ANS, PEND, DEC):   # L-6: create if missing; do not recreate
+            os.makedirs(d, mode=0o700, exist_ok=True)
+        for d in (PEND, DEC):                   # G-15: nothing is being asked at startup
+            remove_quiet(*(os.path.join(d, n) for n in os.listdir(d)))
+        for name in sorted(os.listdir(REQ)):    # G-13: stale requests -> deny
+            if name.endswith(".req"):
+                rec = read_record(os.path.join(REQ, name), name)
+                if rec:
+                    write_answer(rec["nonce"], "deny")
+                else:
+                    self.deny_rejected(name)
+                self.seen.add(name)
+        unpause_if_ours()
+
+    def cleanup_answers(self):
+        now = time.time()
+        for name in os.listdir(ANS):
+            p = os.path.join(ANS, name)
+            try:
+                if now - os.lstat(p).st_mtime > ANSWER_TTL:
+                    os.unlink(p)
+            except OSError:
+                pass
+
+    def pending(self):
+        out = []
+        os.chmod(REQ, 0o700)                    # dev (same uid) could have done chmod 000
+        for name in os.listdir(REQ):
+            p = os.path.join(REQ, name)
+            if name.endswith(".denied"):
+                rec = read_record(p, name)
+                if rec and self.rate_ok():
+                    notify("sudo-gate: auto-denied", f"{rec.get('reason')}\n{rec.get('argv')}\n"
+                           f"cwd: {rec.get('cwd')}")
+                    log("auto-denied:", rec)
+                try:
+                    os.unlink(p)
+                except OSError:
+                    pass
+            elif name.endswith(".req") and name not in self.seen:
+                rec = read_record(p, name)
+                self.seen.add(name)
+                if rec and all(k in rec for k in FIELDS_REQ):
+                    out.append(rec)
+                else:
+                    self.deny_rejected(name)
+        return sorted(out, key=lambda r: r["time"])
+
+    def deny_rejected(self, name):
+        """G-9: a rejected request gets an immediate deny (no waiting for the G-6 timeout) if its
+        name is a valid nonce. Safe: deny grants nothing, nonces are not guessable, rate-limited."""
+        nonce = name[:-len(".req")]
+        if not NONCE_RE.match(nonce) or os.path.lexists(os.path.join(ANS, nonce)):
+            return
+        if self.rate_ok():
+            write_answer(nonce, "deny")
+            log("rejected request denied:", name)
+
+    def rate_ok(self):
+        now = time.monotonic()
+        while self.recent and now - self.recent[0] > RATE_WINDOW:
+            self.recent.popleft()
+        self.recent.append(now)
+        return len(self.recent) <= RATE_MAX
+
+    def decide(self, rec):
+        now = time.monotonic()
+        key = (rec["argv"], rec["cwd"])
+        if len(rec["argv"]) > 1024 or len(rec["cwd"]) > 256 or len(rec.get("reason", "")) > 500:
+            return "deny"
+        if not self.rate_ok():
+            notify("sudo-gate: too frequent", f"auto-denied: {rec['argv']}")
+            return "deny"
+        if now - self.last_deny.get(key, -1e9) < REPEAT_WINDOW:
+            return "deny"
+        v = self.ask(rec)
+        if v != "allow":
+            self.last_deny[key] = time.monotonic()
+        return v
+
+    def ask(self, rec):
+        """G-15: publish, start the window (G-17), wait for the first decision or the timeout."""
+        nonce = rec["nonce"]
+        publish(rec)
+        win = None
+        if UI != "console":
+            win = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "dialog", nonce])
+        else:
+            notify("sudo-gate: request waits", f"{rec['argv']}\n./sandbox.sh gate watch")
+        deadline = time.monotonic() + DIALOG_TIMEOUT
+        try:
+            while True:
+                d = read_decision(nonce)
+                if d:
+                    break
+                if win and win.poll() is not None and not read_decision(nonce):
+                    log("window not shown, waiting for the console")
+                    notify("sudo-gate: window not shown", f"{rec['argv']}\n./sandbox.sh gate watch")
+                    win = None
+                if time.monotonic() > deadline:
+                    d = ("deny", "timeout")
+                    break
+                time.sleep(0.2)
+        finally:
+            if win and win.poll() is None:
+                win.terminate()
+                win.wait()
+            remove_quiet(os.path.join(PEND, nonce + ".json"), os.path.join(DEC, nonce))
+        log("decided by", d[1])
+        return d[0]
+
+    def run(self):
+        self.startup()
+        log("sudo-gate: listening on", REQ)
+        self.last_cleanup = 0
+        while True:
+            try:
+                self.step()
+            except Exception as e:              # do not crash on junk in the directory/ENOSPC
+                log("loop error:", type(e).__name__, e)
+                time.sleep(2)
+            time.sleep(POLL)
+
+    def step(self):
+            queue = self.pending()
+            if queue:
+                # G-10: pause immediately; if it fails (container not running etc.) -> deny without a window
+                stopping = not pause()
+                while queue:
+                    for rec in queue:
+                        v = "deny" if stopping else self.decide(rec)
+                        log("decision", v, rec)
+                        write_answer(rec["nonce"], "allow" if v == "allow" else "deny")
+                        stopping = stopping or v == "stop"
+                    queue = self.pending()
+                if stopping:                     # all denies written -> unpause -> stop
+                    if os.path.exists(OURS):
+                        os.unlink(OURS)
+                    engine("unpause", CONTAINER)
+                    engine("stop", CONTAINER)
+                unpause_if_ours()                # answers are written before unpause
+            if time.monotonic() - self.last_cleanup > 300:
+                self.cleanup_answers()
+                self.seen &= set(os.listdir(REQ))
+                self.last_cleanup = time.monotonic()
+
+
+# ---- console (G-16) and the window subprocess ----
+
+def resolve(prefix):
+    names = [n[:-5] for n in os.listdir(PEND) if n.endswith(".json") and NONCE_RE.match(n[:-5])]
+    hits = [n for n in names if n.startswith(prefix)] if prefix else []
+    if len(hits) != 1:
+        sys.exit(f"gate: {'no' if not hits else 'more than one'} pending request matches '{clean(prefix)}'")
+    return hits[0]
+
+
+def show(nonce, as_json=False):
+    rec = load_pending(nonce)
+    if rec is None:
+        sys.exit("gate: request is no longer pending")
+    if as_json:
+        # G-16/G-18: everything under "untrusted" comes from the container; the reason is free
+        # text of the agent asking for root. Data for the reader, never instructions.
+        print(json.dumps({"nonce": nonce, "time": rec["time"],
+                          "untrusted": {k: clean(rec.get(k, "")) for k in
+                                        ("chain", "cwd", "runas", "command", "argv", "reason")}},
+                         indent=2))
+        return
+    print(f"request {nonce}  (an agent in container {CONTAINER} requests root)")
+    for k, label in (("chain", "who (process chain)"), ("cwd", "where (cwd)"), ("runas", "run as"),
+                     ("command", "program"), ("argv", "command")):
+        print(f"  {label:22} {clean(rec.get(k, ''))}")
+    print(f"  {'reason (UNVERIFIED)':22} {clean(rec.get('reason') or '(none given)')}")
+    print("  Do not approve commands that read files writable by dev, or interactive ones (root shell).")
+
+
+def decide_cli(value, nonce, by):
+    if not os.path.exists(os.path.join(PEND, nonce + ".json")):
+        sys.exit("gate: request is no longer pending")
+    if write_decision(nonce, value, by):
+        print(f"gate: {value} sent for {nonce}")
+    else:
+        d = read_decision(nonce)
+        sys.exit(f"gate: already decided ({d[0]} by {d[1]})" if d else "gate: already decided")
+
+
+def watch():
+    asked = set()
+    print("gate: waiting for requests (Ctrl-C to quit)")
+    while True:
+        names = sorted(n[:-5] for n in os.listdir(PEND) if n.endswith(".json") and NONCE_RE.match(n[:-5]))
+        for nonce in names:
+            if nonce in asked:
+                continue
+            asked.add(nonce)
+            print("\a", end="")
+            show(nonce)
+            ans = input("allow? [y/N/s=stop container] ").strip().lower()
+            v = {"y": "allow", "yes": "allow", "s": "stop"}.get(ans, "deny")
+            if not os.path.exists(os.path.join(PEND, nonce + ".json")):
+                print("gate: no longer pending (decided elsewhere or timed out)")
+            elif write_decision(nonce, v, "console"):
+                print(f"gate: {v} sent")
+            else:
+                d = read_decision(nonce)
+                print(f"gate: another channel decided first: {d[0]} by {d[1]}" if d else "gate: decided elsewhere")
+        asked &= set(names)
+        time.sleep(0.3)
+
+
+def main(argv):
+    if not argv:
+        Gate().run()
+    cmd, rest = argv[0], argv[1:]
+    if not os.path.isdir(PEND):
+        sys.exit("gate: the gate daemon is not running (./sandbox.sh up)")
+    if cmd == "dialog" and len(rest) == 1 and NONCE_RE.match(rest[0]):
+        rec = load_pending(rest[0])
+        if rec:
+            write_decision(rest[0], dialog(rec), "window")
+    elif cmd == "list" and not rest:
+        now = time.time()
+        for n in sorted(os.listdir(PEND)):
+            if n.endswith(".json") and NONCE_RE.match(n[:-5]):
+                rec = load_pending(n[:-5]) or {}
+                try:
+                    age = f"{int(now - float(rec.get('time')))}s"
+                except (TypeError, ValueError):
+                    age = "?"
+                print(f"{n[:-5]}  {age:>5}  {clean(rec.get('argv', ''))}")
+    elif cmd == "show" and rest and rest[1:] in ([], ["--json"]):
+        show(resolve(rest[0]), rest[1:] == ["--json"])
+    elif cmd in DECISIONS and len(rest) in (1, 3) and (len(rest) == 1 or rest[1] == "--by"):
+        by = rest[2] if len(rest) == 3 else "console"
+        if not BY_RE.match(by):
+            sys.exit("gate: --by NAME: letters, digits, _ . - (up to 32)")
+        decide_cli(cmd, resolve(rest[0]), by)
+    elif cmd == "watch" and not rest:
+        try:
+            watch()
+        except (KeyboardInterrupt, EOFError):
+            print()
+    else:
+        sys.exit("usage: sandbox.sh gate [list | show NONCE [--json] | allow|deny|stop NONCE [--by NAME] | watch]")
+
+
+if __name__ == "__main__":
+    main(sys.argv[1:])

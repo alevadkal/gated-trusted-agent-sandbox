@@ -1,0 +1,32 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+  // System config for agnt-snbx-dev sandbox. Root-owned in image (O-2).
+  // Policies are hard-deny; permissions are tool rules. Keep deny semantics
+  // aligned with Claude Code managed settings (D-5).
+  "update": "disable",
+  "permissions": [
+    { "action": "shell", "resource": "git push *", "effect": "deny" },
+    { "action": "shell", "resource": "gh pr *", "effect": "deny" },
+    { "action": "shell", "resource": "gh release *", "effect": "deny" },
+    { "action": "shell", "resource": "gh issue *", "effect": "deny" },
+    { "action": "shell", "resource": "gh repo create *", "effect": "deny" },
+    { "action": "shell", "resource": "npm publish *", "effect": "deny" },
+    { "action": "shell", "resource": "twine upload *", "effect": "deny" },
+    { "action": "shell", "resource": "docker push *", "effect": "deny" },
+    { "action": "shell", "resource": "podman push *", "effect": "deny" }
+  ],
+  "policies": [
+    { "action": "tool.use", "resource": "shell:git push *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:gh pr *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:gh release *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:gh issue *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:gh repo create *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:npm publish *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:twine upload *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:docker push *", "effect": "deny" },
+    { "action": "tool.use", "resource": "shell:podman push *", "effect": "deny" }
+  ],
+  "instructions": [
+    "/usr/share/agnt-snbx/opencode/AGENTS.md"
+  ]
+}

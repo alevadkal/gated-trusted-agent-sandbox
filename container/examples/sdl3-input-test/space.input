@@ -1,0 +1,4 @@
+# OB-11 input for agnt-snbx-input-test (AGNT_SNBX_INPUT_FILE): Space at 1 s -> 440 Hz tone, quit at 2.5 s
+1000 key Space down
+1100 key Space up
+2500 quit

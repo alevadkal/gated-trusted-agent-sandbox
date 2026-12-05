@@ -1,0 +1,70 @@
+# Task container agnt-snbx-task (P-6, D-8): analysis, tools, experiments next to agnt-snbx-dev.
+# A SEPARATE compose project: own netguard (same rules), own network, own volumes - it neither
+# shares localhost with dev (noVNC, agent servers) nor touches dev's /work and logins.
+# No GPU, no display, no audio, no sudo gate directories (sudo always denies).
+# Start only via ./sandbox.sh task up.
+name: agnt-snbx-task
+
+services:
+  netguard:
+    image: agnt-snbx-netguard:latest
+    container_name: agnt-snbx-task-netguard
+    restart: "no"
+    # Rootless Podman: one user namespace for netguard and task (keep-id: dev = the host user,
+    # container root = a subuid); root here owns the netns, so iptables works. oom_score_adj:
+    # the same value as systemd user units, else healthcheck exec from the podman timer fails.
+    userns_mode: "keep-id:uid=1000,gid=1000"
+    user: "0"
+    oom_score_adj: 200
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW]
+    dns: ["${DNS_SERVER:-192.168.0.1}"]
+    environment:
+      DNS_SERVER: "${DNS_SERVER:-192.168.0.1}"
+      HOST_IPS: "${HOST_IPS:-}"
+      ALLOW_HOST: ""
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+    healthcheck:
+      test: ["CMD", "sh", "-c", "test -f /run/netguard.ready && iptables-legacy -C OUTPUT -d 192.168.0.0/16 -j DROP"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  task:
+    image: agnt-snbx-base:latest
+    container_name: agnt-snbx-task
+    restart: "no"
+    init: true
+    network_mode: "service:netguard"
+    userns_mode: "container:agnt-snbx-task-netguard"
+    oom_score_adj: 200
+    depends_on:
+      netguard:
+        condition: service_healthy
+    environment:
+      XDG_RUNTIME_DIR: /run/user/1000
+    tmpfs:
+      - /run/user/1000:mode=700,U   # U: owned by the container user (dev)
+    cap_drop: [MKNOD, NET_RAW]
+    pids_limit: ${TASK_PIDS_LIMIT:-4096}
+    volumes:
+      - type: volume
+        source: work
+        target: /work
+      # Own HOME (P-6 decision): infected data never touches the logins of agnt-snbx-dev;
+      # the agent in the task container logs in separately.
+      - type: volume
+        source: home
+        target: /home/dev
+
+volumes:
+  work:
+    name: agnt-snbx-task-work
+  home:
+    name: agnt-snbx-task-home
+
+networks:
+  default:
+    name: agnt-snbx-task
+    enable_ipv6: false

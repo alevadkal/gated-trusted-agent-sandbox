@@ -1,0 +1,360 @@
+#!/bin/bash
+# agnt-snbx-capture: "look and listen" for agents (OB-9). Requirements: docs/requirements/agent-observability.md
+# Runs PROGRAM on the agent display (headless Weston, GPU GL, inside the container only) with the
+# agent sound server (private PipeWire + null sink), takes screenshots, records the sound and
+# writes everything into one directory. Never touches the host display/sound sockets.
+set -u
+
+usage() {
+    cat <<'EOF'
+Usage: agnt-snbx-capture [options] -- PROGRAM [ARGS...]
+       agnt-snbx-capture up [--size WxH] | down | status
+
+Options:
+  -o, --out DIR       output directory (default ./capture-YYYYmmdd-HHMMSS)
+  -t, --timeout SEC   stop the program after SEC seconds (default 10)
+  -s, --shots LIST    screenshot times in seconds, comma separated (default 1)
+      --every SEC     additionally a screenshot every SEC seconds (series, OB-5)
+      --video         assemble frames/ into video.mkv (ffv1) at the end
+  -r, --size WxH      agent display size when starting it (default 1920x1080)
+  -i, --input FILE    input file for the program: AGNT_SNBX_INPUT_FILE=FILE (OB-10)
+      --x11           run the program on rootful Xwayland on the agent display (GPU GL, OB-3)
+      --xvfb          run the program on a private Xvfb (CPU GL), screenshots via xwd (OB-3)
+      --sdl-disk      SDL only: SDL_AUDIO_DRIVER=disk instead of the agent pulse server
+      --no-audio      do not record sound
+      --no-vsync      do not set SDL_RENDER_VSYNC=1 for the program
+      --apitrace      run the program under `apitrace trace` (GL/EGL), trace in OUT/app.trace (OB-4)
+  -h, --help
+
+Output: OUT/frames/NNNN_tS.mmm.png, OUT/audio.wav, OUT/spectrogram.png, OUT/audio-stat.txt,
+        OUT/log.txt, [OUT/video.mkv], [OUT/app.trace]. Exit code = program exit code, 124 on timeout.
+Environment of the program: WAYLAND_DISPLAY=<agent socket>, SDL_VIDEO_DRIVER=wayland,
+PULSE_SERVER=<agent pulse>, SDL_AUDIO_DRIVER=pulseaudio, DISPLAY unset (unless --x11/--xvfb).
+EOF
+}
+
+die() { echo "agnt-snbx-capture: $*" >&2; exit 2; }
+log() { echo "agnt-snbx-capture: $*" >&2; }
+
+RUNDIR=${XDG_RUNTIME_DIR:-/run/user/$(id -u)}
+STATE=$RUNDIR/agnt-snbx-agent
+SOCK=$STATE/agent-wayland
+PULSE_DIR=$STATE/pulse
+PULSE_SOCK=$PULSE_DIR/native
+
+# Config drop-ins: next to the script (source tree) or installed copy.
+SELF_DIR=$(dirname "$(readlink -f "$0")")
+if [ -n "${AGNT_SNBX_CAPTURE_DATA:-}" ]; then DATA=$AGNT_SNBX_CAPTURE_DATA
+elif [ -d "$SELF_DIR/pipewire.conf.d" ]; then DATA=$SELF_DIR
+else DATA=/usr/share/agnt-snbx/capture
+fi
+
+alive() { [ -f "$STATE/$1.pid" ] && kill -0 "$(cat "$STATE/$1.pid")" 2>/dev/null; }
+
+# Start a daemon in its own session; it outlives this script (reused by next captures).
+spawn() { # name cmd...
+    local name=$1; shift
+    [ -f "$STATE/$name.log" ] && mv -f "$STATE/$name.log" "$STATE/$name.log.old"
+    setsid "$@" > "$STATE/$name.log" 2>&1 < /dev/null &
+    echo $! > "$STATE/$name.pid"
+}
+
+wait_for() { # seconds command...
+    local n=$(( $1 * 10 )); shift
+    while [ $n -gt 0 ]; do "$@" > /dev/null 2>&1 && return 0; sleep 0.1; n=$((n - 1)); done
+    return 1
+}
+
+pulse_env() { env -u PULSE_SERVER XDG_RUNTIME_DIR="$STATE/pw" PULSE_SERVER="unix:$PULSE_SOCK" "$@"; }
+
+display_up() { # WxH
+    alive weston && [ -S "$SOCK" ] && return 0
+    local w=${1%x*} h=${1#*x}
+    rm -f "$SOCK" "$SOCK.lock"
+    spawn weston env -u WAYLAND_DISPLAY -u DISPLAY XDG_RUNTIME_DIR="$STATE" \
+        weston --backend=headless --renderer=gl --shell=kiosk --socket=agent-wayland \
+        --width="$w" --height="$h" --refresh-rate=60000 --no-config --debug
+    wait_for 10 test -S "$SOCK" || { cat "$STATE/weston.log" >&2; die "agent Weston did not start"; }
+    grep -q 'Using GL renderer' "$STATE/weston.log" || log "warning: Weston is not using the GL renderer (see $STATE/weston.log)"
+}
+
+audio_up() {
+    alive pipewire-pulse && [ -S "$PULSE_SOCK" ] && return 0
+    [ -d "$DATA/pipewire.conf.d" ] || die "config drop-ins not found in $DATA"
+    mkdir -p -m 700 "$STATE/pw" "$PULSE_DIR" "$STATE/xdg/pipewire" "$STATE/xdg/wireplumber"
+    rm -rf "$STATE/xdg/pipewire/pipewire.conf.d" "$STATE/xdg/wireplumber/wireplumber.conf.d"
+    cp -r "$DATA/pipewire.conf.d" "$STATE/xdg/pipewire/"
+    cp -r "$DATA/wireplumber.conf.d" "$STATE/xdg/wireplumber/"
+    local e=(env -u PULSE_SERVER -u PIPEWIRE_REMOTE XDG_RUNTIME_DIR="$STATE/pw"
+             XDG_CONFIG_HOME="$STATE/xdg" PULSE_RUNTIME_PATH="$PULSE_DIR"
+             DBUS_SESSION_BUS_ADDRESS=disabled: PIPEWIRE_LOG_SYSTEMD=false)
+    alive pipewire || { spawn pipewire "${e[@]}" pipewire; wait_for 5 test -S "$STATE/pw/pipewire-0" || die "pipewire did not start"; }
+    alive wireplumber || spawn wireplumber "${e[@]}" wireplumber
+    spawn pipewire-pulse "${e[@]}" pipewire-pulse
+    wait_for 10 pulse_env pactl info || die "pipewire-pulse did not start (see $STATE/*.log)"
+    # The null sink appears after wireplumber has run; make sure it is the default.
+    wait_for 5 sh -c "XDG_RUNTIME_DIR='$STATE/pw' PULSE_SERVER='unix:$PULSE_SOCK' pactl list short sinks | grep -q agent_sink" \
+        || die "agent_sink not found (see $STATE/*.log)"
+    pulse_env pactl set-default-sink agent_sink
+}
+
+cmd_up() {
+    mkdir -p -m 700 "$STATE"
+    display_up "${1:-1920x1080}"
+    audio_up
+}
+
+cmd_down() {
+    local n
+    for n in pipewire-pulse wireplumber pipewire weston; do
+        if alive "$n"; then kill "$(cat "$STATE/$n.pid")" 2>/dev/null; fi
+    done
+    for n in pipewire-pulse wireplumber pipewire weston; do
+        wait_for 3 sh -c "! kill -0 \$(cat '$STATE/$n.pid' 2>/dev/null) 2>/dev/null" \
+            || kill -9 "$(cat "$STATE/$n.pid")" 2>/dev/null
+        rm -f "$STATE/$n.pid"
+    done
+    rm -f "$SOCK" "$SOCK.lock"
+}
+
+cmd_status() {
+    local n
+    for n in weston pipewire wireplumber pipewire-pulse; do
+        if alive "$n"; then echo "$n: running (pid $(cat "$STATE/$n.pid"))"; else echo "$n: stopped"; fi
+    done
+    echo "WAYLAND_DISPLAY=$SOCK"
+    echo "PULSE_SERVER=unix:$PULSE_SOCK"
+}
+
+now_ms() { local t=${EPOCHREALTIME/./}; echo $(( t / 1000 )); }
+
+free_xdisplay() { local n=90; while [ -e "/tmp/.X11-unix/X$n" ] || [ -e "/tmp/.X$n-lock" ]; do n=$((n + 1)); done; echo $n; }
+
+case "${1:-}" in
+    up) shift; size=1920x1080
+        [ "${1:-}" = --size ] && { size=${2:?}; }
+        cmd_up "$size"; cmd_status; exit 0 ;;
+    down) cmd_down; exit 0 ;;
+    status) cmd_status; exit 0 ;;
+    -h|--help|"") usage; exit 0 ;;
+esac
+
+OUT="" TIMEOUT=10 SHOTS=1 EVERY="" VIDEO=0 SIZE=1920x1080 INPUT="" XMODE="" SDLDISK=0 AUDIO=1 VSYNC=1 APITRACE=0
+while [ $# -gt 0 ]; do
+    case "$1" in
+        -o|--out) OUT=$2; shift 2 ;;
+        -t|--timeout) TIMEOUT=$2; shift 2 ;;
+        -s|--shots) SHOTS=$2; shift 2 ;;
+        --every) EVERY=$2; shift 2 ;;
+        --video) VIDEO=1; shift ;;
+        -r|--size) SIZE=$2; shift 2 ;;
+        -i|--input) INPUT=$(readlink -f "$2") || die "no input file $2"; shift 2 ;;
+        --x11) XMODE=xwayland; shift ;;
+        --xvfb) XMODE=xvfb; shift ;;
+        --sdl-disk) SDLDISK=1; shift ;;
+        --no-audio) AUDIO=0; shift ;;
+        --no-vsync) VSYNC=0; shift ;;
+        --apitrace) APITRACE=1; shift ;;
+        -h|--help) usage; exit 0 ;;
+        --) shift; break ;;
+        *) die "unknown option $1 (see --help)" ;;
+    esac
+done
+[ $# -gt 0 ] || die "no PROGRAM given (see --help)"
+[[ $SIZE =~ ^[0-9]+x[0-9]+$ ]] || die "bad --size $SIZE"
+[ -z "$INPUT" ] || [ -r "$INPUT" ] || die "cannot read input file $INPUT"
+OUT=${OUT:-./capture-$(date +%Y%m%d-%H%M%S)}
+mkdir -p "$OUT/frames" || die "cannot create $OUT"
+OUT=$(readlink -f "$OUT")
+LOG=$OUT/log.txt
+
+cmd_up "$SIZE"
+if ! tr '\0' ' ' < "/proc/$(cat "$STATE/weston.pid")/cmdline" | grep -q -- "--width=${SIZE%x*} --height=${SIZE#*x} "; then
+    log "note: agent display already runs with another size; 'agnt-snbx-capture down' to change it"
+fi
+
+# Shot schedule (ms since program start), sorted, unique.
+sched=()
+IFS=, read -r -a s_list <<< "$SHOTS"
+for s in "${s_list[@]}"; do [ -n "$s" ] && sched+=("$(awk -v s="$s" 'BEGIN{printf "%d", s*1000}')"); done
+if [ -n "$EVERY" ]; then
+    step=$(awk -v s="$EVERY" 'BEGIN{printf "%d", s*1000}')
+    [ "$step" -gt 0 ] || die "bad --every $EVERY"
+    lim=$(awk -v s="$TIMEOUT" 'BEGIN{printf "%d", s*1000}')
+    for ((t = step; t < lim; t += step)); do sched+=("$t"); done
+fi
+mapfile -t sched < <(printf '%s\n' "${sched[@]}" | sort -n -u)
+
+# Program environment.
+penv=(env -u PULSE_SERVER -u DISPLAY -u WAYLAND_DISPLAY -u SDL_VIDEODRIVER -u SDL_AUDIODRIVER)
+XPID="" XDISP="" XWPID="" SHOT_SOCK=$SOCK
+case "$XMODE" in
+    "") penv+=(WAYLAND_DISPLAY="$SOCK" SDL_VIDEO_DRIVER=wayland) ;;
+    xwayland)
+        # Fresh Weston per run: Weston 16.0.2 kiosk-shell segfaults when rootful Xwayland
+        # joins a Weston that already had other clients and a screenshot is taken (NOTES.md).
+        SHOT_SOCK=$STATE/xrun-$$
+        env -u WAYLAND_DISPLAY -u DISPLAY XDG_RUNTIME_DIR="$STATE" weston --backend=headless \
+            --renderer=gl --shell=kiosk --socket="xrun-$$" --width="${SIZE%x*}" --height="${SIZE#*x}" \
+            --refresh-rate=60000 --no-config --debug > "$OUT/weston-x11.log" 2>&1 < /dev/null &
+        XWPID=$!
+        wait_for 10 test -S "$SHOT_SOCK" || die "Weston for --x11 did not start (see $OUT/weston-x11.log)"
+        XDISP=$(free_xdisplay)
+        env WAYLAND_DISPLAY="$SHOT_SOCK" Xwayland ":$XDISP" -geometry "$SIZE" -nolisten tcp > "$OUT/x.log" 2>&1 &
+        XPID=$!
+        wait_for 5 test -S "/tmp/.X11-unix/X$XDISP" || die "Xwayland did not start (see $OUT/x.log)"
+        penv+=(DISPLAY=":$XDISP" SDL_VIDEO_DRIVER=x11) ;;
+    xvfb)
+        XDISP=$(free_xdisplay)
+        Xvfb ":$XDISP" -screen 0 "${SIZE}x24" -nolisten tcp > "$OUT/x.log" 2>&1 &
+        XPID=$!
+        wait_for 5 test -S "/tmp/.X11-unix/X$XDISP" || die "Xvfb did not start (see $OUT/x.log)"
+        penv+=(DISPLAY=":$XDISP" SDL_VIDEO_DRIVER=x11) ;;
+esac
+if [ $SDLDISK = 1 ]; then
+    penv+=(SDL_AUDIO_DRIVER=disk SDL_AUDIO_DISK_OUTPUT_FILE="$OUT/sdl-audio.raw")
+else
+    penv+=(PULSE_SERVER="unix:$PULSE_SOCK" SDL_AUDIO_DRIVER=pulseaudio)
+fi
+[ $VSYNC = 1 ] && penv+=(SDL_RENDER_VSYNC=1)
+[ -n "$INPUT" ] && penv+=(AGNT_SNBX_INPUT_FILE="$INPUT")
+prog=("$@")
+if [ $APITRACE = 1 ]; then
+    api=egl; [ -n "$XMODE" ] && api=gl
+    prog=(apitrace trace --api "$api" --output "$OUT/app.trace" -- "$@")
+fi
+
+{
+    echo "# agnt-snbx-capture $(date -Is)"
+    echo "# command: ${prog[*]}"
+    echo "# env: ${penv[*]:1}"
+    echo "# timeout ${TIMEOUT}s, shots(ms): ${sched[*]:-none}, size $SIZE, x: ${XMODE:-wayland}"
+    echo "# ---- program output ----"
+} > "$LOG"
+
+RECPID=""
+if [ $AUDIO = 1 ] && [ $SDLDISK = 0 ]; then
+    # Raw capture (parec), converted to WAV afterwards: a killed parecord leaves a WAV header
+    # with zero sizes. --latency-msec: without it pacat delivers nothing for a long time (A-3).
+    pulse_env parec --latency-msec=20 --rate=48000 --channels=2 --format=s16le \
+        -d agent_sink.monitor > "$OUT/audio.raw" 2>> "$OUT/parec.log" &
+    RECPID=$!
+    sleep 0.2
+fi
+
+shot() { # index ms
+    local name tmp
+    name=$(printf '%04d_t%d.%03d.png' "$1" $(( $2 / 1000 )) $(( $2 % 1000 )))
+    if [ "$XMODE" = xvfb ]; then
+        xwd -root -silent -display ":$XDISP" | ffmpeg -loglevel error -y -f xwd_pipe -i - "$OUT/frames/$name" \
+            && echo "$name" || echo "FAILED $name"
+        return
+    fi
+    tmp=$(mktemp -d "$STATE/shot.XXXXXX")
+    if (cd "$tmp" && WAYLAND_DISPLAY="$SHOT_SOCK" weston-screenshooter > /dev/null 2>&1) && mv "$tmp"/*.png "$OUT/frames/$name" 2>/dev/null; then
+        echo "$name"
+    else
+        echo "FAILED $name"
+    fi
+    rm -rf "$tmp"
+}
+
+# Run: own session/process group (setsid without fork: the background subshell is not a group leader).
+( exec setsid "${penv[@]}" "${prog[@]}" ) >> "$LOG" 2>&1 < /dev/null &
+PID=$!
+t0=$(now_ms)
+limit=$(awk -v s="$TIMEOUT" 'BEGIN{printf "%d", s*1000}')
+timeline=() idx=0 si=0 timed_out=0
+while kill -0 "$PID" 2>/dev/null; do
+    el=$(( $(now_ms) - t0 ))
+    if [ "$el" -ge "$limit" ]; then timed_out=1; break; fi
+    if [ $si -lt ${#sched[@]} ] && [ "$el" -ge "${sched[$si]}" ]; then
+        idx=$((idx + 1))
+        timeline+=("$(printf '%6d ms shot %s' "$el" "$(shot "$idx" "$el")")")
+        si=$((si + 1))
+        continue
+    fi
+    sleep 0.01
+done
+el=$(( $(now_ms) - t0 ))
+if [ $timed_out = 1 ]; then
+    timeline+=("$(printf '%6d ms timeout: SIGTERM' "$el")")
+    kill -TERM -- "-$PID" 2>/dev/null
+    wait_for 2 sh -c "! kill -0 $PID 2>/dev/null" || { kill -KILL -- "-$PID" 2>/dev/null; timeline+=("SIGKILL"); }
+fi
+wait "$PID"; rc=$?
+[ $timed_out = 1 ] && rc=124
+timeline+=("$(printf '%6d ms program exited, code %d' "$el" "$rc")")
+# Leftovers in the program's group (children) are not ours to keep.
+kill -KILL -- "-$PID" 2>/dev/null
+
+if [ -n "$RECPID" ]; then
+    sleep 0.3
+    # SIGTERM, not SIGINT: background jobs of a non-interactive shell ignore SIGINT.
+    kill -TERM "$RECPID" 2>/dev/null; wait "$RECPID" 2>/dev/null
+    sox -t s16 -r 48000 -c 2 "$OUT/audio.raw" "$OUT/audio.wav" && rm -f "$OUT/audio.raw"
+    [ -s "$OUT/parec.log" ] || rm -f "$OUT/parec.log"
+fi
+[ -n "$XPID" ] && { kill "$XPID" 2>/dev/null; wait "$XPID" 2>/dev/null; }
+[ -n "$XWPID" ] && { kill "$XWPID" 2>/dev/null; wait "$XWPID" 2>/dev/null; rm -f "$SHOT_SOCK" "$SHOT_SOCK.lock"; }
+
+if [ $SDLDISK = 1 ] && [ -s "$OUT/sdl-audio.raw" ]; then
+    # SDL logs e.g. "Writing to file [...], format=F32LE channels=2 freq=48000."
+    fmtline=$(grep -o 'format=[A-Z0-9]* channels=[0-9]* freq=[0-9]*' "$LOG" | head -1)
+    f=$(sed -n 's/.*format=\([A-Z0-9]*\).*/\1/p' <<< "$fmtline")
+    c=$(sed -n 's/.*channels=\([0-9]*\).*/\1/p' <<< "$fmtline")
+    r=$(sed -n 's/.*freq=\([0-9]*\).*/\1/p' <<< "$fmtline")
+    case "$f" in
+        F32LE) st=(-t f32 -e floating-point) ;;
+        S32LE) st=(-t s32) ;;
+        S16LE) st=(-t s16) ;;
+        *) st=() ;;
+    esac
+    if [ ${#st[@]} -gt 0 ] && [ -n "$c" ] && [ -n "$r" ]; then
+        sox "${st[@]}" -r "$r" -c "$c" "$OUT/sdl-audio.raw" -b 16 "$OUT/audio.wav"
+    else
+        timeline+=("cannot convert sdl-audio.raw: unknown format '$fmtline'")
+    fi
+fi
+
+if [ -s "$OUT/audio.wav" ]; then
+    {
+        sox "$OUT/audio.wav" -n stat 2>&1
+        # Dominant frequency of the loudest part (numpy comes with apitrace; skip if absent).
+        python3 -I - "$OUT/audio.wav" <<'PY' 2>/dev/null
+import sys, wave
+import numpy as np
+w = wave.open(sys.argv[1]); n = w.getnframes(); ch = w.getnchannels(); r = w.getframerate()
+a = np.frombuffer(w.readframes(n), dtype='<i2').reshape(-1, ch).mean(axis=1) / 32768.0
+if len(a) < 2048: sys.exit()
+win = 16384 if len(a) >= 16384 else 2048
+e = [float(np.sqrt(np.mean(a[i:i + win] ** 2))) for i in range(0, len(a) - win, win)]
+i = int(np.argmax(e)) * win
+spec = np.abs(np.fft.rfft(a[i:i + win] * np.hanning(win)))
+print("Loudest block at:      %.3f s (RMS %.4f)" % (i / r, max(e)))
+print("Dominant frequency:    %.1f Hz" % (np.argmax(spec) * r / win))
+print("Non-silent (RMS>1e-3): %.3f s" % (sum(1 for x in e if x > 1e-3) * win / r))
+PY
+    } > "$OUT/audio-stat.txt"
+    # Mono, 0..8 kHz: game sounds and test tones are readable (full 0..24 kHz squeezes them).
+    sox "$OUT/audio.wav" -n remix - rate 16k spectrogram -t "$(basename "$1")" -o "$OUT/spectrogram.png" 2>> "$OUT/audio-stat.txt"
+fi
+
+nframes=$(find "$OUT/frames" -name '*.png' | wc -l)
+if [ $VIDEO = 1 ] && [ "$nframes" -gt 0 ]; then
+    fps=1; [ -n "$EVERY" ] && fps=$(awk -v s="$EVERY" 'BEGIN{printf "%g", 1/s}')
+    ffmpeg -loglevel error -y -framerate "$fps" -pattern_type glob -i "$OUT/frames/*.png" \
+        -c:v ffv1 "$OUT/video.mkv" || timeline+=("video assembly failed")
+fi
+
+{
+    echo "# ---- timeline ----"
+    printf '%s\n' "${timeline[@]}"
+} >> "$LOG"
+
+echo "out: $OUT"
+echo "exit: $rc$([ $timed_out = 1 ] && echo ' (timeout)')"
+echo "frames: $nframes"
+[ -s "$OUT/audio.wav" ] && grep -E 'Maximum amplitude|RMS +amplitude|Dominant|Non-silent' "$OUT/audio-stat.txt" | sed 's/^/audio: /'
+grep -q FAILED "$LOG" && echo "warning: some screenshots failed (see log.txt)"
+exit "$rc"

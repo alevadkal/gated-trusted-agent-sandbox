@@ -1,0 +1,13 @@
+# /etc/sudoers of the agnt-snbx-dev image (D-1). Fully our own: the Tumbleweed default
+# (/usr/etc/sudoers with targetpw and ALL ALL=(ALL) ALL) is not used.
+# Every call additionally goes through the sudo gate (approval plugin, /etc/sudo.conf).
+Defaults env_reset
+Defaults secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
+Defaults use_pty
+Defaults pam_acct_mgmt
+Defaults lecture=never
+Defaults !insults
+
+root ALL=(ALL:ALL) ALL
+# NOSETENV is mandatory: the command ALL implicitly grants SETENV.
+dev  ALL=(root) NOPASSWD:NOSETENV: ALL

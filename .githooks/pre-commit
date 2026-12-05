@@ -1,0 +1,5 @@
+#!/bin/sh
+# Reject hidden/deceptive characters in staged files (tools/check-text.py).
+# Enable once per clone: git config core.hooksPath .githooks
+git diff --cached --name-only --diff-filter=ACMR -z \
+    | xargs -0 -r "$(git rev-parse --show-toplevel)/tools/check-text.py" --rev ""

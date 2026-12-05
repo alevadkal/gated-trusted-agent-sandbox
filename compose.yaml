@@ -1,0 +1,87 @@
+# agnt-snbx sandbox. Start only via ./sandbox.sh up (L-5).
+# Variables are in .env (written by sandbox.sh up; template .env.example).
+name: agnt-snbx
+
+services:
+  netguard:
+    build: container/netguard
+    image: agnt-snbx-netguard:latest
+    container_name: agnt-snbx-netguard
+    restart: "no"
+    # Rootless Podman: one user namespace for netguard and dev (keep-id: dev = the host user,
+    # container root = a subuid); root here owns the netns, so iptables works. oom_score_adj:
+    # the same value as systemd user units, else healthcheck exec from the podman timer fails.
+    userns_mode: "keep-id:uid=1000,gid=1000"
+    user: "0"
+    oom_score_adj: 200
+    cap_drop: [ALL]
+    cap_add: [NET_ADMIN, NET_RAW]
+    dns: ["${DNS_SERVER:-192.168.0.1}"]
+    environment:
+      DNS_SERVER: "${DNS_SERVER:-192.168.0.1}"
+      HOST_IPS: "${HOST_IPS:-}"
+      ALLOW_HOST: "${ALLOW_HOST:-}"
+    sysctls:
+      net.ipv6.conf.all.disable_ipv6: "1"
+    # dev ports are published here (S-5), only on host loopback.
+    ports:
+      - "127.0.0.1:${VNC_WEB_PORT:-6080}:6080"
+    healthcheck:
+      test: ["CMD", "sh", "-c", "test -f /run/netguard.ready && iptables-legacy -C OUTPUT -d 192.168.0.0/16 -j DROP"]
+      interval: 2s
+      timeout: 2s
+      retries: 15
+
+  dev:
+    build: container
+    image: agnt-snbx-dev:latest
+    container_name: agnt-snbx-dev
+    restart: "no"
+    init: true
+    network_mode: "service:netguard"
+    userns_mode: "container:agnt-snbx-netguard"
+    oom_score_adj: 200
+    environment:
+      # Xvfb of profile headless. Also, VS Code Dev Containers does not forward host X11
+      # if DISPLAY is already set in the container (S-3: host X11 - never).
+      DISPLAY: ":99"
+      # Own runtime dir in both profiles (agent display/sound state of agnt-snbx-capture lives here).
+      XDG_RUNTIME_DIR: /run/user/1000
+    tmpfs:
+      - /run/user/1000:mode=700,U   # U: owned by the container user (dev)
+    depends_on:
+      netguard:
+        condition: service_healthy
+    cap_drop: [MKNOD, NET_RAW]
+    pids_limit: ${PIDS_LIMIT:-8192}
+    devices:
+      - /dev/dri/renderD128:/dev/dri/renderD128
+    group_add: ["${RENDER_GID:-488}"]
+    volumes:
+      - type: volume
+        source: work
+        target: /work
+      - type: volume
+        source: home
+        target: /home/dev
+      # sudo gate (G-8): requests rw, answers ro. Directories are created by the host daemon.
+      - type: bind
+        source: "${GATE_DIR:?run via ./sandbox.sh up}/requests"
+        target: /run/sudo-gate/requests
+        bind: {create_host_path: false}
+      - type: bind
+        source: "${GATE_DIR:?run via ./sandbox.sh up}/answers"
+        target: /run/sudo-gate/answers
+        read_only: true
+        bind: {create_host_path: false}
+
+volumes:
+  work:
+    name: agnt-snbx-work
+  home:
+    name: agnt-snbx-home
+
+networks:
+  default:
+    name: agnt-snbx
+    enable_ipv6: false

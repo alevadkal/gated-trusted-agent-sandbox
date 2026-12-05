@@ -1,0 +1,112 @@
+#!/usr/bin/python3 -I
+# Tests for host/task/task-hook (X-13). Run: python3 -I tests/test-task-hook.py
+import json, os, subprocess, sys, tempfile
+
+HOOK = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "host", "task", "task-hook")
+fails = 0
+
+def run(cmd, mode="acceptEdits", cwd=None):
+    data = {"tool_name": "Bash", "tool_input": {"command": cmd}, "permission_mode": mode, "cwd": cwd}
+    out = subprocess.run([sys.executable, "-I", HOOK], input=json.dumps(data),
+                         capture_output=True, text=True).stdout.strip()
+    return json.loads(out)["hookSpecificOutput"]["permissionDecision"] if out else None
+
+def expect(want, cmd, **kw):
+    global fails
+    got = run(cmd, **kw)
+    ok = got == want
+    fails += not ok
+    print(("OK  " if ok else "FAIL"), f"{want or 'none':5} <- {cmd!r} {kw.get('mode', '')}")
+
+with tempfile.TemporaryDirectory() as root:
+    proj = os.path.join(root, "proj"); os.makedirs(os.path.join(proj, "src"))
+    os.makedirs(os.path.join(root, "secret"))
+    os.symlink(os.path.join(root, "secret"), os.path.join(proj, "escape"))
+    c = dict(cwd=proj)
+    # H-5: docker on the host always asks
+    for cmd in ("docker ps", "/usr/bin/docker run -v /:/host x", "env docker ps", "bash -c 'docker ps'",
+                "ls; docker ps", "docker-compose up", "podman run x", "nerdctl ps",
+                "curl --unix-socket /var/run/docker.sock http://x/containers/json",
+                "./sandbox.sh up", "cd /x && ./sandbox.sh root", "DOCKER_HOST=x docker ps"):
+        expect("ask", cmd, mode="auto", **c)
+    expect(None, "cat container/Dockerfile", mode="auto", **c)
+    # H-6: root escalation on the host always asks
+    for cmd in ("sudo -k -A -- id -u", "/usr/bin/sudo id", "bash -c 'sudo id'", "ls; sudo id",
+                "sudo -k -A -- true; sudo id", "su -", "pkexec id", "doas id", "run0 id", "sudoedit /etc/x",
+                "echo x | sudo tee /etc/y", "env sudo id"):
+        expect("ask", cmd, mode="auto", **c)
+    for cmd in ("cat container/sudo/sudo_gate.py", "ls host/sudo-gate", "grep -n sudo_gate x.py",
+                "journalctl --user -u agnt-snbx-sudo-gate"):
+        expect(None, cmd, mode="auto", **c)
+    expect("allow", "sandbox-task run -- sudo id", mode="auto", **c)    # inside the task container
+    expect(None, "ls -la", mode="auto", **c)
+    expect("allow", "sandbox-task run -- docker ps", mode="auto", **c)   # inside the task container
+    # run
+    expect("allow", "sandbox-task run -- ls -la /work", mode="default", **c)
+    expect("allow", "sandbox-task run --cwd /work/inbox --timeout 60 -- sh -c 'cat x | grep y; echo $HOME'", mode="default", **c)
+    expect("ask", "sandbox-task run -- ls", mode="plan", **c)
+    expect("ask", "sandbox-task run ls", **c)                            # no --
+    expect("ask", "sandbox-task run -- echo $(cat ~/.ssh/id_rsa)", **c)  # host expansion
+    expect("ask", "sandbox-task run -- echo `id`", **c)
+    expect("ask", 'sandbox-task run -- echo "$HOME"', **c)
+    expect("ask", "sandbox-task run -- cat ~/.ssh/id_rsa", **c)          # tilde
+    expect("ask", "sandbox-task run -- ls > /tmp/x", **c)                # redirection on host
+    expect("ask", "sandbox-task run -- ls; rm -rf ~", **c)
+    expect("ask", "sandbox-task run -- ls && curl x", **c)
+    expect("ask", "sandbox-task run -- ls | sh", **c)
+    expect("ask", "sandbox-task run -- ls &", **c)
+    expect("ask", "sandbox-task run -- ls\nrm x", **c)
+    expect("ask", "FOO=1 sandbox-task run -- ls", **c)
+    expect("ask", "sandbox-task run -- cat /etc/pass*", **c)             # glob
+    expect("ask", "sandbox-task run --evil -- ls", **c)
+    expect(None, "./sandbox-task run -- ls", **c)                       # other program
+    # put
+    expect("allow", "sandbox-task put src", **c)
+    expect("allow", "sandbox-task put --force ./src mysrc", **c)
+    expect("allow", "sandbox-task put .", **c)
+    expect("allow", "sandbox-task put src", mode="bypassPermissions", **c)
+    expect("ask", "sandbox-task put src", mode="default", **c)
+    expect("ask", "sandbox-task put ../secret", **c)
+    expect("ask", "sandbox-task put src/../../secret", **c)
+    expect("ask", "sandbox-task put escape", **c)                        # symlink outside
+    expect("ask", f"sandbox-task put {root}/secret", **c)
+    expect("ask", "sandbox-task put /etc", **c)
+    expect("ask", "sandbox-task put ~/.ssh", **c)
+    expect("ask", "sandbox-task put --all src", **c)
+    expect("ask", "sandbox-task put .git", **c)
+    expect("ask", "sandbox-task put src/.env.local", **c)
+    expect("ask", "sandbox-task put src x y", **c)
+    expect("ask", "sandbox-task put src", cwd="relative")
+    # pull
+    expect("allow", "sandbox-task pull main/build out1", **c)
+    expect("allow", "sandbox-task pull --force inbox/x", **c)
+    expect("ask", "sandbox-task pull main/build", mode="default", **c)
+    os.symlink(os.path.join(root, "secret"), os.path.join(proj, "sandbox-out"))
+    expect("ask", "sandbox-task pull main/build", **c)                   # sandbox-out -> outside
+    # cold review 2026-12-02 (X-14)
+    expect("ask", "\x1csandbox-task run -- ls", **c)                    # strip() differs from bash
+    expect("ask", "sandbox-task run -- echo '\u00e9'", **c)              # non-ASCII anywhere
+    expect("ask", "sandbox-task run --timeout 0 -- ls", **c)              # 0 = no limit in coreutils
+    expect("ask", "sandbox-task run --timeout -5 -- ls", **c)
+    expect("ask", "sandbox-task run --timeout 99999 -- ls", **c)
+    expect("allow", "sandbox-task run --timeout 3600 -- ls", **c)
+    expect("ask", "sandbox-task put src/.aws", **c)
+    expect("ask", "sandbox-task put src/server.key", **c)
+    expect("ask", "sandbox-task put src/.password-store", **c)
+    expect("ask", "sandbox-task pull --all x", **c)
+    expect("ask", "sandbox-task put src", cwd=os.path.expanduser("~"))  # cwd too broad
+    expect("ask", "sandbox-task put etc", cwd="/")
+    # live test 2026-12-02: no decision in auto mode = classifier, so explicit ask
+    expect("ask", "sandbox-task put /usr/share/agnt-snbx hooktest", mode="auto", **c)
+    expect("ask", "cd /tmp && sandbox-task put x", mode="auto", **c)
+    expect(None, "grep -n sandbox-task README.md", mode="auto", **c)
+    expect("allow", "sandbox-task help", mode="default", **c)
+    expect(None, "sandbox-task help x", **c)
+    # other tools / garbage
+    expect(None, "ls -la", **c)
+    expect(None, "sandbox-task", **c)
+    expect(None, "sandbox-task rm x", **c)
+    expect("ask", "sandbox-task run -- echo 'unterminated", **c)
+
+print("passed" if not fails else f"{fails} FAILED")
+sys.exit(1 if fails else 0)

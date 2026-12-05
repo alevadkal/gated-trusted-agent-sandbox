@@ -1,0 +1,20 @@
+# Overlay for profile display (section 6). Enabled via COMPOSE_FILE in .env (L-5).
+# Only the directories with the Weston and separate pipewire-pulse sockets are mounted, both ro.
+services:
+  dev:
+    environment:
+      WAYLAND_DISPLAY: /run/agnt-snbx-display/agnt-snbx-wayland
+      SDL_VIDEODRIVER: wayland
+      PULSE_SERVER: unix:/run/agnt-snbx-audio/native
+      SDL_AUDIO_DRIVER: pulseaudio
+    volumes:
+      - type: bind
+        source: "${DISPLAY_DIR:?run via ./sandbox.sh up display}"
+        target: /run/agnt-snbx-display
+        read_only: true
+        bind: {create_host_path: false}
+      - type: bind
+        source: "${AUDIO_DIR:?run via ./sandbox.sh up display}"
+        target: /run/agnt-snbx-audio
+        read_only: true
+        bind: {create_host_path: false}

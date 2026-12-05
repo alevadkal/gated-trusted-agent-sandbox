@@ -1,0 +1,19 @@
+{
+  "permissions": {
+    "defaultMode": "bypassPermissions",
+    "deny": [
+      "Bash(git push:*)",
+      "Bash(gh pr:*)",
+      "Bash(gh release:*)",
+      "Bash(gh issue:*)",
+      "Bash(gh repo create:*)",
+      "Bash(npm publish:*)",
+      "Bash(twine upload:*)",
+      "Bash(docker push:*)",
+      "Bash(podman push:*)"
+    ]
+  },
+  "env": {
+    "DISABLE_AUTOUPDATER": "1"
+  }
+}

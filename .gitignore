@@ -1,0 +1,7 @@
+# Local settings and secrets
+.env
+.claude/settings.local.json
+
+# Files pulled from the sandbox via rsync (X-6)
+sandbox-out/
+__pycache__/

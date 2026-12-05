@@ -1,0 +1,71 @@
+# agnt-snbx-base image (T-8): toolchain, agents, sudo gate, common tools - NO graphics/audio/display.
+# Used directly by agnt-snbx-task (P-6); agnt-snbx-dev is built FROM it. Requirements: docs/requirements/README.md
+# Base image pinned by digest (T-1). To update: docker pull + put the new digest here.
+FROM docker.io/opensuse/tumbleweed@sha256:e2e21eb6f551a3e5682538530facc198aa9fa753dc84a4f9845b3134777afd8d
+
+# --no-recommends: among other things, to avoid pulling openh264 and other codecs (T-4).
+# Download cache (T-1): /var/cache/zypp is a BuildKit cache mount, it is NOT in the image;
+# a rebuild of this layer takes RPMs from it instead of the network (no zypper clean needed).
+RUN --mount=type=cache,target=/var/cache/zypp,sharing=locked \
+    zypper --non-interactive ref \
+ && zypper --non-interactive mr --keep-packages --all \
+ && zypper --non-interactive install -y --no-recommends \
+      # base
+      sudo sudo-plugin-python tmux git-core ripgrep fd findutils rsync diffutils procps iproute2 bind-utils which less vim \
+      tar gzip unzip curl ca-certificates-mozilla libcap-progs \
+      # C/C++ (T-2)
+      gcc gcc-c++ clang clang-tools lldb gdb cmake ninja meson make pkgconf \
+      mold ccache valgrind perf strace ltrace \
+      libasan8 libubsan1 libtsan2 liblsan0 \
+      # scripting (T-5)
+      python313 python313-pip nodejs24 npm24 \
+ && ln -sf /usr/bin/python3.13 /usr/local/bin/python3 \
+ && install -d -m 755 /usr/share/agnt-snbx
+
+# Claude Code, version pinned (T-1).
+ARG CLAUDE_CODE_VERSION=2.1.332
+RUN --mount=type=cache,target=/root/.npm \
+    npm install -g --no-fund --no-audit "@anthropic-ai/claude-code@${CLAUDE_CODE_VERSION}"
+
+# OpenCode V2, version pinned (O-1/T-1). [to verify] version freshness/binary path.
+# postinstall is needed to select the native binary; npm does not run it by default.
+ARG OPENCODE_VERSION=2.4.3
+RUN --mount=type=cache,target=/root/.npm \
+    npm install -g --no-fund --no-audit --ignore-scripts "@opencode/cli@${OPENCODE_VERSION}" \
+ && node /usr/local/lib/node_modules/@opencode/cli/postinstall.mjs \
+ && opencode --version
+
+# User dev (D-1). uid/gid 1000 = host user. root password is locked.
+ARG USER_UID=1000
+ARG USER_GID=1000
+RUN groupadd -g "${USER_GID}" dev \
+ && useradd -u "${USER_UID}" -g "${USER_GID}" -m -d /home/dev -s /bin/bash dev \
+ && passwd -l root \
+ && mkdir -p /work && chown dev:dev /work
+
+# sudo gate (section 4): own sudoers, approval plugin, mount points for gate directories.
+COPY --chown=root:root --chmod=440 sudo/sudoers /etc/sudoers
+COPY --chown=root:root --chmod=644 sudo/sudo.conf /etc/sudo.conf
+COPY --chown=root:root --chmod=644 sudo/sudo_gate.py /usr/libexec/agnt-snbx/sudo_gate.py
+# Hints for the agent (D-5).
+COPY --chown=root:root --chmod=644 claude/managed-settings.json claude/CLAUDE.md /etc/claude-code/
+# OpenCode: system config and instructions (O-2/O-3/O-4). Root-owned.
+COPY --chown=root:root --chmod=644 opencode/opencode.jsonc /etc/opencode/opencode.jsonc
+COPY --chown=root:root --chmod=644 opencode/AGENTS.md /usr/share/agnt-snbx/opencode/AGENTS.md
+# Runtime dirs, umask, permissions of agent config dirs, sudoers syntax check.
+RUN mkdir -p -m 755 /run/sudo-gate/requests /run/sudo-gate/answers \
+ && install -d -m 1777 /run/tmux \
+ && echo 'umask 022' >> /etc/bash.bashrc.local \
+ && chmod 755 /etc/claude-code /etc/opencode /usr/share/agnt-snbx/opencode \
+ && visudo -c -f /etc/sudoers
+
+# HOME is not set globally: it comes from passwd (D-4).
+ENV LANG=C.UTF-8
+
+COPY --chown=root:root --chmod=755 harden.sh /usr/local/sbin/agnt-snbx-harden
+# LAST root layer on purpose (T-8): see harden.sh.
+RUN /usr/local/sbin/agnt-snbx-harden
+
+USER dev
+WORKDIR /work
+CMD ["sleep", "infinity"]

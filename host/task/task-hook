@@ -1,0 +1,174 @@
+#!/usr/bin/python3 -I
+# PreToolUse hook for Claude Code on the host: Edit-level permissions for sandbox-task (X-13).
+# Installed by install.sh as ~/.agnt-snbx/task/<name> and enabled in ~/.claude/settings.json.
+#
+# Returns "allow" only for a single simple `sandbox-task ...` command that the host shell
+# cannot expand (no $, `, ~, globs, redirections, separators outside single quotes).
+# Any other command that invokes `sandbox-task run|put|pull` gets an explicit "ask": with no
+# decision the `auto` mode would leave it to its classifier instead of the human (live test
+# 2026-12-02: `put /usr/share/agnt-snbx` passed without a prompt). Commands not mentioning
+# sandbox-task get no decision. It never denies, so the user's deny/ask rules keep working.
+# H-5: any command mentioning docker/podman/nerdctl/sandbox.sh (also wrapped: env docker,
+# bash -c "docker ...", docker.sock) gets "ask": the docker group is root on the host. Text
+# matching only: a script that calls docker inside is not caught (until rootless docker).
+# H-6: any command mentioning sudo/su/pkexec/doas/run0 as a program gets "ask" (also wrapped:
+# bash -c "sudo ...", a second sudo after ;). The root password (sudo -k -A) is the real guard.
+import fnmatch
+import json
+import os
+import re
+import sys
+
+# --- policy: edit these lines -------------------------------------------------
+RUN_MODES = {"default", "acceptEdits", "auto", "dontAsk", "bypassPermissions"}  # not plan
+EDIT_MODES = {"acceptEdits", "auto", "bypassPermissions"}  # where Claude Code auto-approves edits
+PUT_EXCLUDE = (".git", ".env*", ".claude", ".ssh", ".gnupg", ".aws", ".config", ".netrc",
+               ".npmrc", ".pypirc", ".docker", ".kube", "*.pem", "*.key", "id_rsa*", "id_ed25519*",
+               ".password-store", ".git-credentials", ".pgpass", ".azure")  # = sandbox-task
+MAX_TIMEOUT = 3600
+PROGRAMS = ("sandbox-task",)   # via PATH (~/.local/bin link, install.sh)
+# ------------------------------------------------------------------------------
+
+# Mentions an invocation (also inside compound commands, after VAR=, in $(...)).
+INVOKES = re.compile(r"(?:^|[^A-Za-z0-9_./-])sandbox-task\s+(?:run|put|pull)\b")
+# H-5: container runtimes and our wrapper anywhere in the command (not "Dockerfile").
+DOCKERISH = re.compile(r"(?<![A-Za-z0-9_])(?:docker|podman|nerdctl|sandbox\.sh)")
+# H-6: root escalation programs as a word (not "sudo_gate.py", "container/sudo/", "sudo-gate").
+ROOTISH = re.compile(r"(?<![A-Za-z0-9_.-])(?:sudo|sudoedit|su|pkexec|doas|run0)(?![A-Za-z0-9_./-])")
+UNQUOTED_BAD = set(";&|<>()$`\\{}*?[]~!#\n\r\t")   # anything the host shell would interpret
+DQUOTED_BAD = set("$`\\!\n\r")
+
+
+def words(cmd):
+    """Split like a POSIX shell, but only for commands that need no expansion.
+    None if anything could be expanded or interpreted by the shell."""
+    out, cur, have, i, n = [], [], False, 0, len(cmd)
+    while i < n:
+        c = cmd[i]
+        if c == " ":
+            if have:
+                out.append("".join(cur))
+                cur, have = [], False
+            i += 1
+        elif c == "'":
+            j = cmd.find("'", i + 1)
+            if j < 0:
+                return None
+            cur.append(cmd[i + 1:j])
+            have, i = True, j + 1
+        elif c == '"':
+            j = cmd.find('"', i + 1)
+            if j < 0:
+                return None
+            part = cmd[i + 1:j]
+            if any(ch in DQUOTED_BAD for ch in part):
+                return None
+            cur.append(part)
+            have, i = True, j + 1
+        elif c in UNQUOTED_BAD or not (0x20 <= ord(c) <= 0x7E):
+            return None
+        else:
+            cur.append(c)
+            have, i = True, i + 1
+    if have:
+        out.append("".join(cur))
+    return out
+
+
+def inside(path, root):
+    root = os.path.realpath(root)
+    p = os.path.realpath(os.path.join(root, path))
+    return os.path.commonpath([p, root]) == root
+
+
+def options(args, flags, valued=()):
+    """Mirror of sandbox-task option parsing; None on anything unknown."""
+    opts = {}
+    while args and args[0].startswith("--") and args[0] != "--":
+        a = args.pop(0)
+        if a in flags:
+            opts[a] = True
+        elif a in valued and args:
+            opts[a] = args.pop(0)
+        else:
+            return None, None
+    return opts, args
+
+
+def decide(data):
+    """(decision, reason) or None for no decision."""
+    if data.get("tool_name") != "Bash":
+        return None
+    cmd = (data.get("tool_input") or {}).get("command", "")
+    mode = data.get("permission_mode", "default")
+    cwd = data.get("cwd") or ""
+    # No strip(): Python strips more than bash (\x1c, U+00A0, ...). Printable ASCII only.
+    if not all(0x20 <= ord(c) <= 0x7E for c in cmd):
+        return None
+    w = words(cmd)
+    if not w or len(w) < 2 or w[0] not in PROGRAMS:
+        return None
+    sub, args = w[1], w[2:]
+    if sub == "help" and not args:
+        return "allow", "sandbox-task help: prints usage text (D-9)"
+    if sub == "run":
+        opts, rest = options(args, (), ("--cwd", "--timeout"))
+        if opts is None or not rest or rest[0] != "--" or len(rest) < 2:
+            return None
+        t = opts.get("--timeout", "600")
+        if not t.isdigit() or not 1 <= int(t) <= MAX_TIMEOUT:
+            return None
+        if mode in RUN_MODES:
+            return "allow", "sandbox-task run: runs inside the task container (X-13)"
+        return None
+    if mode not in EDIT_MODES or not os.path.isabs(cwd):
+        return None
+    # A session in $HOME or / is too broad for Edit-level copying: ask.
+    if os.path.realpath(cwd) in (os.path.realpath(os.path.expanduser("~")), "/"):
+        return None
+    if sub == "put":
+        opts, rest = options(args, ("--force", "--all"))
+        if opts is None or "--all" in opts or not 1 <= len(rest) <= 2:
+            return None
+        if not inside(rest[0], cwd):
+            return None
+        rel = os.path.relpath(os.path.realpath(os.path.join(cwd, rest[0])), os.path.realpath(cwd))
+        if any(fnmatch.fnmatch(part, pat) for part in rel.split(os.sep) for pat in PUT_EXCLUDE):
+            return None
+        return "allow", "sandbox-task put: source inside the working directory, edit-level mode (X-13)"
+    if sub == "pull":
+        opts, rest = options(args, ("--force", "--all"))
+        if opts is None or "--all" in opts or not 1 <= len(rest) <= 2:
+            return None
+        out = os.path.join(cwd, "sandbox-out")
+        if os.path.islink(out) or not inside("sandbox-out", cwd):
+            return None
+        return "allow", "sandbox-task pull: writes only to ./sandbox-out, edit-level mode (X-13)"
+    return None
+
+
+def main():
+    data, d = {}, None
+    try:
+        data = json.load(sys.stdin)
+        d = decide(data)
+    except Exception:
+        pass
+    if not d:
+        cmd = str(((data or {}).get("tool_input") or {}).get("command", "")) \
+            if isinstance(data, dict) and data.get("tool_name") == "Bash" else ""
+        if INVOKES.search(cmd):
+            d = ("ask", "sandbox-task: not auto-allowed by the X-13 policy, the human decides")
+        elif ROOTISH.search(cmd):
+            d = ("ask", "root on the host (H-6): read the whole command; every sudo must be sudo -k -A")
+        elif DOCKERISH.search(cmd):
+            d = ("ask", "docker on the host = root on the host (H-5), the human decides")
+    if d:
+        print(json.dumps({"hookSpecificOutput": {
+            "hookEventName": "PreToolUse",
+            "permissionDecision": d[0],
+            "permissionDecisionReason": d[1]}}))
+
+
+if __name__ == "__main__":
+    main()
