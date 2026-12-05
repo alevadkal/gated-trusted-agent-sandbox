@@ -71,7 +71,7 @@ What we protect, by priority:
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
 | [layout.md](layout.md) | Composition and layout | L-1..L-3, L-6 | `[~]` L-4, L-5 |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-7..S-9 | `[~]` S-6, S-10 |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-5 | `[~]` M-13, M-16; `[ ]` M-1, M-2, M-3, M-4, M-6, M-7, M-8, M-9, M-10, M-11, M-12, M-14, M-15, M-17, M-18, M-19, M-20 |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-5, M-15 | `[~]` M-13, M-16; `[ ]` M-1, M-2, M-3, M-4, M-6, M-7, M-8, M-9, M-10, M-11, M-12, M-14, M-17, M-18, M-19, M-20 |
 | [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2..D-3, G-3, G-9..G-10, G-12..G-17 | `[~]` D-1, D-4, G-1, G-2, G-4, G-5, G-6, G-7, G-8, G-11; `[ ]` G-18 |
 | [toolchain.md](toolchain.md) | Toolchain | T-1..T-5, T-8, T-10 | `[~]` T-6, T-7, T-9 |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
@@ -121,7 +121,7 @@ What we protect, by priority:
 - `[ ]` **M-1** Terms ([sandboxes.md](sandboxes.md)). Left: terms used consistently in code and docs once the M-17 rewrites are done. After: M-17.
 - `[ ]` **M-2** Engine install ([sandboxes.md](sandboxes.md)). Left: `install.sh` copies the whole engine and records the source path; `check` WARN; offline test M-19.
 - `[ ]` **M-3** The engine is developed in an ordinary sandbox ([sandboxes.md](sandboxes.md)). Left: drop `--env` (`/work/env`, X-10) once the engine itself lives in a sandbox. After: M-16.
-- `[ ]` **M-4** Sandbox directory, created by a script ([sandboxes.md](sandboxes.md)). Left: `agnt-snbx new` creating `DIR` (`agnt-snbx.conf`, generated `.env`, `.gitignore`, `sandbox-out/`), refusal of `DIR` inside `REPO`. After: M-5.
+- `[ ]` **M-4** Sandbox directory, created by a script ([sandboxes.md](sandboxes.md)). Left: `agnt-snbx new` creating `DIR` (`agnt-snbx.conf`, generated `compose.vars`, `.gitignore`, `sandbox-out/`), refusal of `DIR` inside `REPO`. After: M-5.
 - `[ ]` **M-6** Registry ([sandboxes.md](sandboxes.md)). Left: registry, re-point with confirmation, `rm`, `--uninstall` refusal, refusal texts; offline tests. After: M-4.
 - `[ ]` **M-7** git-style CLI ([sandboxes.md](sandboxes.md)). Left: `agnt-snbx` CLI: walk-up to `agnt-snbx.conf`, `-C DIR`, per-sandbox and engine-wide subcommands, link in `~/.local/bin`. After: M-4, M-6.
 - `[ ]` **M-8** Image contract ([sandboxes.md](sandboxes.md)). Left: the contract written as the engine's own document (from the audit) and `check` verifying it.
@@ -131,7 +131,6 @@ What we protect, by priority:
 - `[ ]` **M-12** Several sandboxes up at the same time, in the unprivileged ` ([sandboxes.md](sandboxes.md)). Left: parallel `headless` run with per-sandbox `VNC_PORT`; `stop-host` for all sandboxes. After: M-5, M-13.
 - `[~]` **M-13** Gate per sandbox ([sandboxes.md](sandboxes.md)). Left: `GATE_UI` from `agnt-snbx.conf` (M-4; today `.env`), `gate watch --all` (M-7); the window text is not tested live (user: assumed, no test). After: M-4, M-7.
 - `[ ]` **M-14** Isolation between sandboxes ([sandboxes.md](sandboxes.md)). Left: `check` proves other sandboxes unreachable from inside; S-3 mount check by container target. After: M-12.
-- `[ ]` **M-15** Task container stays one, shared ([sandboxes.md](sandboxes.md)). Left: confirm the task container names and image are untouched by the renames. After: M-5.
 - `[~]` **M-16** Migration of the current sandbox ([sandboxes.md](sandboxes.md)). Left: the user checks the new sandbox, then the old volumes `agnt-snbx-work`/`agnt-snbx-home` are removed; the sandbox directory `DIR` with `agnt-snbx.conf` (M-4) instead of the engine repo's `.env`. After: M-4.
 - `[ ]` **M-17** Rows of other files to rewrite ([sandboxes.md](sandboxes.md)). Left: rewrite the listed rows of other files as each step lands. After: M-16.
 - `[ ]` **M-18** Host agent hooks ([sandboxes.md](sandboxes.md)). Left: `task-hook` and `ask` rules for `agnt-snbx`. After: M-7.
