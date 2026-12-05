@@ -64,15 +64,15 @@ What we protect, by priority:
 | [agent-observability.md](agent-observability.md) | Observability for the agent: picture and sound | OB-1..OB-3, OB-5..OB-9, OB-11 | `[~]` OB-4, OB-10 |
 | [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-5..D-6 | `[~]` D-7, D-8, D-9, D-10, O-1, O-2, O-3, O-4, O-6; `[ ]` D-11, O-5, O-7, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-2 | `[~]` A-3; `[ ]` A-4 |
-| [boundary.md](boundary.md) | Container boundary and credentials | S-2..S-5, S-11 | `[~]` S-1, S-12, S-13 |
+| [boundary.md](boundary.md) | Container boundary and credentials | S-2..S-4, S-11 | `[~]` S-1, S-5, S-12, S-13 |
 | [checks.md](checks.md) | Non-functional requirements and checks | N-1, N-4..N-7 | `[~]` N-2, N-3, N-8, N-9; `[ ]` N-10 |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4 | `[~]` P-2, P-5, P-6; `[ ]` P-3 |
-| [exchange.md](exchange.md) | Code exchange with the host | X-1..X-5, X-7..X-8, X-10, X-12..X-14 | `[~]` X-6, X-9, X-11, X-15 |
+| [exchange.md](exchange.md) | Code exchange with the host | X-1..X-5, X-7, X-10, X-12..X-13 | `[~]` X-6, X-8, X-9, X-11, X-14, X-15 |
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
 | [layout.md](layout.md) | Composition and layout | L-1..L-3, L-6 | `[~]` L-4, L-5 |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-7..S-9 | `[~]` S-6, S-10 |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-3, M-5..M-6, M-12, M-14..M-16 | `[~]` M-4, M-7, M-13, M-18, M-19; `[ ]` M-1, M-2, M-8, M-9, M-10, M-11, M-17, M-20, M-21 |
-| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2..D-3, G-3, G-9..G-10, G-12..G-17 | `[~]` D-1, D-4, G-1, G-2, G-4, G-5, G-6, G-7, G-8, G-11; `[ ]` G-18 |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-5, M-15..M-16 | `[~]` M-3, M-4, M-6, M-7, M-12, M-13, M-14, M-18, M-19; `[ ]` M-1, M-2, M-8, M-9, M-10, M-11, M-17, M-20, M-21, M-22 |
+| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2..D-3, G-3, G-9..G-10, G-12..G-16 | `[~]` D-1, D-4, G-1, G-2, G-4, G-5, G-6, G-7, G-8, G-11, G-17; `[ ]` G-18 |
 | [toolchain.md](toolchain.md) | Toolchain | T-1..T-5, T-8, T-10 | `[~]` T-6, T-7, T-9 |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |
@@ -99,6 +99,7 @@ What we protect, by priority:
 - `[~]` **A-3** N-3 checks (profile display): pactl load-module module-null- ([audio.md](audio.md)). Left: live `check` in `display` under Podman; confirm `pactl kill-client` and `paplay` cases are covered. After: N-8.
 - `[ ]` **A-4** Fallback options ([audio.md](audio.md)). Left: fallback only if A-3 fails; close as not needed once A-3 passes. After: A-3.
 - `[~]` **S-1** Agents run only in the container. The main way: sandbox.sh s ([boundary.md](boundary.md)). Left: live: `shell`/`task shell` run as `dev` under Podman, recorded. After: N-8.
+- `[~]` **S-5** Ports are published on the netguard service, only on host 12 ([boundary.md](boundary.md)). Left: review 2026-12-06 (M-22): dev serves the noVNC page itself: a replaced page in the user's browser can reach other sandboxes and host loopback (S10, to check live).
 - `[~]` **S-12** check-sandbox.sh as dev checks (including with VS Code attac ([boundary.md](boundary.md)). Left: add `ssh-add -l`, `gpg -K`, `~/.docker/config.json` to `check-sandbox.sh` (open.md Checks); live with VS Code attached. After: N-8.
 - `[~]` **S-13** The container has no tokens for git hostings and registries ([boundary.md](boundary.md)). Left: add a token scan to `check` (`~/.git-credentials`, `gh/hosts.yml`, `.npmrc`, `.pypirc`, `GH_TOKEN`/`GITHUB_TOKEN`...). After: S-12.
 - `[~]` **N-2** sandbox.sh: up [headless|display], down, stop-host, shell [- ([checks.md](checks.md)). Left: live `shell`, `root`, `code`, `reset` (interactive); the others verified by the N-8 run.
@@ -110,9 +111,11 @@ What we protect, by priority:
 - `[ ]` **P-3** X-only clients (if needed): rootful Xwayland inside the cont ([display.md](display.md)). Left: deferred (open.md): Xwayland inside the container if needed.
 - `[~]` **P-5** Input ([display.md](display.md)). Left: gamepads deferred (open.md: `devices:` mechanism); keyboard and mouse verified 2026-11-30.
 - `[~]` **P-6** Task container `agnt-snbx-task` ([display.md](display.md)). Left: fix the row: `TASK_MEM_LIMIT`/`TASK_CPUS` do not exist (only `TASK_PIDS_LIMIT`; memory/CPU are not ours, S-4); live `task down|shell|reset`, `put-files/pull-files --task`, task pids limit; `task up|check` verified by the N-8 run.
-- `[~]` **X-6** rsync ([exchange.md](exchange.md)). Left: test the path charset check and `go-w`; a version check for rsync >= 3.4; `--task` variant (symlink/setuid stripping verified by the N-8 run).
+- `[~]` **X-6** rsync ([exchange.md](exchange.md)). Left: test the path charset check and `go-w`; a version check for rsync >= 3.4; `--task` variant (symlink/setuid stripping verified by the N-8 run). **Review 2026-12-06 (M-22):** `pull-files` has no exclude list and keeps exec bits: a pulled `.git/config`, `.claude/`, `.envrc`... runs on the host (S1, high); share the `sandbox-task pull` rules.
+- `[~]` **X-8** README ([exchange.md](exchange.md)). Left: review 2026-12-06 (M-22): review list lacks `.claude/`, `.mcp.json`, `CLAUDE.md`, `agnt-snbx.conf`, `.github/workflows` (S5); `check-text.py` options can be injected by file names `--repo`/`--rev`, NUL marks a file binary (S4); raw commit subjects reach the terminal (S6).
 - `[~]` **X-9** sandbox.sh init: git init /work/main as dev + push. sandbox ([exchange.md](exchange.md)). Left: live `init` -> `reset` (fetch first, volume recreated) -> `reset --all`. After: X-2.
 - `[~]` **X-11** `sandbox.sh put-files [--task] [--force] <host directory> [n ([exchange.md](exchange.md)). Left: the `--task` variant live; the dev variant verified by the N-8 run.
+- `[~]` **X-14** Attack analysis of `sandbox-task` and the X-13 hook ([exchange.md](exchange.md)). Left: review 2026-12-06 (M-22): PULL_EXCLUDE lacks `agnt-snbx.conf`, `CLAUDE.local.md`, `GEMINI.md`, `.cursor*`, `.github` (S7).
 - `[~]` **X-15** Live test of D-9 (2026-12-02) ([exchange.md](exchange.md)). Left: confirm `sandbox-task help`/skill text after Podman; decide on `--allow-root` for system packages (open.md).
 - `[~]` **L-4** Layout of /work (owner dev): /work/main -- the main git repo ([layout.md](layout.md)). Left: a check that is not vacuous (`/work/trees` is created by `init` right before the test looks), owner `dev` on `/work`, `/work/main` after `init`.
 - `[~]` **L-5** Lifecycle -- only `sandbox.sh` ([layout.md](layout.md)). Left: `set_conf` breaks on values with `|`; a real logout/reboot (stale gate dir -> `--force-recreate dev`), stopped task container, netguard crashed while dev stays (stopped dev and stop-host + up verified by the N-8 run).
@@ -120,18 +123,23 @@ What we protect, by priority:
 - `[~]` **S-10** "Host ip:port" exceptions -- a list in the netguard config, ([network.md](network.md)). Left: one live test: `ALLOW_HOST` opens only the given ip:port. After: S-6.
 - `[ ]` **M-1** Terms ([sandboxes.md](sandboxes.md)). Left: terms used consistently in code and docs once the M-17 rewrites are done. After: M-17.
 - `[ ]` **M-2** Engine install ([sandboxes.md](sandboxes.md)). Left: `install.sh` copies the whole engine and records the source path; `check` WARN; offline test M-19.
+- `[~]` **M-3** The engine is developed in an ordinary sandbox ([sandboxes.md](sandboxes.md)). Left: review 2026-12-06 (M-22): the engine-`REPO` `fetch` warning is not tested and compares only with this engine path; the `agnt-snbx` link points into the engine repo, so checking out an agent branch changes the host CLI at once (C6) - needs M-2 or a documented risk.
 - `[~]` **M-4** Sandbox directory, created by a script ([sandboxes.md](sandboxes.md)). Left: `RECIPE`/`--recipe` (M-21, M-8..M-10), `GATE_UI`/`VNC_PORT` keys of M-12. After: M-5.
+- `[~]` **M-6** Registry ([sandboxes.md](sandboxes.md)). Left: review 2026-12-06 (M-22): `rm` without a name skips `check_reg` and drops the entry even when removal failed (C3); refusals without what-to-do, silent EOF at the re-point prompt (C8); walk-up registers an unknown conf silently (S2).
 - `[~]` **M-7** git-style CLI ([sandboxes.md](sandboxes.md)). Left: `gate watch --all`; the environment/recipe column of `list` (M-21). After: M-4, M-6.
 - `[ ]` **M-8** Image contract ([sandboxes.md](sandboxes.md)). Left: the contract written as the engine's own document (from the audit) and `check` verifying it.
 - `[ ]` **M-9** Distro-specific code only in environment recipes ([sandboxes.md](sandboxes.md)). Left: move distro-specific code into `environments/` and per-base adapters; offline grep test. After: M-8, M-10.
 - `[ ]` **M-10** Where environments live and how images are built ([sandboxes.md](sandboxes.md)). Left: `environments/tumbleweed`, engine-appended final stage (gate parts, hints, harden), image tags, task image on the same final stage. After: M-8.
 - `[ ]` **M-11** Agent harnesses are pluggable ([sandboxes.md](sandboxes.md)). Left: harness adapter boundary; harness checks from the adapter. After: M-8.
+- `[~]` **M-12** Several sandboxes up at the same time, in the unprivileged ` ([sandboxes.md](sandboxes.md)). Left: review 2026-12-06 (M-22): `down` of any sandbox stops the shared Weston/pulse (C2); `up` writes `PROFILE`/`compose.vars` before validating (C7). After: M-5, M-13.
 - `[~]` **M-13** Gate per sandbox ([sandboxes.md](sandboxes.md)). Left: `gate watch --all` (M-7); the window text is not tested live (user: assumed, no test). After: M-4, M-7.
+- `[~]` **M-14** Isolation between sandboxes ([sandboxes.md](sandboxes.md)). Left: review 2026-12-06 (M-22): quoted `VNC_WEB_PORT` makes the probe vacuous (C4); the live test does not assert the address probe or a positive control (C5); noVNC page served by dev can reach other sandboxes through the user's browser (S10, to check live). After: M-12.
 - `[ ]` **M-17** Rows of other files to rewrite ([sandboxes.md](sandboxes.md)). Left: the other listed rows, as each step lands. After: M-16.
 - `[~]` **M-18** Host agent hooks ([sandboxes.md](sandboxes.md)). Left: the user's `ask` rule `Bash(agnt-snbx root:*)` in `~/.claude/settings.json` (a second layer; not edited by agents). After: M-7.
 - `[~]` **M-19** Tests ([sandboxes.md](sandboxes.md)). Left: M-2 and M-11 offline tests; tests per built-in recipe (M-21). After: M-7, M-12, M-14.
 - `[ ]` **M-20** Test sandbox for gate tests ([sandboxes.md](sandboxes.md)). Left: the `test` sandbox, gate tests moved to it (`tests/manual/gate-console-only.sh` still has the old names `agnt-snbx-dev`/`agnt-snbx-sudo-gate` and does not run until then: it is approved at a commit, N-6), the volume/login check. After: M-13, M-12.
 - `[ ]` **M-21** Terms and structure cleanup ([sandboxes.md](sandboxes.md)). Left: rename in requirements and code; split `sandbox.sh` when step 4 lands. After: M-4.
+- `[ ]` **M-22** Findings of the reviews 2026-12-06 ([sandboxes.md](sandboxes.md)). Left: all.
 - `[~]` **D-1** A single user dev (uid/gid 1000) for agents and VS Code. sud ([sudo-gate.md](sudo-gate.md)). Left: add checks for NOSETENV/empty env_keep (`sudo -l`) and a locked root password; setuid part already in `check`. After: N-8.
 - `[~]` **D-4** Agent login inside the container, stored in agnt-snbx-NAME-h ([sudo-gate.md](sudo-gate.md)). Left: OpenCode V2 XDG paths under `/home/dev`; a real Claude/OpenCode login surviving a rebuild (home volume survival verified by the N-8 run).
 - `[~]` **G-1** The control point is a sudo approval plugin ([sudo-gate.md](sudo-gate.md)). Left: checks: caller's PYTHONPATH/PYTHONHOME ignored, `sudoedit` denied, `sudo -l`/`-v` do not reach the plugin; drop the pam_exec fallback text. After: N-8.
@@ -142,6 +150,7 @@ What we protect, by priority:
 - `[~]` **G-7** Auto-deny is notified ([sudo-gate.md](sudo-gate.md)). Left: check of timeout and gate-error hints and the `.denied` format; test that HINTS match the requirement text. After: G-6.
 - `[~]` **G-8** Directories ([sudo-gate.md](sudo-gate.md)). Left: orphaned gate directory after a real logout/relogin: detected by `check`, fixed by `up`; mounts verified by the N-8 run.
 - `[~]` **G-11** Window ([sudo-gate.md](sudo-gate.md)). Left: short manual run: Enter/Esc/close = deny, Stop button, position/topmost over Weston, reason row incl. `(none given)`. After: N-8.
+- `[~]` **G-17** Mode ([sudo-gate.md](sudo-gate.md)). Left: review 2026-12-06 (M-22): the only live evidence is the frozen gate-console-only.sh run from before sandbox directories (C12); re-verify with M-20.
 - `[ ]` **G-18** Agent reviewers - architecture only, not implemented ([sudo-gate.md](sudo-gate.md)). Left: deferred (open.md): scanner/decider agents later; keep the hooks (`show --json` untrusted, `by` field).
 - `[~]` **T-6** VS Code extensions (in the attached config): clangd, CMake T ([toolchain.md](toolchain.md)). Left: add a shader-language extension to the attached config (choose the extension ID).
 - `[~]` **T-7** Several agents -- worktree (L-4), each in its own tmux windo ([toolchain.md](toolchain.md)). Left: one recorded run of two agents in parallel worktrees and tmux windows. After: L-4.

@@ -2,6 +2,7 @@
 
 Part of the environment requirements; general topics (goal, threat model, risks) - [README.md](README.md).
 
+- 2026-12-06: reviews of steps 3-5 (security against the threat model, cold conformance), [report](../reports/2026-12-06-review-steps-3-5.md): 11 security and 12 conformance findings, tracked in M-22; M-3, M-6, M-12, M-14, X-6, X-8, X-14, G-17, S-5 back to `[~]`. Cold review had been skipped after steps 3-5 and was caught by the user.
 - 2026-12-06, step 4 of the multi-sandbox plan: sandbox directories outside the engine (`agnt-snbx new DIR --name NAME [--repo PATH]`, walk-up to `agnt-snbx.conf` or `-C DIR`), registry `~/.config/agnt-snbx/sandboxes` (not `~/.agnt-snbx`: install.sh replaces it), `list`/`rm`, `--env` exchange removed (M-3), `GAME_REPO` -> `REPO` (optional), task container settings engine-wide (`~/.config/agnt-snbx/task.conf`), link `~/.local/bin/agnt-snbx`, `task-hook` asks for `agnt-snbx` too; `ourgame` moved to `~/sandboxes/ourgame`, old single-sandbox volumes removed on the user's word.
 - 2026-12-03, rename: `ourgame-*` -> `agnt-snbx-*` done in code together with the Podman switch (RPM `agnt-snbx-host` 0.7-1 obsoletes `ourgame-host`).
 - 2026-12-01: acceptance test "observability" accepted (report `docs/reports/2026-12-01-acceptance-observability.md`): `ourgame-capture` in the image, OB packages - in the main list, setuid removal - the last layer, tmpfs `/run/user/1000` in both profiles, OB-11 - in `sandbox.sh check`.
