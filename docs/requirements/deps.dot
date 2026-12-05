@@ -1,6 +1,6 @@
 digraph req {
   rankdir=LR; node [shape=box, style="rounded,filled", fontsize=10];
-  label="Requirements: 140, done 69, open 71.\nGreen [x] done, yellow [~] partial, gray [ ] not done, red [!] blocked.\nArrow A -> B: A must be done first. Hover a box: what is left.";
+  label="Requirements: 141, done 69, open 72.\nGreen [x] done, yellow [~] partial, gray [ ] not done, red [!] blocked.\nArrow A -> B: A must be done first. Hover a box: what is left.";
   subgraph cluster_0 { label="agent-observability.md"; style=dashed;
     "OB-10" [label="OB-10\nInput for the agent", fillcolor="#ffe34d", tooltip="Left: record/replay in the game itself belongs to the game repo; environment side done"];
     "OB-4" [label="OB-4\nFrame-by-frame debugging\nwithout code changes", fillcolor="#ffe34d", tooltip="Left: renderdoc frame capture unsolved (no Vulkan-on-Wayland, no keyboard-less trigger); decide X11/Xvfb path or accept apitrace"];
@@ -26,6 +26,7 @@ digraph req {
     "O-6" [label="O-6\nChecking OpenCode in N-3/N-4", fillcolor="#ffe34d", tooltip="Left: compare the version with the pin, deny/policy files with the image reference, scan XDG dirs for credentials"];
     "O-3" [label="O-3\nProhibition of\npush/publish/external side\neffects", fillcolor="#ffe34d", tooltip="Left: a real OpenCode session trying `git push` is blocked; record bypasses covered by S-13 and the network"];
     "O-5" [label="O-5\nOpenCode does not weaken the\nsudo gate", fillcolor=gray90, tooltip="Left: OpenCode `sudo` goes through the gate; `check` scans OpenCode config/XDG dirs for sockets, tokens, bypass instructions"];
+    "O-8" [label="O-8\nOpenCode writes its own\nrequirements", fillcolor=gray90, tooltip="Left: the run and the decision on the draft"];
     "O-7" [label="O-7\nOpenCode documentation", fillcolor=gray90, tooltip="Left: README section: running OpenCode, config/logs, updating the pin, differences from Claude Code"];
     "D-5" [label="D-5\n/etc/claude-code/managed-settings.json\n(in the image): permi", fillcolor="#a8dca8", tooltip="done"];
     "D-6" [label="D-6\nThe author of agents' commits\n= the host user", fillcolor="#a8dca8", tooltip="done"];
@@ -216,6 +217,8 @@ digraph req {
   "S-13" -> "O-3";
   "O-2" -> "O-5";
   "S-13" -> "O-5";
+  "M-12" -> "O-8";
+  "D-7" -> "O-8";
   "M-7" -> "M-16";
   "M-12" -> "M-16";
   "M-13" -> "M-16";
