@@ -125,7 +125,7 @@ What we protect, by priority:
 - `[ ]` **M-5** Name = sandbox ID ([sandboxes.md](sandboxes.md)). Left: derive every host-side name from `NAME` in compose, CLI and gate; labels; name validation with offline test (interpolation verified by the spike).
 - `[ ]` **M-6** Registry ([sandboxes.md](sandboxes.md)). Left: registry, re-point with confirmation, `rm`, `--uninstall` refusal, refusal texts; offline tests. After: M-4.
 - `[ ]` **M-7** git-style CLI ([sandboxes.md](sandboxes.md)). Left: `agnt-snbx` CLI: walk-up to `agnt-snbx.conf`, `-C DIR`, per-sandbox and engine-wide subcommands, link in `~/.local/bin`. After: M-4, M-6.
-- `[ ]` **M-8** Image contract ([sandboxes.md](sandboxes.md)). Left: contract document extracted from the current image and scripts (implementation step 2); `check` verifies it.
+- `[ ]` **M-8** Image contract ([sandboxes.md](sandboxes.md)). Left: the contract written as the engine's own document (from the audit) and `check` verifying it.
 - `[ ]` **M-9** Distro-specific code only in environment recipes ([sandboxes.md](sandboxes.md)). Left: move distro-specific code into `environments/` and per-base adapters; offline grep test. After: M-8, M-10.
 - `[ ]` **M-10** Where environments live and how images are built ([sandboxes.md](sandboxes.md)). Left: `environments/tumbleweed`, engine-appended final stage (gate parts, hints, harden), image tags, task image on the same final stage. After: M-8.
 - `[ ]` **M-11** Agent harnesses are pluggable ([sandboxes.md](sandboxes.md)). Left: harness adapter boundary; hints rendered from one source; harness checks from the adapter. After: M-8.
