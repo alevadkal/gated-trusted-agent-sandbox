@@ -181,6 +181,16 @@ opening the project in regular VS Code or building it on the host. Especially:
 `.vscode/`, `.devcontainer/`, `CMakeLists.txt`, `CMakePresets.json`, `Makefile`, `.envrc`,
 `.gitmodules` (`ext::`, `file://`), `.gitattributes` with filters.
 
+**Approving sudo from the console** (G-15..G-17). Each `sudo` in the container waits for you
+(the container is paused, 300 s, then deny). Two channels, the first decision wins:
+- the window (default);
+- `./sandbox.sh gate watch` in a spare terminal: prints each request (who, where, command, the
+  agent's reason marked UNVERIFIED) and asks `allow? [y/N/s=stop container]`; Enter = deny.
+  One-off: `./sandbox.sh gate` (list), `gate show N`, `gate allow|deny|stop N` (a nonce prefix is enough).
+
+Console only, no window: add `GATE_UI=console` to `.env` and run `./sandbox.sh up` (the gate daemon
+restarts); a desktop notification tells that a request waits. Back to both: remove the line, `up`.
+
 **Approving sudo** (window or `gate watch`):
 - do not approve commands that read files writable by the agent (`Makefile`,
   scripts and rpms from `/work`): their content is not visible in the request and may change after approval;

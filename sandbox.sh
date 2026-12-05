@@ -43,11 +43,12 @@ set_env() {
 }
 
 load_env() {
-    # GAME_REPO from the environment takes precedence over .env (handy for tests).
-    local keep_repo=${GAME_REPO:-}
+    # GAME_REPO and GATE_UI from the environment take precedence over .env (handy for tests).
+    local keep_repo=${GAME_REPO:-} keep_ui=${GATE_UI:-}
     # shellcheck disable=SC1090
     source "$ENV_FILE"
     [[ -n "$keep_repo" ]] && GAME_REPO=$keep_repo
+    [[ -n "$keep_ui" ]] && GATE_UI=$keep_ui
     return 0
 }
 

@@ -27,3 +27,17 @@ Offline tests without a human are in `tests/` (`python3 -I tests/test-*.py`).
 
 Different commands per step (`id -u`, `id -un`, `id -g`): a repeat of a denied argv+cwd within
 10 s is auto-denied (G-10).
+
+## gate-console-only.sh -- console-only gate mode, no window (G-17)
+
+**Changes your environment:** runs `GATE_UI=console ./sandbox.sh up` (restarts the gate daemon in
+console mode; `.env` is not changed) and at the end, also on Ctrl-C, `./sandbox.sh up` to return
+to the mode from `.env`.
+
+**Needs:** the sandbox up, a second terminal, a graphical session (to see the notification).
+
+| Step | You do | The script checks |
+|---|---|---|
+| 0 | nothing | the daemon runs with `GATE_UI=console` |
+| A | run `./sandbox.sh gate watch` in a second terminal; answer `y` there; confirm there was no window and there was a notification | container gets `id -u` = 0; no window, notification (your answers) |
+| B | press Enter in `gate watch` (default: deny) | container gets the "declined root" hint |
