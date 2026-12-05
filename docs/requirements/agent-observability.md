@@ -36,6 +36,7 @@ screenshot protocol (P-1, without `--debug`), and the host pipewire-pulse forbid
 | [x] | OB-11 | Example `agnt-snbx-input-test` (a tone on `Space`, a starfield) -- the reference check of OB-1..OB-9. The example belongs to the environment, so **in it** reading input from a file is implemented (`AGNT_SNBX_INPUT_FILE`, lines `<ms> key <name> down|up` -> synthetic SDL events) -- otherwise it cannot be checked in the agent display (no keyboard). User's decision 2026-11-30 (from the acceptance test, iteration 1). |
 
 ## Implementation order: environment acceptance test (one-time cycle)
+(Historical, done 2026-11-30 with the `--env` exchange `/work/env`, removed 2026-12-06 by M-3: today the engine would be the `REPO` of a sandbox, `/work/main`, plain `fetch`.)
 Implementing OB is a trial task, and at the same time the acceptance test of the whole environment. Roles:
 - **inner agent** (Claude Code in the container, bypass) researches and prototypes in its own branch
   of the **copy of the environment repo** `/work/env` (X-10; for example `agent/observability`: `container/capture/`, `NOTES.md`);

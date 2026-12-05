@@ -8,7 +8,7 @@
 # decision the `auto` mode would leave it to its classifier instead of the human (live test
 # 2026-12-02: `put /usr/share/agnt-snbx` passed without a prompt). Commands not mentioning
 # sandbox-task get no decision. It never denies, so the user's deny/ask rules keep working.
-# H-5: any command mentioning docker/podman/nerdctl/sandbox.sh (also wrapped: env docker,
+# H-5: any command mentioning docker/podman/nerdctl/sandbox.sh/agnt-snbx (also wrapped: env docker,
 # bash -c "docker ...", docker.sock) gets "ask": the docker group is root on the host. Text
 # matching only: a script that calls docker inside is not caught (until rootless docker).
 # H-6: any command mentioning sudo/su/pkexec/doas/run0 as a program gets "ask" (also wrapped:
@@ -32,7 +32,8 @@ PROGRAMS = ("sandbox-task",)   # via PATH (~/.local/bin link, install.sh)
 # Mentions an invocation (also inside compound commands, after VAR=, in $(...)).
 INVOKES = re.compile(r"(?:^|[^A-Za-z0-9_./-])sandbox-task\s+(?:run|put|pull)\b")
 # H-5: container runtimes and our wrapper anywhere in the command (not "Dockerfile").
-DOCKERISH = re.compile(r"(?<![A-Za-z0-9_])(?:docker|podman|nerdctl|sandbox\.sh)")
+DOCKERISH = re.compile(r"(?<![A-Za-z0-9_])(?:docker|podman|nerdctl|sandbox\.sh)"
+                       r"|(?<![A-Za-z0-9_.-])agnt-snbx(?![A-Za-z0-9_.-])")   # the CLI, not agnt-snbx-* names
 # H-6: root escalation programs as a word (not "sudo_gate.py", "container/sudo/", "sudo-gate").
 ROOTISH = re.compile(r"(?<![A-Za-z0-9_.-])(?:sudo|sudoedit|su|pkexec|doas|run0)(?![A-Za-z0-9_./-])")
 UNQUOTED_BAD = set(";&|<>()$`\\{}*?[]~!#\n\r\t")   # anything the host shell would interpret

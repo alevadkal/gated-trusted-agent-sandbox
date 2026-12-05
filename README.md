@@ -2,22 +2,23 @@
 
 > **Agent that only needs to move risky work into the sandbox:** do not read further,
 > run `sandbox-task help` (if the command is missing, ask the user to link it from the
-> environment repo, see "First run", and run `./sandbox.sh task up`).
+> engine repo, see "First run", and run `agnt-snbx task up`).
 
-The **environment** repository: a rootless Podman sandbox in which AI agents (Claude Code, OpenCode)
-work freely on the game while the host is protected. The game code is in a separate repository
-(`GAME_REPO` in `agnt-snbx.conf`). Requirements and all decisions: [docs/requirements/](docs/requirements/README.md) (by subsystem).
+The **engine** repository: rootless Podman sandboxes in which AI agents (Claude Code, OpenCode)
+work freely on a project while the host is protected. Each sandbox has its own directory outside
+this repo (`agnt-snbx.conf` there); the project code, if any, is a separate repository (`REPO` in
+`agnt-snbx.conf`, optional). Requirements and all decisions: [docs/requirements/](docs/requirements/README.md) (by subsystem).
 
 > The environment was designed and written with the help of AI agents (Claude Code, OpenCode) under the guidance
 > and with the review of a human. Decisions and their history are in the requirements document and in the git history.
 
 ## How it works (in brief)
 
-- Agents work in the sandbox's dev container `agnt-snbx-NAME-dev` (`NAME` in `agnt-snbx.conf`, M-5) with a **copy** of the game repo (`/work/main`).
+- Agents work in the sandbox's dev container `agnt-snbx-NAME-dev` (`NAME` in `agnt-snbx.conf`, M-5) with a **copy** of the project repo (`/work/main`).
   The original on the host is not mounted. Only you push outward, from the host.
 - Network: the internet is open, the host and the local network are closed (container `agnt-snbx-netguard`).
 - `sudo` in the container needs no password, but **you approve each call** on the host, in a window
-  or in a terminal (`./sandbox.sh gate watch`); until you decide, the container is paused.
+  or in a terminal (`agnt-snbx gate watch`); until you decide, the container is paused.
 - Profiles: `headless` (screen via noVNC: http://127.0.0.1:6080/vnc.html) and
   `display` (game windows in a nested Weston on the host, GPU, sound).
 
@@ -25,34 +26,41 @@ work freely on the game while the host is protected. The game code is in a separ
 
 | Task | Who | How | Details |
 |---|---|---|---|
-| Game development by agents | you + agents in the dev container | `push` -> agent in its branch -> `fetch` -> review -> `merge` | "Work cycle" below; X-1..X-10 |
+| Project development by agents | you + agents in the dev container | `push` -> agent in its branch -> `fetch` -> review -> `merge` | "Work cycle" below; X-1..X-10 |
 | Several agents in parallel | agents in the dev container | worktree + a tmux window for each | "Work cycle"; T-7, L-4 |
 | Agent sees and hears the game | agent in the dev container | `agnt-snbx-capture -s 1,2 -i input.txt -- ./game` | OB-* |
 | Files without git (builds, logs) | you | `pull-files` / `put-files` | X-6, X-11 |
 | Risky for the host: foreign code, archives, binaries, experiments | **host agent** in any project | `sandbox-task help` (skill `sandbox-task`) | "Host agent and task container"; D-8, D-9, X-12..X-14 |
-| Changes to the sandbox itself, acceptance test | agent in the dev container over `/work/env` | `init/push/fetch --env`, review especially carefully | X-10, L-1 |
-| Assign a change to the agent inside from the host | host agent | manually for now (`./sandbox.sh shell`); a safe command is an open question | D-7, open.md |
+| Changes to the engine itself | agent in a sandbox whose `REPO` is the engine repo | `init/push/fetch` as for any project, review especially carefully | M-3 |
+| Assign a change to the agent inside from the host | host agent | manually for now (`agnt-snbx shell`); a safe command is an open question | D-7, open.md |
 
 ## First run
 
 ```bash
 sudo zypper in podman docker-compose weston pipewire-pulseaudio python313-tk libnotify-tools xrandr rsync
-./install.sh              # host components -> ~/.agnt-snbx, sandbox-task, skill, hooks (H-1)
-cp agnt-snbx.conf.example agnt-snbx.conf && $EDITOR agnt-snbx.conf   # NAME=ourgame (sandbox name, [a-z][a-z0-9]{0,15}), GAME_REPO=/path/to/game/repo
-./sandbox.sh up            # or: ./sandbox.sh up display
-./sandbox.sh init          # create /work/main and send the current branch there
-./sandbox.sh shell         # tmux in the container; there: claude (log in once)
-./sandbox.sh check         # sandbox self-check
+./install.sh              # host components -> ~/.agnt-snbx, agnt-snbx, sandbox-task, skill, hooks (H-1)
+agnt-snbx new ~/sandboxes/ourgame --name ourgame [--repo ~/prg/game]   # name: [a-z][a-z0-9]{0,15}
+cd ~/sandboxes/ourgame     # settings: agnt-snbx.conf (yours to edit)
+agnt-snbx up               # or: agnt-snbx up display
+agnt-snbx init             # with a REPO: create /work/main and send the current branch there
+agnt-snbx shell            # tmux in the container; there: claude (log in once)
+agnt-snbx check            # sandbox self-check
 ```
+
+`agnt-snbx` (a link to `sandbox.sh` of this repo) finds the sandbox by walking up from the current
+directory to `agnt-snbx.conf`; from elsewhere add `-C DIR` after the subcommand
+(`agnt-snbx check -C ~/sandboxes/ourgame`). `agnt-snbx list` shows all sandboxes, `agnt-snbx rm NAME`
+removes one (containers, volumes, gate unit; the directory stays). The sandbox directory may be
+kept in git; it must not lie inside the engine repo or inside its `REPO`.
 
 Nothing is installed into the host system (no root): `./install.sh` copies `host/` to
 `~/.agnt-snbx` (the running copy: edits in the repo do not affect it until the next `./install.sh`;
 `./install.sh --link` links it to the repo instead, for debugging), links
-`~/.local/bin/sandbox-task` and `~/.claude/skills/sandbox-task` to it and adds two hooks to
-`~/.claude/settings.json` (backup: `settings.json.agnt-snbx.bak`). `./sandbox.sh check` warns when
+`~/.local/bin/agnt-snbx` to `sandbox.sh`, `~/.local/bin/sandbox-task` and `~/.claude/skills/sandbox-task` to it and adds two hooks to
+`~/.claude/settings.json` (backup: `settings.json.agnt-snbx.bak`). `agnt-snbx check` warns when
 the copy differs from the repo. The sudo gate daemon, the nested Weston and the separate
 sound instance run from `~/.agnt-snbx` as transient `systemd --user` units (`systemd-run`), started by
-`sandbox.sh up` on first use. The gate daemon stays until logout or `./sandbox.sh stop-host`;
+`agnt-snbx up` on first use (one gate daemon per sandbox). The gate daemons stay until logout or `agnt-snbx stop-host`;
 `down` stops Weston and sound.
 
 **Memory and CPU limits are not set by the sandbox** (your call, not ours): only the number of
@@ -69,19 +77,21 @@ then log in again and add `mem_limit:`/`cpus:` to the `dev`/`task` services in a
 
 ## Commands
 
+`agnt-snbx SUBCOMMAND [args] [-C DIR]`:
+
 | Command | What it does |
 |---|---|
+| `new DIR --name NAME [--repo PATH]` / `list` / `rm [NAME]` | create a sandbox directory / list the sandboxes / remove a sandbox (asks; the directory stays) |
 | `up [headless\|display]` / `down` | start / stop the sandbox (and Weston/sound; the gate daemon stays) |
-| `stop-host` | stop the host units (gate daemon, Weston, sound) |
+| `stop-host` | stop the host units (gate daemons of all sandboxes, Weston, sound) |
 | `shell [--plain]` | tmux session `main` in the container as `dev` (survives closing the terminal); `--plain`: an ordinary bash without tmux |
 | `root` | root shell in the container **bypassing the gate** (for you only) |
 | `code` | a separate VS Code connected to the container |
-| `init` / `push [branch]` | send a host branch to the container as `host/<branch>` |
-| `fetch` | pull agent branches into `sandbox-NAME/*` |
-| `init/push/fetch --env` | the same for the **environment repo** (`/work/env`): for acceptance tests and agent proposals for the sandbox itself -- review especially carefully |
-| `pull-files [--task] <path>` | copy files from `/work/<path>` to `sandbox-out/` |
+| `init` / `push [branch]` | send a branch of `REPO` to the container as `host/<branch>` |
+| `fetch` | pull agent branches into `sandbox-NAME/*` of `REPO` |
+| `pull-files [--task] <path>` | copy files from `/work/<path>` to `sandbox-out/` of the sandbox directory (`--task`: of the current directory) |
 | `put-files [--task] [--force] <dir> [name]` | copy a host directory to `/work/inbox/<name>` (without symlinks and setuid) |
-| `task up\|down\|shell\|check\|reset [--all]` | **task container** `agnt-snbx-task`: analysis of foreign code, archives, experiments. No GPU/display/sound, `sudo` always denied, its own `/work` and `$HOME`, its own network with the same rules. Thrown away as a whole |
+| `task up\|down\|shell\|check\|reset [--all]` | **task container** `agnt-snbx-task` (one for all sandboxes; optional settings `~/.config/agnt-snbx/task.conf`: `DNS_SERVER`, `TASK_PIDS_LIMIT`): analysis of foreign code, archives, experiments. No GPU/display/sound, `sudo` always denied, its own `/work` and `$HOME`, its own network with the same rules. Thrown away as a whole |
 | `freeze` / `thaw` | pause / unpause the container manually |
 | `gate [list\|show N [--json]\|allow\|deny\|stop N\|watch]` | sudo requests from the console (G-16): `watch` in a spare terminal asks `allow? [y/N/s]` for each request; the window and the console race, the first decision wins. `GATE_UI=console` in `agnt-snbx.conf` turns the window off (then `up`) |
 | `reset [--all]` | recreate `/work` (with `--all` -- also `/home/dev` with the agents' logins) |
@@ -89,14 +99,14 @@ then log in again and add `mem_limit:`/`cpus:` to the `dev`/`task` services in a
 
 ## Work cycle (example)
 
-The game repo on the host is `$GAME_REPO`, branch `main`. The agent works in the container on a copy.
+The project repo on the host is `$REPO` (from `agnt-snbx.conf`), branch `main`. The agent works in the container on a copy. Commands run in the sandbox directory.
 
 **1. Hand the code to the agent** (on the host):
 ```bash
-./sandbox.sh push main            # host main -> host/main in the container /work/main
+agnt-snbx push main               # host main -> host/main in the container /work/main
 ```
 
-**2. Give a task** (`./sandbox.sh shell`, in the container's tmux):
+**2. Give a task** (`agnt-snbx shell`, in the container's tmux):
 ```bash
 cd /work/main
 git switch -c agent/sprites host/main     # own branch from the code sent
@@ -111,13 +121,13 @@ If the agent gets stuck, it writes `STOP:` with the reason and waits for an answ
 
 **3. Pull the result** (on the host):
 ```bash
-./sandbox.sh fetch                # agent branches -> sandbox-NAME/* in $GAME_REPO
+agnt-snbx fetch                   # agent branches -> sandbox-NAME/* in $REPO
 ```
 `fetch` prints the list of branches and warns about non-ASCII/invisible characters in changed files.
 
 **4. Review** (on the host, *before* building and opening in regular VS Code):
 ```bash
-cd "$GAME_REPO"
+cd "$REPO"
 git log --oneline main..sandbox/agent/sprites            # what was done
 git diff --stat main...sandbox/agent/sprites             # which files
 git diff main...sandbox/agent/sprites -- .vscode .devcontainer CMakeLists.txt \
@@ -128,20 +138,20 @@ git diff main...sandbox/agent/sprites                    # everything else
 **5. Accept and return to the agents**:
 ```bash
 git merge --no-ff sandbox/agent/sprites                  # or cherry-pick what is needed
-cd ~/prg/ourgame && ./sandbox.sh push main               # agents: git rebase host/main
+agnt-snbx push main -C ~/sandboxes/ourgame              # agents: git rebase host/main
 ```
 Push to the real remote (GitHub etc.) -- only from here, from the host, yourself.
 
 **Watch and listen** (for the agent or you, inside the container): `agnt-snbx-capture -s 1,2 -i input.txt -- ./game`
 -> PNG frames, `audio.wav`, spectrogram, `log.txt` (see `agnt-snbx-capture --help`).
 
-**Files without git** (builds, screenshots, logs): `./sandbox.sh pull-files main/build/game` -> `sandbox-out/`.
+**Files without git** (builds, screenshots, logs): `agnt-snbx pull-files main/build/game` -> `sandbox-out/` of the sandbox directory.
 
 ## Host agent and task container
 
 Everything risky for the host (foreign code, archives, binaries, experiments) the host agent
 moves into the `agnt-snbx-task` container with the `sandbox-task` command (`host/task/sandbox-task`, linked into `~/.local/bin` by `./install.sh`; works from any directory,
-the container is started by `./sandbox.sh task up`):
+the container is started by `agnt-snbx task up`):
 
 ```bash
 sandbox-task run [--cwd DIR] [--timeout SEC] -- CMD...  # in the container as dev; output is truncated to 64 KB
@@ -157,7 +167,7 @@ invocation) and two PreToolUse hooks in `~/.claude/settings.json`: `~/.agnt-snbx
 Claude Code sessions after installing. Add by hand the rules `"ask": ["Edit(~/.*)", "Edit(~/.*/**)"]` for dot files in the home directory (they work without the hook too).
 
 And `ask` rules for docker/podman (H-5): `"Bash(docker:*)", "Bash(/usr/bin/docker:*)", "Bash(podman:*)", "Bash(/usr/bin/podman:*)", "Bash(./sandbox.sh root:*)",
-"Bash(./sandbox.sh task up --allow-root:*)"` -- membership in the `docker` group is root on the host (documented Docker behavior); the sandbox does not need it (rootless Podman).
+"Bash(agnt-snbx root:*)"` (the hook asks for any `agnt-snbx`/`sandbox.sh` command anyway) -- membership in the `docker` group is root on the host (documented Docker behavior); the sandbox does not need it (rootless Podman).
 
 Root on the host for the host agent (H-6, optional): `"ask": ["Bash(sudo:*)", "Bash(/usr/bin/sudo:*)"]`
 (not in `deny`), `"env": {"SUDO_ASKPASS": "/usr/libexec/ssh/gnome-ssh-askpass"}`. The agent runs
@@ -184,11 +194,11 @@ opening the project in regular VS Code or building it on the host. Especially:
 **Approving sudo from the console** (G-15..G-17). Each `sudo` in the container waits for you
 (the container is paused, 300 s, then deny). Two channels, the first decision wins:
 - the window (default);
-- `./sandbox.sh gate watch` in a spare terminal: prints each request (who, where, command, the
+- `agnt-snbx gate watch` in a spare terminal: prints each request (who, where, command, the
   agent's reason marked UNVERIFIED) and asks `allow? [y/N/s=stop container]`; Enter = deny.
-  One-off: `./sandbox.sh gate` (list), `gate show N`, `gate allow|deny|stop N` (a nonce prefix is enough).
+  One-off: `agnt-snbx gate` (list), `gate show N`, `gate allow|deny|stop N` (a nonce prefix is enough).
 
-Console only, no window: add `GATE_UI=console` to `agnt-snbx.conf` and run `./sandbox.sh up` (the gate daemon
+Console only, no window: add `GATE_UI=console` to `agnt-snbx.conf` and run `agnt-snbx up` (the gate daemon
 restarts); a desktop notification tells that a request waits. Back to both: remove the line, `up`.
 
 **Approving sudo** (window or `gate watch`):
@@ -200,7 +210,7 @@ restarts); a desktop notification tells that a request waits. Back to both: remo
 - while the container is paused, agents' API requests may break off -- they will retry;
   a connected VS Code may ask to "Reload Window".
 
-**VS Code** is a trusted channel. Open it **only via `./sandbox.sh code`**
+**VS Code** is a trusted channel. Open it **only via `agnt-snbx code`**
 (otherwise your gpg agent gets into the container) and **keep the window closed while agents work
 on their own**: connecting after autonomous work = trusting everything the agent wrote to
 `/home/dev` and `/work`.
@@ -210,23 +220,21 @@ change the volume, but cannot record sound or load modules.
 
 ## If something is wrong
 
-- `sudo` in the container hangs -> `./sandbox.sh check`; after a host logout/login -- `./sandbox.sh up`.
-- Closed the Weston window -> `./sandbox.sh up display`.
-- The container stayed paused -> `./sandbox.sh thaw`.
-- `check` shows deviations from the reference -> `./sandbox.sh reset --all`.
+- `sudo` in the container hangs -> `agnt-snbx check`; after a host logout/login -- `agnt-snbx up`.
+- Closed the Weston window -> `agnt-snbx up display`.
+- The container stayed paused -> `agnt-snbx thaw`.
+- `check` shows deviations from the reference -> `agnt-snbx reset --all`.
+- "no agnt-snbx.conf in ... or above" -> `cd` into the sandbox directory or add `-C DIR` (`agnt-snbx list`).
 
 ## Uninstall
 
 ```bash
-./sandbox.sh down
-./sandbox.sh task down
-podman rm -f agnt-snbx-NAME-dev agnt-snbx-NAME-netguard agnt-snbx-task agnt-snbx-task-netguard 2>/dev/null
-podman volume rm agnt-snbx-NAME-work agnt-snbx-NAME-home   # code in /work and agent logins!
+agnt-snbx list            # each sandbox: agnt-snbx rm NAME (code in /work and agent logins!)
+agnt-snbx task down
 podman volume rm agnt-snbx-task-work agnt-snbx-task-home
-podman network rm agnt-snbx-NAME agnt-snbx-task; podman rmi agnt-snbx-dev agnt-snbx-base agnt-snbx-netguard
-./install.sh --uninstall   # host units, ~/.agnt-snbx, the two links, the two hooks
-rm -rf ~/.config/agnt-snbx-vscode
-git -C "$GAME_REPO" remote remove sandbox-NAME
+podman network rm agnt-snbx-task; podman rmi agnt-snbx-dev agnt-snbx-base agnt-snbx-netguard
+./install.sh --uninstall   # refuses while sandboxes exist; host units, ~/.agnt-snbx, the three links, the two hooks
+git -C "$REPO" remote remove sandbox-NAME   # per sandbox with a REPO; the sandbox directories are yours
 ```
 
 ## License
@@ -237,4 +245,4 @@ MIT, see [LICENSE](LICENSE).
 
 Code and configs contain printable ASCII only, `*.md` contain no invisible characters
 (`tools/check-text.py`). Enable the hook once: `git config core.hooksPath .githooks`.
-`sandbox.sh fetch` also checks the files changed by agents in the same way.
+`agnt-snbx fetch` also checks the files changed by agents in the same way.

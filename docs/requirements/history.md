@@ -2,6 +2,7 @@
 
 Part of the environment requirements; general topics (goal, threat model, risks) - [README.md](README.md).
 
+- 2026-12-06, step 4 of the multi-sandbox plan: sandbox directories outside the engine (`agnt-snbx new DIR --name NAME [--repo PATH]`, walk-up to `agnt-snbx.conf` or `-C DIR`), registry `~/.config/agnt-snbx/sandboxes` (not `~/.agnt-snbx`: install.sh replaces it), `list`/`rm`, `--env` exchange removed (M-3), `GAME_REPO` -> `REPO` (optional), task container settings engine-wide (`~/.config/agnt-snbx/task.conf`), link `~/.local/bin/agnt-snbx`, `task-hook` asks for `agnt-snbx` too; `ourgame` moved to `~/sandboxes/ourgame`, old single-sandbox volumes removed on the user's word.
 - 2026-12-03, rename: `ourgame-*` -> `agnt-snbx-*` done in code together with the Podman switch (RPM `agnt-snbx-host` 0.7-1 obsoletes `ourgame-host`).
 - 2026-12-01: acceptance test "observability" accepted (report `docs/reports/2026-12-01-acceptance-observability.md`): `ourgame-capture` in the image, OB packages - in the main list, setuid removal - the last layer, tmpfs `/run/user/1000` in both profiles, OB-11 - in `sandbox.sh check`.
 - 2026-11-30 (acceptance test, iteration 1): D-6 author of agents' commits from the host; V-3 main scenario - VS Code in the container; OB-11 input from a file in the example; packages for OB - as a temporary top layer of the Dockerfile.

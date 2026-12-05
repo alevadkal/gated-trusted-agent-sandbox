@@ -27,7 +27,8 @@ with tempfile.TemporaryDirectory() as root:
     for cmd in ("docker ps", "/usr/bin/docker run -v /:/host x", "env docker ps", "bash -c 'docker ps'",
                 "ls; docker ps", "docker-compose up", "podman run x", "nerdctl ps",
                 "curl --unix-socket /var/run/docker.sock http://x/containers/json",
-                "./sandbox.sh up", "cd /x && ./sandbox.sh root", "DOCKER_HOST=x docker ps"):
+                "./sandbox.sh up", "cd /x && ./sandbox.sh root", "DOCKER_HOST=x docker ps",
+                "agnt-snbx root", "cd /x && agnt-snbx up -C /y", "~/.local/bin/agnt-snbx shell", "bash -c 'agnt-snbx rm a'"):
         expect("ask", cmd, mode="auto", **c)
     expect(None, "cat container/Dockerfile", mode="auto", **c)
     # H-6: root escalation on the host always asks
@@ -36,7 +37,8 @@ with tempfile.TemporaryDirectory() as root:
                 "echo x | sudo tee /etc/y", "env sudo id"):
         expect("ask", cmd, mode="auto", **c)
     for cmd in ("cat container/sudo/sudo_gate.py", "ls host/sudo-gate", "grep -n sudo_gate x.py",
-                "journalctl --user -u agnt-snbx-sudo-gate"):
+                "journalctl --user -u agnt-snbx-sudo-gate", "ls ~/.agnt-snbx/task", "cat ~/sandboxes/a/agnt-snbx.conf",
+                "grep x agnt-snbx-capture"):
         expect(None, cmd, mode="auto", **c)
     expect("allow", "sandbox-task run -- sudo id", mode="auto", **c)    # inside the task container
     expect(None, "ls -la", mode="auto", **c)

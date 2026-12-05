@@ -41,7 +41,7 @@ What we protect, by priority:
 - **Recovery**: "rebuild the container" does not cure volumes (`/work`, `/home/dev` without `nosuid`, survive a rebuild together with implants in `~/.bashrc`, `~/.claude/`, `~/.config/opencode`/OpenCode XDG data **[to verify]**, `.git/hooks`, setuid files). Full recovery = `sandbox.sh reset --all`.
 - **Host DoS**: `dev` can fill the shared tmpfs `/run/user/1000` via the gate directory; S-4 limits CPU/RAM/pids.
 
-**Host change principle:** nothing is installed into the host system by the environment (user's decision 2026-12-05, H-1; until then RPM `agnt-snbx-host`). The host side runs from `~/.agnt-snbx` (a copy of `host/` made by `./install.sh`, or a link while debugging) as transient `systemd --user` units; dependencies are ordinary distro packages. Outside the repo the host has only: `~/.agnt-snbx` (H-1), `~/.config/agnt-snbx-vscode/sandboxes/NAME` (S-11), the `~/.local/bin/sandbox-task` and `~/.claude/skills/sandbox-task` links and two hooks in `~/.claude/settings.json` (H-3, all put and removed by `install.sh`), runtime directories in `$XDG_RUNTIME_DIR` (disappear by themselves), Podman images/volumes/networks `agnt-snbx*` (rootless, in the user's containers storage).
+**Host change principle:** nothing is installed into the host system by the environment (user's decision 2026-12-05, H-1; until then RPM `agnt-snbx-host`). The host side runs from `~/.agnt-snbx` (a copy of `host/` made by `./install.sh`, or a link while debugging) as transient `systemd --user` units; dependencies are ordinary distro packages. Outside the repo the host has only: `~/.agnt-snbx` (H-1), the sandbox directories the user creates (M-4) and their registry `~/.config/agnt-snbx/sandboxes/NAME` (M-6), the optional `~/.config/agnt-snbx/task.conf`, `~/.config/agnt-snbx-vscode/sandboxes/NAME` (S-11), the `~/.local/bin/agnt-snbx`, `~/.local/bin/sandbox-task` and `~/.claude/skills/sandbox-task` links and two hooks in `~/.claude/settings.json` (H-3, all put and removed by `install.sh`), runtime directories in `$XDG_RUNTIME_DIR` (disappear by themselves), Podman images/volumes/networks `agnt-snbx*` (rootless, in the user's containers storage).
 
 ## Host facts (2026-11-28)
 - openSUSE Tumbleweed, XFCE on **X11**, AppArmor (no SELinux). 32 CPU, 125 GB RAM.
@@ -71,7 +71,7 @@ What we protect, by priority:
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
 | [layout.md](layout.md) | Composition and layout | L-1..L-3, L-6 | `[~]` L-4, L-5 |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-7..S-9 | `[~]` S-6, S-10 |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-5, M-15 | `[~]` M-13, M-16; `[ ]` M-1, M-2, M-3, M-4, M-6, M-7, M-8, M-9, M-10, M-11, M-12, M-14, M-17, M-18, M-19, M-20, M-21 |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-3, M-5..M-6, M-15..M-16 | `[~]` M-4, M-7, M-13; `[ ]` M-1, M-2, M-8, M-9, M-10, M-11, M-12, M-14, M-17, M-18, M-19, M-20, M-21 |
 | [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2..D-3, G-3, G-9..G-10, G-12..G-17 | `[~]` D-1, D-4, G-1, G-2, G-4, G-5, G-6, G-7, G-8, G-11; `[ ]` G-18 |
 | [toolchain.md](toolchain.md) | Toolchain | T-1..T-5, T-8, T-10 | `[~]` T-6, T-7, T-9 |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
@@ -120,10 +120,8 @@ What we protect, by priority:
 - `[~]` **S-10** "Host ip:port" exceptions -- a list in the netguard config, ([network.md](network.md)). Left: one live test: `ALLOW_HOST` opens only the given ip:port. After: S-6.
 - `[ ]` **M-1** Terms ([sandboxes.md](sandboxes.md)). Left: terms used consistently in code and docs once the M-17 rewrites are done. After: M-17.
 - `[ ]` **M-2** Engine install ([sandboxes.md](sandboxes.md)). Left: `install.sh` copies the whole engine and records the source path; `check` WARN; offline test M-19.
-- `[ ]` **M-3** The engine is developed in an ordinary sandbox ([sandboxes.md](sandboxes.md)). Left: drop `--env` (`/work/env`, X-10) with step 4. After: M-4.
-- `[ ]` **M-4** Sandbox directory, created by a script ([sandboxes.md](sandboxes.md)). Left: `agnt-snbx new` creating `DIR` (`agnt-snbx.conf`, generated `compose.vars`, `.gitignore`, `sandbox-out/`), refusal of `DIR` inside `REPO`. After: M-5.
-- `[ ]` **M-6** Registry ([sandboxes.md](sandboxes.md)). Left: registry, re-point with confirmation, `rm`, `--uninstall` refusal, refusal texts; offline tests. After: M-4.
-- `[ ]` **M-7** git-style CLI ([sandboxes.md](sandboxes.md)). Left: `agnt-snbx` CLI: walk-up to `agnt-snbx.conf`, `-C DIR`, per-sandbox and engine-wide subcommands, link in `~/.local/bin`. After: M-4, M-6.
+- `[~]` **M-4** Sandbox directory, created by a script ([sandboxes.md](sandboxes.md)). Left: `RECIPE`/`--recipe` (M-21, M-8..M-10), `GATE_UI`/`VNC_PORT` keys of M-12. After: M-5.
+- `[~]` **M-7** git-style CLI ([sandboxes.md](sandboxes.md)). Left: `gate watch --all`; the environment/recipe column of `list` (M-21). After: M-4, M-6.
 - `[ ]` **M-8** Image contract ([sandboxes.md](sandboxes.md)). Left: the contract written as the engine's own document (from the audit) and `check` verifying it.
 - `[ ]` **M-9** Distro-specific code only in environment recipes ([sandboxes.md](sandboxes.md)). Left: move distro-specific code into `environments/` and per-base adapters; offline grep test. After: M-8, M-10.
 - `[ ]` **M-10** Where environments live and how images are built ([sandboxes.md](sandboxes.md)). Left: `environments/tumbleweed`, engine-appended final stage (gate parts, hints, harden), image tags, task image on the same final stage. After: M-8.
@@ -131,8 +129,7 @@ What we protect, by priority:
 - `[ ]` **M-12** Several sandboxes up at the same time, in the unprivileged ` ([sandboxes.md](sandboxes.md)). Left: parallel `headless` run with per-sandbox `VNC_PORT`; `stop-host` for all sandboxes. After: M-5, M-13.
 - `[~]` **M-13** Gate per sandbox ([sandboxes.md](sandboxes.md)). Left: `GATE_UI` from `agnt-snbx.conf` (M-4; today the engine repo's `agnt-snbx.conf`), `gate watch --all` (M-7); the window text is not tested live (user: assumed, no test). After: M-4, M-7.
 - `[ ]` **M-14** Isolation between sandboxes ([sandboxes.md](sandboxes.md)). Left: `check` proves other sandboxes unreachable from inside; S-3 mount check by container target. After: M-12.
-- `[~]` **M-16** Migration of the current sandbox ([sandboxes.md](sandboxes.md)). Left: the user checks the new sandbox, then the old volumes `agnt-snbx-work`/`agnt-snbx-home` are removed; the sandbox directory `DIR` with `agnt-snbx.conf` (M-4) instead of the engine repo's `agnt-snbx.conf`. After: M-4.
-- `[ ]` **M-17** Rows of other files to rewrite ([sandboxes.md](sandboxes.md)). Left: rewrite the listed rows of other files as each step lands. After: M-16.
+- `[ ]` **M-17** Rows of other files to rewrite ([sandboxes.md](sandboxes.md)). Left: the other listed rows, as each step lands. After: M-16.
 - `[ ]` **M-18** Host agent hooks ([sandboxes.md](sandboxes.md)). Left: `task-hook` and `ask` rules for `agnt-snbx`. After: M-7.
 - `[ ]` **M-19** Tests ([sandboxes.md](sandboxes.md)). Left: offline tests per step; automatic two-sandbox test run by the user. After: M-7, M-12, M-14.
 - `[ ]` **M-20** Test sandbox for gate tests ([sandboxes.md](sandboxes.md)). Left: the `test` sandbox, gate tests moved to it (`tests/manual/gate-console-only.sh` still has the old names `agnt-snbx-dev`/`agnt-snbx-sudo-gate` and does not run until then: it is approved at a commit, N-6), the volume/login check. After: M-13, M-12.

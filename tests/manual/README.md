@@ -10,8 +10,10 @@ Offline tests without a human are in `tests/` (`python3 -I tests/test-*.py`).
 
 ## gate-console.sh -- sudo gate decisions from the console and the window (G-15..G-17)
 
+**Run:** `tests/manual/gate-console.sh SANDBOX_DIR`.
+
 **Changes your environment:** runs `./install.sh` (copies `host/` to `~/.agnt-snbx`) and
-`./sandbox.sh up` with the profile from `agnt-snbx.conf` (restarts the gate daemon if its mode changed).
+`agnt-snbx up` with the profile from the sandbox's `agnt-snbx.conf` (restarts the gate daemon if its mode changed).
 
 **Needs:** a graphical session (the window), the sandbox images built.
 
@@ -30,6 +32,9 @@ Different commands per step (`id -u`, `id -un`, `id -g`): a repeat of a denied a
 
 ## gate-console-only.sh -- console-only gate mode, no window (G-17), fully automatic
 
+**Out of date since 2026-12-06:** it expects `agnt-snbx.conf` in the engine repo (single-sandbox
+layout); it is kept unchanged (approved at c998938) and moves to the test sandbox with M-20.
+
 **Changes your environment:** runs `GATE_UI=console ./sandbox.sh up` (restarts the gate daemon in
 console mode; `agnt-snbx.conf` is not changed) and at the end, also on Ctrl-C, `./sandbox.sh up` to return
 to the mode from `agnt-snbx.conf`. **Approves its own test request** (`sudo id -u` with a test reason) via
@@ -46,20 +51,22 @@ to the mode from `agnt-snbx.conf`. **Approves its own test request** (`sudo id -
 
 ## podman-live.sh -- live verification pass after the Podman switch (N-8), fully automatic
 
-**Changes your environment:** rebuilds the images (cached), `./sandbox.sh up` in the profile
-from `agnt-snbx.conf`, starts the task container, recreates the dev containers twice (`down`/`up`, a
-stopped dev, `stop-host`/`up`; volumes stay), creates and removes a test branch `n8<pid>` in
-`/work/env` and `refs/remotes/sandbox-NAME/n8<pid>` in this repo, and files `/work/inbox/n8<pid>`,
+**Run:** `tests/manual/podman-live.sh SANDBOX_DIR [--display]` (for example `~/sandboxes/ourgame`).
+
+**Changes your environment:** rebuilds the images (cached), `agnt-snbx up` in the profile
+from the sandbox's `agnt-snbx.conf`, starts the task container, recreates the dev containers twice (`down`/`up`, a
+stopped dev, `stop-host`/`up`; volumes stay), runs `init`/`fetch` with a temporary project repo
+(`REPO` from the environment; `/work/main` is removed afterwards if the run created it), and files `/work/inbox/n8<pid>`,
 `/work/n8<pid>.marker`, `/home/dev/.n8<pid>.marker`. It ends with the sandbox up in the profile
-from `agnt-snbx.conf`. **No gate request is approved** (only the auto-denied `sudo` of `check`).
+from its `agnt-snbx.conf`. **No gate request is approved** (only the auto-denied `sudo` of `check`).
 
 **Who runs it:** the user, or an agent after the user confirms the whole run (it approves no gate
 request and does not touch the home directory, N-6). Each command line shows its time, each step
 its total.
 
-**Needs:** the sandbox images buildable (internet), `agnt-snbx.conf` set up. `--display`: also the
+**Needs:** the sandbox images buildable (internet), a sandbox directory (`agnt-snbx new`). `--display`: also the
 `display` profile (a Weston window opens; run it at the desk). No questions are asked; logs of
-every command go to `sandbox-out/n8-<date>/`.
+every command go to `SANDBOX_DIR/sandbox-out/n8-<date>/`.
 
 | Step | Requirements (what) |
 |---|---|
@@ -68,7 +75,7 @@ every command go to `sandbox-out/n8-<date>/`.
 | 3 `task up`, `task check` | P-6 (task container), T-8 (base image without graphics) |
 | 4 limits and mounts | S-4 (`pids.max`, `oom_score_adj`), G-8 (requests rw / answers ro, nosuid, nodev) |
 | 5 identity and tools | D-6 (git identity = host user, only name/email), O-1 (OpenCode version = pin), L-4 (`/work/trees`, `/work/main`) |
-| 6 round trip `--env` | X-2 (git transport), L-1 (`init/push/fetch --env`), D-6 (agent commit author) |
+| 6 round trip with a temporary repo | X-2 (git transport), X-9 (`init`, `fetch`), D-6 (agent commit author), L-4 (`/work/main` after `init`) |
 | 7 put/pull files | X-11 (owner dev, setuid stripped, symlink skipped, no overwrite without `--force`, bad name), X-6 (pull without symlinks/setuid, `..` and absolute paths rejected) |
 | 8 freeze/thaw | G-13 (manual pause), N-2 (subcommands) |
 | 9 recreate | D-3 (`/work` survives, changes outside volumes do not), D-4 (`/home/dev` survives) |
