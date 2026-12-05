@@ -66,7 +66,7 @@ What we protect, by priority:
 | [vscode.md](vscode.md) | VS Code | V-* |
 | [exchange.md](exchange.md) | code exchange with the host | X-* |
 | [sudo-gate.md](sudo-gate.md) | user, sudo gate | D-1..D-4, G-* |
-| [agents.md](agents.md) | hints for agents, managed settings, OpenCode | D-5, O-* |
+| [agents.md](agents.md) | hints for agents, managed settings, commit author, orchestration of inner agents from the host, the sandbox as the host agent's workplace, cheap path for tool-only agents, third-party AI providers, OpenCode | D-5..D-10, O-* |
 | [toolchain.md](toolchain.md) | image toolchain | T-* |
 | [display.md](display.md) | launch profiles, display, input | P-* |
 | [audio.md](audio.md) | sound | A-* |
