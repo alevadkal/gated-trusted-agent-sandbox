@@ -1,12 +1,13 @@
 #!/bin/bash
 # Manual test: gate decisions from the console and the window (G-15..G-17).
-# Description: tests/manual/README.md. Run by the user on the host: tests/manual/gate-console.sh
+# Description: tests/manual/README.md. Run by the user on the host: tests/manual/gate-console.sh SANDBOX_DIR
 set -u
+SBX=$(cd "${1:?usage: gate-console.sh SANDBOX_DIR}" && pwd -P) || exit 1
 cd "$(dirname "$0")/../.." || exit 1
-NAME=$(sed -n 's/^NAME=//p' agnt-snbx.conf 2>/dev/null | tail -1)   # sandbox name (M-5)
-[[ -n "$NAME" ]] || { echo "NAME is not set in agnt-snbx.conf"; exit 1; }
+NAME=$(sed -n 's/^NAME=//p' "$SBX/agnt-snbx.conf" 2>/dev/null | tail -1)   # sandbox name (M-5)
+[[ -n "$NAME" ]] || { echo "NAME is not set in $SBX/agnt-snbx.conf"; exit 1; }
 DEV=agnt-snbx-$NAME-dev
-GATE=(./sandbox.sh gate)
+GATE=(./sandbox.sh gate -C "$SBX")
 OUT=$(mktemp -d)
 trap 'rm -rf "$OUT"' EXIT
 pass=0 fail=0
@@ -36,7 +37,7 @@ finish() { wait "$(cat "$OUT/$1.pid")" 2>/dev/null; }
 
 step "0. Install host components and (re)start the sandbox (current profile)"
 ./install.sh || { echo "install.sh failed"; exit 1; }
-./sandbox.sh up || { echo "sandbox.sh up failed"; exit 1; }
+./sandbox.sh up -C "$SBX" || { echo "sandbox.sh up failed"; exit 1; }
 systemctl --user show -p Environment agnt-snbx-$NAME-sudo-gate.service | grep -q GATE_UI= \
     && ok "gate daemon runs with GATE_UI" || bad "gate daemon has no GATE_UI (old daemon?)"
 

@@ -1,8 +1,9 @@
-# Sandbox settings (yours to edit). Copy to agnt-snbx.conf; `./sandbox.sh up` does it if missing.
+# Sandbox settings (yours to edit; `agnt-snbx new DIR --name NAME` writes this file into DIR).
 # KEY=value, ASCII. The generated compose.vars (HOST_IPS, GATE_DIR, ...) is written by `up`.
 NAME=
 PROFILE=headless
-GAME_REPO=
+# Project repo on the host (optional): init/push/fetch exchange it with /work/main.
+REPO=
 DNS_SERVER=192.168.0.1
 ALLOW_HOST=
 PIDS_LIMIT=8192

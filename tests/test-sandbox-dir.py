@@ -1,0 +1,137 @@
+#!/usr/bin/python3 -I
+"""Offline test of the sandbox directory (M-4), registry (M-6) and CLI lookup (M-7) in sandbox.sh.
+podman and systemctl are stubs (calls logged); HOME is a temporary directory."""
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+SH = os.path.join(ROOT, "sandbox.sh")
+T = os.path.realpath(tempfile.mkdtemp(prefix="sbx-dir-test-"))
+HOME = os.path.join(T, "home")
+STUB = os.path.join(T, "bin")
+LOG = os.path.join(T, "calls.log")
+REG = os.path.join(HOME, ".config", "agnt-snbx", "sandboxes")
+os.makedirs(HOME)
+os.makedirs(STUB)
+for tool in ("podman", "systemctl"):
+    with open(os.path.join(STUB, tool), "w") as f:
+        f.write('#!/bin/sh\necho "%s $*" >> "%s"\nexit 1\n' % (tool, LOG))
+    os.chmod(os.path.join(STUB, tool), 0o755)
+ENV = {"PATH": STUB + ":/usr/bin:/bin", "HOME": HOME, "XDG_RUNTIME_DIR": T, "LANG": "C"}
+fails = 0
+
+
+def ok(cond, what, extra=""):
+    global fails
+    print(("  PASS " if cond else "  FAIL ") + what + ("" if cond else "\n       " + extra))
+    fails += 0 if cond else 1
+
+
+def run(*args, cwd=T, stdin=""):
+    r = subprocess.run([SH, *args], cwd=cwd, env=ENV, input=stdin, capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr
+
+
+def conf(d):
+    with open(os.path.join(d, "agnt-snbx.conf")) as f:
+        return f.read()
+
+
+A = os.path.join(T, "sb", "a")
+rc, out = run("new", A, "--name", "alpha")
+ok(rc == 0, "new creates a sandbox", out)
+ok("NAME=alpha\n" in conf(A) and "REPO=\n" in conf(A), "agnt-snbx.conf has NAME, empty REPO")
+with open(os.path.join(A, ".gitignore")) as f:
+    gi = f.read()
+ok("compose.vars" in gi and "sandbox-out/" in gi, ".gitignore lists compose.vars and sandbox-out/")
+ok(os.path.isdir(os.path.join(A, "sandbox-out")), "sandbox-out/ created")
+ok(os.readlink(os.path.join(REG, "alpha")) == A, "registry alpha -> directory")
+
+rc, out = run("new", os.path.join(T, "sb", "b"), "--name", "alpha")
+ok(rc != 0 and "already exists" in out and "agnt-snbx rm alpha" in out, "new refuses a registered name, says what to do", out)
+ok(not os.path.exists(os.path.join(T, "sb", "b")), "refused new leaves no directory")
+rc, out = run("new", A, "--name", "beta")
+ok(rc != 0 and "not an empty directory" in out, "new refuses a non-empty directory", out)
+rc, out = run("new", os.path.join(T, "x"), "--name", "Bad")
+ok(rc != 0 and "bad sandbox name" in out, "new refuses a bad name", out)
+rc, out = run("new", os.path.join(ROOT, "tests", "tmp-sbx"), "--name", "gamma")
+ok(rc != 0 and "outside the engine" in out and not os.path.exists(os.path.join(ROOT, "tests", "tmp-sbx")),
+   "new refuses a directory inside the engine repo", out)
+REPO = os.path.join(T, "repo")
+subprocess.run(["git", "init", "-q", REPO], check=True)
+rc, out = run("new", os.path.join(REPO, "sbx"), "--name", "delta", "--repo", REPO)
+ok(rc != 0 and "outside REPO" in out, "new refuses a directory inside REPO", out)
+rc, out = run("new", os.path.join(T, "y"), "--name", "eps", "--repo", T)
+ok(rc != 0 and "not a git repo" in out, "new refuses a --repo that is not a git repo", out)
+D = os.path.join(T, "sb", "d")
+rc, out = run("new", D, "--name", "delta", "--repo", REPO)
+ok(rc == 0 and f"REPO={REPO}\n" in conf(D), "new --repo writes REPO", out)
+
+# Lookup: walk-up and -C. `fetch` stops at "REPO is not set" after the lookup succeeded.
+os.makedirs(os.path.join(A, "deep", "er"))
+rc, out = run("fetch", cwd=os.path.join(A, "deep", "er"))
+ok(rc != 0 and f"not set in {A}/agnt-snbx.conf" in out, "walk-up finds agnt-snbx.conf above", out)
+rc, out = run("fetch")
+ok(rc != 0 and "no agnt-snbx.conf" in out and "agnt-snbx list" in out, "no sandbox above: refusal says what to do", out)
+rc, out = run("fetch", "-C", A)
+ok(rc != 0 and f"not set in {A}/agnt-snbx.conf" in out, "-C DIR selects the sandbox", out)
+rc, out = run("fetch", "-C", REPO)
+ok(rc != 0 and "has no agnt-snbx.conf" in out, "-C DIR without agnt-snbx.conf refused", out)
+rc, out = run("push", "--env", "-C", A)
+ok(rc != 0 and "--env was removed" in out, "push --env refused (M-3)", out)
+rc, out = run("fetch", "--env", "-C", A)
+ok(rc != 0 and "--env was removed" in out, "fetch --env refused (M-3)", out)
+
+# Old key and REPO around the sandbox.
+with open(os.path.join(A, "agnt-snbx.conf"), "a") as f:
+    f.write("GAME_REPO=/x\n")
+rc, out = run("fetch", "-C", A)
+ok(rc != 0 and "GAME_REPO is now REPO" in out, "old key GAME_REPO refused with a hint", out)
+with open(os.path.join(A, "agnt-snbx.conf")) as f:
+    text = f.read().replace("GAME_REPO=/x\n", "")
+with open(os.path.join(A, "agnt-snbx.conf"), "w") as f:
+    f.write(text.replace("REPO=\n", f"REPO={T}\n"))
+rc, out = run("fetch", "-C", A)
+ok(rc != 0 and "inside REPO" in out, "up/fetch refuse a sandbox directory inside REPO", out)
+with open(os.path.join(A, "agnt-snbx.conf"), "w") as f:
+    f.write(text)
+
+# Registry: a copy of the directory must not take over the sandbox.
+C = os.path.join(T, "copy")
+shutil.copytree(A, C)
+rc, out = run("fetch", "-C", C)
+ok(rc != 0 and f"belongs to {A}" in out and "agnt-snbx rm alpha" in out, "copied directory refused while the old one exists", out)
+shutil.rmtree(A)
+rc, out = run("fetch", "-C", C, stdin="no\n")
+ok(rc != 0 and "cancelled" in out and os.readlink(os.path.join(REG, "alpha")) == A, "re-point without yes cancelled", out)
+rc, out = run("fetch", "-C", C, stdin="yes\n")
+ok(os.readlink(os.path.join(REG, "alpha")) == C, "re-point after yes", out)
+
+rc, out = run("list")
+ok(rc == 0 and "alpha" in out and C in out and "delta" in out and "none" in out, "list shows the sandboxes", out)
+
+# install.sh --uninstall refuses while sandboxes are registered.
+r = subprocess.run([os.path.join(ROOT, "install.sh"), "--uninstall"], env=ENV, capture_output=True, text=True)
+ok(r.returncode != 0 and "still registered" in r.stderr and "agnt-snbx rm" in r.stderr,
+   "install.sh --uninstall refuses while sandboxes are registered", r.stderr)
+
+# rm: confirmation, dev before netguard, registry entry gone, directory kept.
+open(LOG, "w").close()
+rc, out = run("rm", "alpha", stdin="no\n")
+ok(rc != 0 and os.path.islink(os.path.join(REG, "alpha")), "rm without yes keeps everything", out)
+rc, out = run("rm", "-C", C, stdin="yes\n")
+with open(LOG) as f:
+    calls = f.read()
+ok(rc == 0 and not os.path.lexists(os.path.join(REG, "alpha")) and os.path.isdir(C), "rm -C DIR: registry entry gone, directory kept", out)
+ok(calls.find("rm -f -i agnt-snbx-alpha-dev") < calls.find("rm -f -i agnt-snbx-alpha-netguard") and
+   "volume rm -f agnt-snbx-alpha-work agnt-snbx-alpha-home" in calls and
+   "stop agnt-snbx-alpha-sudo-gate.service" in calls, "rm removes dev, then netguard, volumes, gate unit", calls)
+rc, out = run("rm", "task", stdin="yes\n")
+ok(rc != 0 and "bad sandbox name" in out, "rm refuses a reserved name", out)
+
+shutil.rmtree(T)
+print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")
+sys.exit(1 if fails else 0)

@@ -3,7 +3,8 @@
 #   ./install.sh            copy host/ to ~/.agnt-snbx (the running copy; repo edits do not affect it)
 #   ./install.sh --link     ~/.agnt-snbx -> host/ in this repo (debugging: edits take effect at once)
 #   ./install.sh --uninstall
-# Besides ~/.agnt-snbx it creates two links and adds two hooks; nothing else is touched:
+# Besides ~/.agnt-snbx it creates three links and adds two hooks; nothing else is touched:
+#   ~/.local/bin/agnt-snbx          -> sandbox.sh in this repo (the engine, M-7)
 #   ~/.local/bin/sandbox-task       -> ~/.agnt-snbx/task/sandbox-task
 #   ~/.claude/skills/sandbox-task   -> ~/.agnt-snbx/skills/sandbox-task
 #   ~/.claude/settings.json         PreToolUse hooks task-hook (Bash) and edit-scope-hook (Edit|Write|...)
@@ -13,6 +14,8 @@ set -euo pipefail
 ROOT=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 HOST_HOME="$HOME/.agnt-snbx"
 BIN_LINK="$HOME/.local/bin/sandbox-task"
+CLI_LINK="$HOME/.local/bin/agnt-snbx"
+REG="$HOME/.config/agnt-snbx/sandboxes"      # M-6 registry (written by sandbox.sh)
 SKILL_LINK="$HOME/.claude/skills/sandbox-task"
 SETTINGS="$HOME/.claude/settings.json"
 
@@ -71,20 +74,28 @@ case "${1:-}" in
             mkdir -p "$HOST_HOME"
             rsync -a --delete "$ROOT/host/" "$HOST_HOME/"
         fi
+        link "$ROOT/sandbox.sh" "$CLI_LINK"
         link "$HOST_HOME/task/sandbox-task" "$BIN_LINK"
         link "$HOST_HOME/skills/sandbox-task" "$SKILL_LINK"
         hooks add
         if [[ -L "$HOST_HOME" ]]; then echo "installed: $HOST_HOME -> $(readlink -f "$HOST_HOME") (link)"
         else echo "installed: $HOST_HOME (copy of $ROOT/host)"; fi
         command -v sandbox-task >/dev/null || echo "note: ~/.local/bin is not on PATH (task-hook needs sandbox-task there)"
-        echo "restart Claude Code sessions to pick up the hooks; then ./sandbox.sh up" ;;
+        echo "restart Claude Code sessions to pick up the hooks; then: agnt-snbx new DIR --name NAME, cd DIR, agnt-snbx up" ;;
     --uninstall)
+        # M-6: sandboxes would lose their gate daemon and CLI; list them and say how to remove them.
+        if [[ -d "$REG" && -n "$(ls -A "$REG")" ]]; then
+            echo "install: sandboxes are still registered:" >&2
+            "$ROOT/sandbox.sh" list >&2 || true
+            die "remove them first: agnt-snbx rm NAME (each), then ./install.sh --uninstall"
+        fi
         stop_host
         hooks remove
+        unlink_ours "$CLI_LINK"
         unlink_ours "$BIN_LINK"
         unlink_ours "$SKILL_LINK"
         if [[ -L "$HOST_HOME" ]]; then rm -- "$HOST_HOME"
         elif [[ -d "$HOST_HOME" ]]; then rm -r -- "$HOME/.agnt-snbx"; fi
-        echo "uninstalled (left: containers/volumes - ./sandbox.sh down, ~/.config/agnt-snbx-vscode)" ;;
+        echo "uninstalled (left: the task container and its volumes - ./sandbox.sh task down)" ;;
     *) echo "usage: $0 [--link|--uninstall]" >&2; exit 2 ;;
 esac
