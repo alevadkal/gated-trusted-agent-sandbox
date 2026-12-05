@@ -32,7 +32,7 @@ digraph req {
     "N-2" [label="N-2\nsandbox.sh: up\n[headless|display], down,\nstop-host, shell, r", fillcolor=khaki1, tooltip="Left: live `shell`, `root`, `code`, `reset` (interactive); the others verified by the N-8 run"];
     "N-3" [label="N-3\ncheck-sandbox.sh as dev,\nwithout sudo: no engine socket\n(doc", fillcolor=khaki1, tooltip="Left: the `display` profile clauses (no host X11, sound) in a `--display` run; keep a log of the window-step run (`gate-console.sh`); the headless clauses verified by the N-8 run"];
     "N-8" [label="N-8\nLive verification pass after\nthe Podman switch", fillcolor=khaki1, tooltip="Left: a non-cached rebuild run and a `--display` run (N-3, A-3); save the full run output in the log dir; the cached headless pass done (36/36)"];
-    "N-9" [label="N-9\nshellcheck for shell scripts", fillcolor=gray90, tooltip="Left: fix the warnings (tests/manual/gate-console-only.sh is approved at a commit, N-6: an edit needs a new review by the user), the lint command, the pre-commit hook, ShellCheck in the image"];
+    "N-9" [label="N-9\nshellcheck for shell scripts", fillcolor=gray90, tooltip="Left: fix the warnings (tests/manual/gate-console-only.sh is approved at a commit, N-6: fix it when moving it to the M-20 test sandbox), verify and fix the review findings, the lint command, the pre-commit hook, ShellCheck in the image"];
     "N-10" [label="N-10\nPython linters", fillcolor=gray90, tooltip="Left: the choice of linters and their config, the lint command and the pre-commit hook"];
   }
   subgraph cluster_5 { label="display.md"; style=dashed;
