@@ -6,14 +6,14 @@
 
 The **environment** repository: a rootless Podman sandbox in which AI agents (Claude Code, OpenCode)
 work freely on the game while the host is protected. The game code is in a separate repository
-(`GAME_REPO` in `.env`). Requirements and all decisions: [docs/requirements/](docs/requirements/README.md) (by subsystem).
+(`GAME_REPO` in `agnt-snbx.conf`). Requirements and all decisions: [docs/requirements/](docs/requirements/README.md) (by subsystem).
 
 > The environment was designed and written with the help of AI agents (Claude Code, OpenCode) under the guidance
 > and with the review of a human. Decisions and their history are in the requirements document and in the git history.
 
 ## How it works (in brief)
 
-- Agents work in the sandbox's dev container `agnt-snbx-NAME-dev` (`NAME` in `.env`, M-5) with a **copy** of the game repo (`/work/main`).
+- Agents work in the sandbox's dev container `agnt-snbx-NAME-dev` (`NAME` in `agnt-snbx.conf`, M-5) with a **copy** of the game repo (`/work/main`).
   The original on the host is not mounted. Only you push outward, from the host.
 - Network: the internet is open, the host and the local network are closed (container `agnt-snbx-netguard`).
 - `sudo` in the container needs no password, but **you approve each call** on the host, in a window
@@ -38,7 +38,7 @@ work freely on the game while the host is protected. The game code is in a separ
 ```bash
 sudo zypper in podman docker-compose weston pipewire-pulseaudio python313-tk libnotify-tools xrandr rsync
 ./install.sh              # host components -> ~/.agnt-snbx, sandbox-task, skill, hooks (H-1)
-cp .env.example .env && $EDITOR .env          # NAME=ourgame (sandbox name, [a-z][a-z0-9]{0,15}), GAME_REPO=/path/to/game/repo
+cp agnt-snbx.conf.example agnt-snbx.conf && $EDITOR agnt-snbx.conf   # NAME=ourgame (sandbox name, [a-z][a-z0-9]{0,15}), GAME_REPO=/path/to/game/repo
 ./sandbox.sh up            # or: ./sandbox.sh up display
 ./sandbox.sh init          # create /work/main and send the current branch there
 ./sandbox.sh shell         # tmux in the container; there: claude (log in once)
@@ -83,7 +83,7 @@ then log in again and add `mem_limit:`/`cpus:` to the `dev`/`task` services in a
 | `put-files [--task] [--force] <dir> [name]` | copy a host directory to `/work/inbox/<name>` (without symlinks and setuid) |
 | `task up\|down\|shell\|check\|reset [--all]` | **task container** `agnt-snbx-task`: analysis of foreign code, archives, experiments. No GPU/display/sound, `sudo` always denied, its own `/work` and `$HOME`, its own network with the same rules. Thrown away as a whole |
 | `freeze` / `thaw` | pause / unpause the container manually |
-| `gate [list\|show N [--json]\|allow\|deny\|stop N\|watch]` | sudo requests from the console (G-16): `watch` in a spare terminal asks `allow? [y/N/s]` for each request; the window and the console race, the first decision wins. `GATE_UI=console` in `.env` turns the window off (then `up`) |
+| `gate [list\|show N [--json]\|allow\|deny\|stop N\|watch]` | sudo requests from the console (G-16): `watch` in a spare terminal asks `allow? [y/N/s]` for each request; the window and the console race, the first decision wins. `GATE_UI=console` in `agnt-snbx.conf` turns the window off (then `up`) |
 | `reset [--all]` | recreate `/work` (with `--all` -- also `/home/dev` with the agents' logins) |
 | `check` | all sandbox checks |
 
@@ -188,7 +188,7 @@ opening the project in regular VS Code or building it on the host. Especially:
   agent's reason marked UNVERIFIED) and asks `allow? [y/N/s=stop container]`; Enter = deny.
   One-off: `./sandbox.sh gate` (list), `gate show N`, `gate allow|deny|stop N` (a nonce prefix is enough).
 
-Console only, no window: add `GATE_UI=console` to `.env` and run `./sandbox.sh up` (the gate daemon
+Console only, no window: add `GATE_UI=console` to `agnt-snbx.conf` and run `./sandbox.sh up` (the gate daemon
 restarts); a desktop notification tells that a request waits. Back to both: remove the line, `up`.
 
 **Approving sudo** (window or `gate watch`):

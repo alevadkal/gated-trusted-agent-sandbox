@@ -1,0 +1,10 @@
+# Sandbox settings (yours to edit). Copy to agnt-snbx.conf; `./sandbox.sh up` does it if missing.
+# KEY=value, ASCII. The generated compose.vars (HOST_IPS, GATE_DIR, ...) is written by `up`.
+NAME=
+PROFILE=headless
+GAME_REPO=
+DNS_SERVER=192.168.0.1
+ALLOW_HOST=
+PIDS_LIMIT=8192
+RENDER_GID=488
+VNC_WEB_PORT=6080

@@ -22,7 +22,7 @@ import sys
 # --- policy: edit these lines -------------------------------------------------
 RUN_MODES = {"default", "acceptEdits", "auto", "dontAsk", "bypassPermissions"}  # not plan
 EDIT_MODES = {"acceptEdits", "auto", "bypassPermissions"}  # where Claude Code auto-approves edits
-PUT_EXCLUDE = (".git", ".env*", ".claude", ".ssh", ".gnupg", ".aws", ".config", ".netrc",
+PUT_EXCLUDE = (".git", ".env*", "agnt-snbx.conf", "compose.vars", ".claude", ".ssh", ".gnupg", ".aws", ".config", ".netrc",
                ".npmrc", ".pypirc", ".docker", ".kube", "*.pem", "*.key", "id_rsa*", "id_ed25519*",
                ".password-store", ".git-credentials", ".pgpass", ".azure")  # = sandbox-task
 MAX_TIMEOUT = 3600

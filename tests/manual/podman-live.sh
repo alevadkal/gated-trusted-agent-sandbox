@@ -3,12 +3,12 @@
 # runs it): live verification pass after the Podman switch (N-8).
 # Description: tests/manual/README.md. Run on the host: tests/manual/podman-live.sh [--display]
 # It drives podman/systemd on the host (every podman call of an agent prompts the user, H-5),
-# recreates the containers (volumes stay) and leaves the sandbox up in the profile from .env.
+# recreates the containers (volumes stay) and leaves the sandbox up in the profile from agnt-snbx.conf.
 # It never approves gate requests: the only sudo calls are the auto-denied ones of `check`.
 set -u
 cd "$(dirname "$0")/../.." || exit 1
-NAME=$(sed -n 's/^NAME=//p' .env 2>/dev/null | tail -1)   # sandbox name (M-5)
-[[ -n "$NAME" ]] || { echo "NAME is not set in .env"; exit 1; }
+NAME=$(sed -n 's/^NAME=//p' agnt-snbx.conf 2>/dev/null | tail -1)   # sandbox name (M-5)
+[[ -n "$NAME" ]] || { echo "NAME is not set in agnt-snbx.conf"; exit 1; }
 DEV=agnt-snbx-$NAME-dev
 TAG=n8$$
 LOG=sandbox-out/n8-$(date +%Y%m%d-%H%M%S)
@@ -41,7 +41,7 @@ cleanup() {
     echo "  logs kept in $LOG/"
 }
 SRC=$(mktemp -d)
-PROFILE0=$(sed -n 's/^PROFILE=//p' .env 2>/dev/null); PROFILE0=${PROFILE0:-headless}
+PROFILE0=$(sed -n 's/^PROFILE=//p' agnt-snbx.conf 2>/dev/null); PROFILE0=${PROFILE0:-headless}
 trap cleanup EXIT
 
 step "1. Build and start (N-4 rebuilt reference, T-8 two images, L-5 lifecycle)"
@@ -55,7 +55,7 @@ check_log task-up ./sandbox.sh task up
 check_log task-check ./sandbox.sh task check
 
 step "4. Limits and gate mounts in dev (S-4 pids/oom, G-8 gate directories)"
-want=$(sed -n 's/^PIDS_LIMIT=//p' .env 2>/dev/null); want=${want:-8192}
+want=$(sed -n 's/^PIDS_LIMIT=//p' agnt-snbx.conf 2>/dev/null); want=${want:-8192}
 got=$(cx 'cat /sys/fs/cgroup/pids.max 2>/dev/null')
 [[ "$got" == "$want" ]] && ok "S-4 pids.max = $got" || bad "S-4 pids.max = '$got', expected $want"
 got=$(cx 'cat /proc/self/oom_score_adj')

@@ -7,7 +7,7 @@ Items **[to verify]** are closed by an experiment during implementation.
 Items from the 4th review were incorporated into v0.6.
 
 ## Deferred (compliance review 2026-11-30)
-- Gamepads: a mechanism in `.env` -> `devices:` overlay `display` (P-5).
+- Gamepads: a mechanism in `agnt-snbx.conf` -> `devices:` overlay `display` (P-5).
 - Update procedure: new base image digest, Claude Code/OpenCode versions; the build is not reproducible (`zypper ref` against the live Tumbleweed repo).
 - A full-removal command in `sandbox.sh` (currently -- instructions in the README).
 - Backup of the home volume before `reset --all`; `fetch` does not fetch tags and stash.
@@ -43,4 +43,4 @@ Items from the 4th review were incorporated into v0.6.
 - **Task container per sandbox** (from that sandbox's image, M-15).
 - **Several sandboxes in `display` at once** (out of scope, user 2026-12-05, M-12): would need per-sandbox Weston/pulse units, runtime dirs and pulse D-Bus names, and a check that two pipewire-pulse and two Weston instances coexist.
 - **Nested containers (podman in podman) in a sandbox** (e.g. for developing the engine in a sandbox, M-3): rejected for now (user 2026-12-05): host-side parts (units, windows, `install.sh`) cannot be tested inside anyway, and nested user namespaces/`/dev/fuse`/relaxed seccomp weaken the boundary for every agent in that container.
-- **Deny rules for `.env*` are path-based, not enforcement** (found by the user 2026-12-05): they stop the Read tool, but any shell command that prints the file (`git diff`, `git show`, `git log -p`, `grep`, `sed`) shows it; `.env` holds no secrets today (sandbox name, paths, profile), agents follow the rule by instruction. A real barrier would be keeping secrets out of files the host agent can read at all; a hook matching `.env` in commands would still miss `git diff` without a path. Open: whether anything secret ever goes into `.env` (then it must move elsewhere).
+- **Deny rules for `.env*` are path-based, not enforcement** (found by the user 2026-12-05): they stop the Read tool, but any shell command that prints the file (`git diff`, `git show`, `git log -p`, `grep`, `sed`) shows it; our settings no longer use the name: `agnt-snbx.conf` and `compose.vars` (2026-12-05), so the rule keeps covering real secrets elsewhere. A real barrier would be keeping secrets out of files the host agent can read at all; a hook matching `.env` in commands would still miss `git diff` without a path.

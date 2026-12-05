@@ -11,7 +11,7 @@ Offline tests without a human are in `tests/` (`python3 -I tests/test-*.py`).
 ## gate-console.sh -- sudo gate decisions from the console and the window (G-15..G-17)
 
 **Changes your environment:** runs `./install.sh` (copies `host/` to `~/.agnt-snbx`) and
-`./sandbox.sh up` with the profile from `.env` (restarts the gate daemon if its mode changed).
+`./sandbox.sh up` with the profile from `agnt-snbx.conf` (restarts the gate daemon if its mode changed).
 
 **Needs:** a graphical session (the window), the sandbox images built.
 
@@ -31,8 +31,8 @@ Different commands per step (`id -u`, `id -un`, `id -g`): a repeat of a denied a
 ## gate-console-only.sh -- console-only gate mode, no window (G-17), fully automatic
 
 **Changes your environment:** runs `GATE_UI=console ./sandbox.sh up` (restarts the gate daemon in
-console mode; `.env` is not changed) and at the end, also on Ctrl-C, `./sandbox.sh up` to return
-to the mode from `.env`. **Approves its own test request** (`sudo id -u` with a test reason) via
+console mode; `agnt-snbx.conf` is not changed) and at the end, also on Ctrl-C, `./sandbox.sh up` to return
+to the mode from `agnt-snbx.conf`. **Approves its own test request** (`sudo id -u` with a test reason) via
 `gate watch`: run it yourself, an agent does not decide on gate requests (G-18).
 
 **Needs:** the sandbox up, a graphical session (D-Bus notifications). No questions are asked.
@@ -47,17 +47,17 @@ to the mode from `.env`. **Approves its own test request** (`sudo id -u` with a 
 ## podman-live.sh -- live verification pass after the Podman switch (N-8), fully automatic
 
 **Changes your environment:** rebuilds the images (cached), `./sandbox.sh up` in the profile
-from `.env`, starts the task container, recreates the dev containers twice (`down`/`up`, a
+from `agnt-snbx.conf`, starts the task container, recreates the dev containers twice (`down`/`up`, a
 stopped dev, `stop-host`/`up`; volumes stay), creates and removes a test branch `n8<pid>` in
 `/work/env` and `refs/remotes/sandbox-NAME/n8<pid>` in this repo, and files `/work/inbox/n8<pid>`,
 `/work/n8<pid>.marker`, `/home/dev/.n8<pid>.marker`. It ends with the sandbox up in the profile
-from `.env`. **No gate request is approved** (only the auto-denied `sudo` of `check`).
+from `agnt-snbx.conf`. **No gate request is approved** (only the auto-denied `sudo` of `check`).
 
 **Who runs it:** the user, or an agent after the user confirms the whole run (it approves no gate
 request and does not touch the home directory, N-6). Each command line shows its time, each step
 its total.
 
-**Needs:** the sandbox images buildable (internet), `.env` set up. `--display`: also the
+**Needs:** the sandbox images buildable (internet), `agnt-snbx.conf` set up. `--display`: also the
 `display` profile (a Weston window opens; run it at the desk). No questions are asked; logs of
 every command go to `sandbox-out/n8-<date>/`.
 

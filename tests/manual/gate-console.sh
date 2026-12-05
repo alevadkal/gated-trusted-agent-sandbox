@@ -3,8 +3,8 @@
 # Description: tests/manual/README.md. Run by the user on the host: tests/manual/gate-console.sh
 set -u
 cd "$(dirname "$0")/../.." || exit 1
-NAME=$(sed -n 's/^NAME=//p' .env 2>/dev/null | tail -1)   # sandbox name (M-5)
-[[ -n "$NAME" ]] || { echo "NAME is not set in .env"; exit 1; }
+NAME=$(sed -n 's/^NAME=//p' agnt-snbx.conf 2>/dev/null | tail -1)   # sandbox name (M-5)
+[[ -n "$NAME" ]] || { echo "NAME is not set in agnt-snbx.conf"; exit 1; }
 DEV=agnt-snbx-$NAME-dev
 GATE=(./sandbox.sh gate)
 OUT=$(mktemp -d)

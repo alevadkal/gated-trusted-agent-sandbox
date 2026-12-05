@@ -21,7 +21,7 @@ RUN_TIMEOUT = 600
 MAX_TIMEOUT = 3600
 OUT_LIMIT = 64 * 1024
 # Not copied by put without --all (any depth): secrets and agent/VCS state of the project.
-PUT_EXCLUDE = (".git", ".env*", ".claude", ".ssh", ".gnupg", ".aws", ".config", ".netrc",
+PUT_EXCLUDE = (".git", ".env*", "agnt-snbx.conf", "compose.vars", ".claude", ".ssh", ".gnupg", ".aws", ".config", ".netrc",
                ".npmrc", ".pypirc", ".docker", ".kube", "*.pem", "*.key", "id_rsa*", "id_ed25519*",
                ".password-store", ".git-credentials", ".pgpass", ".azure")
 # Not copied by pull without --all: what host tools execute or read as instructions
