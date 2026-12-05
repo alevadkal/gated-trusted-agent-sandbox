@@ -1,0 +1,82 @@
+#!/usr/bin/python3 -I
+"""Offline test of tools/req-status.py (N-7): parsing, Left/After rules, order, cycles."""
+import importlib.util
+import os
+import sys
+import tempfile
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+spec = importlib.util.spec_from_file_location("rs", os.path.join(HERE, "..", "tools", "req-status.py"))
+rs = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(rs)
+
+fails = 0
+
+
+def ok(cond, what):
+    global fails
+    print(("  PASS " if cond else "  FAIL ") + what)
+    fails += 0 if cond else 1
+
+
+def run(files):
+    with tempfile.TemporaryDirectory() as d:
+        for name, text in files.items():
+            with open(os.path.join(d, name), "w", encoding="utf-8") as f:
+                f.write(text)
+        rows, errs = rs.load(d)
+        return rows, rs.check(rows, errs), rs.order(rows)
+
+
+rows, errs, (seq, cyc) = run({
+    "a.md": "| [x] | A-1 | **Done** thing |\n"
+            "| [~] | A-2 | **Half** thing. **Left:** live test. **After:** B-1 |\n"
+            "| [ ] | A-3 | **New** thing. Left: deferred (open.md) |\n",
+    "b.md": "- [ ] B-1: **Base** Left: write code. After: A-1\n"
+            "- [x] B-2: text\n",
+})
+ok(len(rows) == 5, "table and list rows parsed")
+ok(errs == [], f"valid set has no problems ({errs})")
+ok(rows["A-2"]["left"] == "live test", f"Left text cut before After ({rows['A-2']['left']!r})")
+ok(rows["A-3"]["left"] == "deferred (open.md)", f"Left up to row end ({rows['A-3']['left']!r})")
+ok(rows["A-2"]["title"] == "Half", "title = first bold text")
+ok([k for k, _ in seq] == ["A-3", "B-1", "A-2"], f"order: ready first, done deps ignored ({seq})")
+ok(cyc == [], "no cycle")
+
+rows, errs, _ = run({"a.md": "| [~] | A-1 | **No left** |\n| [x] | A-1 | dup |\n"
+                             "| [!] | A-2 | Left: x. After: Z-9 |\n"})
+ok(any("no 'Left:'" in e for e in errs), "open row without Left reported")
+ok(any("duplicate ID A-1" in e for e in errs), "duplicate ID reported")
+ok(any("unknown ID Z-9" in e for e in errs), "unknown After ID reported")
+
+rows, errs, (seq, cyc) = run({"a.md": "| [ ] | A-1 | Left: a. After: A-2 |\n"
+                                      "| [ ] | A-2 | Left: b. After: A-1 |\n"})
+ok(cyc == ["A-1", "A-2"] and any("cycle" in e for e in errs), "cycle reported")
+
+ok(rs.ranges(["S-1", "S-2", "S-3", "S-11", "G-1", "S-12", "M-15a"]) == "S-1..S-3, S-11..S-12, G-1, M-15a",
+   "ID ranges compressed")
+
+with tempfile.TemporaryDirectory() as d:
+    with open(os.path.join(d, "a.md"), "w") as f:
+        f.write("# Alpha things (A-*)\n| [x] | A-1 | t |\n| [~] | A-2 | Left: y |\n| [ ] | A-3 | Left: z |\n"
+                "| [x] | A-4 | t |\n| [x] | A-5 | t |\n")
+    with open(os.path.join(d, "open.md"), "w") as f:
+        f.write("# Open questions\n")
+    with open(os.path.join(d, "b.md"), "w") as f:
+        f.write("# Beta\n- [x] B-1: t\n")
+    with open(os.path.join(d, "README.md"), "w") as f:
+        f.write("intro\n" + rs.BEGIN + "\n| old |\n" + rs.END + "\ntail\n")
+    rows, errs = rs.load(d)
+    cur, exp, prob = rs.index_lines(d, rows)
+    ok(prob is None and cur != exp, "stale index detected")
+    ok(exp[2:6] == ["| File | Subsystem | Done `[x]` | Open (each listed) |", "|---|---|---|---|",
+                    "| [a.md](a.md) | Alpha things | A-1, A-4..A-5 | `[~]` A-2; `[ ]` A-3 |",
+                    "| [b.md](b.md) | Beta | B-1 | |".replace("| |", "|  |")], f"index generated from files ({exp[2:6]})")
+    ok(exp[6] == "| [open.md](open.md) | Open questions |  |  |" and exp[-3:] == [rs.END, "tail", ""],
+       "non-requirement files last, text outside markers kept")
+    with open(os.path.join(d, "README.md"), "w") as f:
+        f.write("no markers\n")
+    ok(rs.index_lines(d, rows)[2] is not None, "missing markers reported")
+
+print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")
+sys.exit(1 if fails else 0)

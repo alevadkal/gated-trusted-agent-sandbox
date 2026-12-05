@@ -1,4 +1,4 @@
-# Agents: hints, managed settings, OpenCode (D-5, O-*)
+# Agents: hints, managed settings, commit author, orchestration from the host, OpenCode (D-5..D-10, O-*)
 
 Part of the environment requirements; general part (goal, threat model, risks) -- [README.md](README.md).
 

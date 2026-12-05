@@ -27,6 +27,12 @@ requirements in `docs/requirements/` (by subsystem, index -- `README.md`).
 - **Decision history**: significant changes to requirements are reflected in the decision
   history/open questions section of the requirements document, with the date and the reason.
 
+- **No lost requirements (N-7).** Every row that is not `[x]` has `Left:` (what is missing, or
+  `deferred (open.md)`) and, if it waits for others, `After: ID, ...`. After editing requirements:
+  `tools/req-status.py --write-index` (the index table is generated) and `--check` must pass.
+  **Before starting a new stage**, look at `tools/req-status.py` (open rows, ready first): a stage
+  is closed only when its rows are `[x]` or explicitly deferred to open.md.
+
 ## Interaction
 
 - **Clarify what is unclear**: if a requirement, the user's intent, an acceptance criterion,
