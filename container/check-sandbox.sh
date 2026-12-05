@@ -96,6 +96,15 @@ else
     bad "opencode update is not disabled in /etc/opencode/opencode.jsonc"
 fi
 
+if (( ! task )); then
+    echo "== Profiling (T-10)"
+    perf record -q --all-user -g --user-callchains -o /tmp/check-perf.data -- true >/dev/null 2>&1 \
+        && ok "perf record of an own process works" || bad "perf record of an own process fails"
+    rm -f /tmp/check-perf.data
+    perf stat -a -e task-clock -- sleep 0.1 >/dev/null 2>&1 \
+        && bad "system-wide perf (-a) works (must be denied)" || ok "system-wide perf (-a) denied"
+fi
+
 echo "== sudo gate (no human)"
 if (( task )); then
     t0=$SECONDS

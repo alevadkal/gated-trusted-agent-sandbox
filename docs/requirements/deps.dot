@@ -25,7 +25,6 @@ digraph req {
   subgraph cluster_3 { label="boundary.md"; style=dashed;
     "S-1" [label="S-1\nAgents run only in the\ncontainer. The main way:\nsandbox.sh s", fillcolor=khaki1, tooltip="Left: live: `shell`/`task shell` run as `dev` under Podman, recorded"];
     "S-12" [label="S-12\ncheck-sandbox.sh as dev checks\n(including with VS Code attac", fillcolor=khaki1, tooltip="Left: add `ssh-add -l`, `gpg -K`, `~/.docker/config.json` to `check-sandbox.sh` (open.md Checks); live with VS Code attached"];
-    "S-2" [label="S-2\nNo privileged. No container\nengine socket (docker or\npodman)", fillcolor=khaki1, tooltip="Left: the decision on `CAP_PERFMON` for profiling (T-10) changes the caps clause; caps and engine socket verified by the N-8 run, no `security_opt`/`privileged` in compose"];
     "S-13" [label="S-13\nThe container has no tokens\nfor git hostings and\nregistries", fillcolor=khaki1, tooltip="Left: add a token scan to `check` (`~/.git-credentials`, `gh/hosts.yml`, `.npmrc`, `.pypirc`, `GH_TOKEN`/`GITHUB_TOKEN`...)"];
   }
   subgraph cluster_4 { label="checks.md"; style=dashed;
@@ -89,7 +88,6 @@ digraph req {
     "G-2" [label="G-2\nData for the decision: argv,\nbasename(argv[0]) (exactly\nsudo", fillcolor=khaki1, tooltip="Left: a live look at a real chain in the window; `_chain` and sudoedit denial verified offline by `tests/test-gate-plugin-rules.py`"];
   }
   subgraph cluster_11 { label="toolchain.md"; style=dashed;
-    "T-10" [label="T-10\nPerformance measurement", fillcolor=gray90, tooltip="Left: the user's decision on `CAP_PERFMON`; then a live check that `perf record -g` of a test binary works in dev and `perf` on a host-wide event (`-a`) fails; T-2 and S-2 rewritten accordingly"];
     "T-6" [label="T-6\nVS Code extensions (in the\nattached config): clangd,\nCMake T", fillcolor=khaki1, tooltip="Left: add a shader-language extension to the attached config (choose the extension ID)"];
     "T-7" [label="T-7\nSeveral agents -- worktree\n(L-4), each in its own tmux\nwindo", fillcolor=khaki1, tooltip="Left: one recorded run of two agents in parallel worktrees and tmux windows"];
     "T-9" [label="T-9\nRebuild without repeated\ndownloads", fillcolor=khaki1, tooltip="Left: command to reset buildah cache mounts (to verify); rebuild timing under Podman"];
@@ -115,7 +113,6 @@ digraph req {
   "N-8" -> "S-1";
   "S-6" -> "S-10";
   "N-8" -> "S-12";
-  "T-10" -> "S-2";
   "L-4" -> "T-7";
   "N-8" -> "T-9";
   "D-7" -> "V-3";

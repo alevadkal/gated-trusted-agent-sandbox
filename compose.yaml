@@ -53,6 +53,9 @@ services:
       netguard:
         condition: service_healthy
     cap_drop: [MKNOD, NET_RAW]
+    # T-10: perf of own processes, user space only (host perf_event_paranoid=2 still applies;
+    # the podman default seccomp allows perf_event_open only with this capability).
+    cap_add: [PERFMON]
     pids_limit: ${PIDS_LIMIT:-8192}
     devices:
       - /dev/dri/renderD128:/dev/dri/renderD128

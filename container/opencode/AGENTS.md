@@ -22,6 +22,14 @@
   explicitly warn the user about the risk and wait for their decision.
 - **Printable ASCII only** in all files you create or edit (code, configs, docs, commit messages): write in English, no typography (use `--`, `"`, `->`). The user sees non-ASCII in code as a warning on `fetch`.
 
+## Profiling
+
+- CPU: `perf` works for your own processes in user space only:
+  `perf record --all-user -g --user-callchains -- ./prog` (or `--call-graph dwarf --user-callchains`),
+  `perf stat -e cycles:u,instructions:u -- ./prog`. Kernel profiling and `perf -a` are denied by design.
+- Also: `valgrind --tool=callgrind`, timers in the code. GPU/frame numbers are meaningful only in the
+  `display` profile (real GPU); headless GL is software (llvmpipe).
+
 ## Stop signal: stop and wait for a human
 
 Stop (end your turn, doing nothing more) if:
