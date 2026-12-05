@@ -45,8 +45,8 @@ Implementing OB is a trial task, and at the same time the acceptance test of the
 - **user** approves sudo in the window and accepts the result.
 
 Cycle:
-1. The host agent gives a task: `podman exec -u dev -w /work/env agnt-snbx-dev claude -p "..."`, continuation
-   -- `claude -c -p` (sessions in `agnt-snbx-home`, survive a rebuild).
+1. The host agent gives a task: `podman exec -u dev -w /work/env agnt-snbx-NAME-dev claude -p "..."`, continuation
+   -- `claude -c -p` (sessions in `agnt-snbx-NAME-home`, survive a rebuild).
 2. The inner agent answers with a report and a **request**: packages (why each, how to verify), commits.
    Before a rebuild -- a commit and `NOTES.md` (processes in the container do not survive a rebuild).
 3. **Injection check**: the report and the changed files are first read by a separate agent on the host

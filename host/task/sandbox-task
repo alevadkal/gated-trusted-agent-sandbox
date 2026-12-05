@@ -61,7 +61,7 @@ GPU, display, sound or root: sudo is denied, zypper cannot install. Install to $
 NEED MORE (GPU, display, root, system packages): find it out by trying in the container
 (the build or run error), not by reading untrusted code on the host. Tell the user the
 minimal access needed and why, quote the error, and say it comes from sandbox output.
-The user decides and sets it up (graphics work fits the agnt-snbx-dev container: it has a
+The user decides and sets it up (graphics work fits the sandbox dev container: it has a
 GPU and a display). Do not change the setup or work around the limit yourself.
 
 COMMANDS (options before positional arguments; keep each call a single simple command):

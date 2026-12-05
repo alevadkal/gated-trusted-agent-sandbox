@@ -23,7 +23,9 @@ for v in work home; do
 done
 
 echo "== stop and remove the old containers (volumes stay)"
-podman rm -f -t 10 agnt-snbx-dev agnt-snbx-netguard >/dev/null 2>&1 || true
+# dev first: it lives in netguard's namespaces, netguard cannot go while dev exists
+podman rm -f -t 10 agnt-snbx-dev >/dev/null 2>&1 || true
+podman rm -f -t 10 agnt-snbx-netguard >/dev/null 2>&1 || true
 podman network rm agnt-snbx >/dev/null 2>&1 || true
 systemctl --user stop agnt-snbx-sudo-gate.service 2>/dev/null || true
 

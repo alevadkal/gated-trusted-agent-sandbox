@@ -1,4 +1,4 @@
-# agnt-snbx-dev environment (managed by the user, do not change)
+# agnt-snbx sandbox environment (managed by the user, do not change)
 
 - You are in a container sandbox (rootless Podman). The host and the local network are unreachable; the internet is open for reading.
 - `/work/main` -- copy of the game repo, `/work/trees/<agent>` -- agent worktrees. The original is on the host.

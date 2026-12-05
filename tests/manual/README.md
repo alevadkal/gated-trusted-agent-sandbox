@@ -15,7 +15,7 @@ Offline tests without a human are in `tests/` (`python3 -I tests/test-*.py`).
 
 **Needs:** a graphical session (the window), the sandbox images built.
 
-**Steps** (the script sends three `sudo` requests from `agnt-snbx-dev`, each with
+**Steps** (the script sends three `sudo` requests from the dev container `agnt-snbx-NAME-dev`, each with
 `SUDO_GATE_REASON`, and says what to do):
 
 | Step | You do | The script checks |
@@ -49,7 +49,7 @@ to the mode from `.env`. **Approves its own test request** (`sudo id -u` with a 
 **Changes your environment:** rebuilds the images (cached), `./sandbox.sh up` in the profile
 from `.env`, starts the task container, recreates the dev containers twice (`down`/`up`, a
 stopped dev, `stop-host`/`up`; volumes stay), creates and removes a test branch `n8<pid>` in
-`/work/env` and `refs/remotes/sandbox/n8<pid>` in this repo, and files `/work/inbox/n8<pid>`,
+`/work/env` and `refs/remotes/sandbox-NAME/n8<pid>` in this repo, and files `/work/inbox/n8<pid>`,
 `/work/n8<pid>.marker`, `/home/dev/.n8<pid>.marker`. It ends with the sandbox up in the profile
 from `.env`. **No gate request is approved** (only the auto-denied `sudo` of `check`).
 
