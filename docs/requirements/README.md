@@ -62,10 +62,10 @@ What we protect, by priority:
 | File | Subsystem | Done `[x]` | Open (each listed) |
 |---|---|---|---|
 | [agent-observability.md](agent-observability.md) | Observability for the agent: picture and sound | OB-1..OB-3, OB-5..OB-9, OB-11 | `[~]` OB-4, OB-10 |
-| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-5..D-6 | `[~]` D-7, D-8, D-9, D-10, O-1, O-2, O-3, O-4, O-6; `[ ]` O-5, O-7 |
+| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-5..D-6 | `[~]` D-7, D-8, D-9, D-10, O-1, O-2, O-3, O-4, O-6; `[ ]` D-11, O-5, O-7 |
 | [audio.md](audio.md) | Audio | A-1..A-2 | `[~]` A-3; `[ ]` A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-2..S-5, S-11 | `[~]` S-1, S-12, S-13 |
-| [checks.md](checks.md) | Non-functional requirements and checks | N-1, N-4..N-7 | `[~]` N-2, N-3, N-8 |
+| [checks.md](checks.md) | Non-functional requirements and checks | N-1, N-4..N-7 | `[~]` N-2, N-3, N-8; `[ ]` N-9, N-10 |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4 | `[~]` P-2, P-5, P-6; `[ ]` P-3 |
 | [exchange.md](exchange.md) | Code exchange with the host | X-1..X-5, X-7..X-8, X-10, X-12..X-14 | `[~]` X-6, X-9, X-11, X-15 |
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
@@ -87,6 +87,7 @@ What we protect, by priority:
 - `[~]` **D-8** The sandbox as the host agent's workplace ([agents.md](agents.md)). Left: inner-agent half and end-to-end host -> sandbox -> result cycle under Podman. After: D-7, X-11, X-6.
 - `[~]` **D-9** A cheap path for an agent that only uses the sandbox tools ([agents.md](agents.md)). Left: repeat the fresh-session test with the renamed `sandbox-task` skill.
 - `[~]` **D-10** Third-party AI providers -- legal risks for the user ([agents.md](agents.md)). Left: check the warning text is in the rebuilt image and loaded into the sessions. After: O-4.
+- `[ ]` **D-11** More harnesses ([agents.md](agents.md)). Left: which harnesses (the user's choice), their adapters. After: M-11.
 - `[~]` **O-1** OpenCode is installed into the image ([agents.md](agents.md)). Left: the row's `[to verify]` (version freshness, binary path, no optional runtime deps / size) and a real non-cached `podman build` of the pin; version = pin verified by the N-8 run.
 - `[~]` **O-2** OpenCode config in the image, root-owned ([agents.md](agents.md)). Left: test that a project `opencode.json` in `/work` cannot weaken the system policies (`opencode debug config`). After: O-1.
 - `[~]` **O-3** Prohibition of push/publish/external side effects ([agents.md](agents.md)). Left: a real OpenCode session trying `git push` is blocked; record bypasses covered by S-13 and the network. After: O-2, S-13.
@@ -102,6 +103,8 @@ What we protect, by priority:
 - `[~]` **N-2** sandbox.sh: up [headless|display], down, stop-host, shell, r ([checks.md](checks.md)). Left: live `shell`, `root`, `code`, `reset` (interactive); the others verified by the N-8 run.
 - `[~]` **N-3** check-sandbox.sh as dev, without sudo: no engine socket (doc ([checks.md](checks.md)). Left: the `display` profile clauses (no host X11, sound) in a `--display` run; keep a log of the window-step run (`gate-console.sh`); the headless clauses verified by the N-8 run.
 - `[~]` **N-8** Live verification pass after the Podman switch ([checks.md](checks.md)). Left: a non-cached rebuild run and a `--display` run (N-3, A-3); save the full run output in the log dir; the cached headless pass done (36/36).
+- `[ ]` **N-9** shellcheck for shell scripts ([checks.md](checks.md)). Left: fix the warnings (tests/manual/gate-console-only.sh is approved at a commit, N-6: an edit needs a new review by the user), the lint command, the pre-commit hook, ShellCheck in the image.
+- `[ ]` **N-10** Python linters ([checks.md](checks.md)). Left: the choice of linters and their config, the lint command and the pre-commit hook. After: D-7.
 - `[~]` **P-2** [to verify]: Vulkan (RADV) and GL (EGL) in the container ren ([display.md](display.md)). Left: experiment: Vulkan/GL frames via Weston linux-dmabuf without CPU copies, frame rate/vsync vs native.
 - `[ ]` **P-3** X-only clients (if needed): rootful Xwayland inside the cont ([display.md](display.md)). Left: deferred (open.md): Xwayland inside the container if needed.
 - `[~]` **P-5** Input ([display.md](display.md)). Left: gamepads deferred (open.md: `devices:` mechanism); keyboard and mouse verified 2026-11-30.

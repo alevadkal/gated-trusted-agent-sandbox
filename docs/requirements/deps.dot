@@ -13,6 +13,7 @@ digraph req {
     "O-2" [label="O-2\nOpenCode config in the image,\nroot-owned", fillcolor=khaki1, tooltip="Left: test that a project `opencode.json` in `/work` cannot weaken the system policies (`opencode debug config`)"];
     "O-4" [label="O-4\nInstructions for the OpenCode\nagent", fillcolor=khaki1, tooltip="Left: prove in a real OpenCode session that AGENTS.md reaches the prompt"];
     "D-10" [label="D-10\nThird-party AI providers --\nlegal risks for the user", fillcolor=khaki1, tooltip="Left: check the warning text is in the rebuilt image and loaded into the sessions"];
+    "D-11" [label="D-11\nMore harnesses", fillcolor=gray90, tooltip="Left: which harnesses (the user's choice), their adapters"];
     "O-6" [label="O-6\nChecking OpenCode in N-3/N-4", fillcolor=khaki1, tooltip="Left: compare the version with the pin, deny/policy files with the image reference, scan XDG dirs for credentials"];
     "O-3" [label="O-3\nProhibition of\npush/publish/external side\neffects", fillcolor=khaki1, tooltip="Left: a real OpenCode session trying `git push` is blocked; record bypasses covered by S-13 and the network"];
     "O-5" [label="O-5\nOpenCode does not weaken the\nsudo gate", fillcolor=gray90, tooltip="Left: OpenCode `sudo` goes through the gate; `check` scans OpenCode config/XDG dirs for sockets, tokens, bypass instructions"];
@@ -31,6 +32,8 @@ digraph req {
     "N-2" [label="N-2\nsandbox.sh: up\n[headless|display], down,\nstop-host, shell, r", fillcolor=khaki1, tooltip="Left: live `shell`, `root`, `code`, `reset` (interactive); the others verified by the N-8 run"];
     "N-3" [label="N-3\ncheck-sandbox.sh as dev,\nwithout sudo: no engine socket\n(doc", fillcolor=khaki1, tooltip="Left: the `display` profile clauses (no host X11, sound) in a `--display` run; keep a log of the window-step run (`gate-console.sh`); the headless clauses verified by the N-8 run"];
     "N-8" [label="N-8\nLive verification pass after\nthe Podman switch", fillcolor=khaki1, tooltip="Left: a non-cached rebuild run and a `--display` run (N-3, A-3); save the full run output in the log dir; the cached headless pass done (36/36)"];
+    "N-9" [label="N-9\nshellcheck for shell scripts", fillcolor=gray90, tooltip="Left: fix the warnings (tests/manual/gate-console-only.sh is approved at a commit, N-6: an edit needs a new review by the user), the lint command, the pre-commit hook, ShellCheck in the image"];
+    "N-10" [label="N-10\nPython linters", fillcolor=gray90, tooltip="Left: the choice of linters and their config, the lint command and the pre-commit hook"];
   }
   subgraph cluster_5 { label="display.md"; style=dashed;
     "P-2" [label="P-2\n[to verify]: Vulkan (RADV) and\nGL (EGL) in the container ren", fillcolor=khaki1, tooltip="Left: experiment: Vulkan/GL frames via Weston linux-dmabuf without CPU copies, frame rate/vsync vs native"];
@@ -108,6 +111,7 @@ digraph req {
   "M-5" -> "M-13";
   "M-5" -> "M-15";
   "M-5" -> "M-4";
+  "D-7" -> "N-10";
   "O-1" -> "O-2";
   "O-1" -> "O-4";
   "N-8" -> "S-1";
@@ -118,6 +122,7 @@ digraph req {
   "D-7" -> "V-3";
   "A-3" -> "A-4";
   "O-4" -> "D-10";
+  "M-11" -> "D-11";
   "G-11" -> "G-2";
   "M-5" -> "M-12";
   "M-13" -> "M-12";
