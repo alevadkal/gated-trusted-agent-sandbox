@@ -24,10 +24,10 @@ OUT_LIMIT = 64 * 1024
 PUT_EXCLUDE = (".git", ".env*", "agnt-snbx.conf", "compose.vars", ".claude", ".ssh", ".gnupg", ".aws", ".config", ".netrc",
                ".npmrc", ".pypirc", ".docker", ".kube", "*.pem", "*.key", "id_rsa*", "id_ed25519*",
                ".password-store", ".git-credentials", ".pgpass", ".azure")
-# Not copied by pull without --all: what host tools execute or read as instructions
-# (.git/config core.fsmonitor runs on any `git status`; CLAUDE.md goes into the agent context).
-PULL_EXCLUDE = (".git", ".gitmodules", ".claude", "CLAUDE.md", "AGENTS.md", ".mcp.json",
-                ".envrc", ".vscode", ".idea", ".devcontainer", ".opencode")
+# Not copied by pull without --all: what host tools execute or read as instructions. One list
+# for this and `agnt-snbx pull-files`: pull-exclude next to this script (X-14, review S1/S7).
+with open(os.path.join(os.path.dirname(os.path.realpath(__file__)), "pull-exclude")) as _f:
+    PULL_EXCLUDE = tuple(l.strip() for l in _f if l.strip() and not l.startswith("#"))
 NAME_RE = re.compile(r"^[A-Za-z0-9._-]+$")
 WORK_PATH_RE = re.compile(r"^[A-Za-z0-9._/@+-]+$")
 RSYNC = ["rsync", "-rtp", "--no-links", "--chmod=ug-s,go-w", "--blocking-io", f"--rsh={RSH}"]

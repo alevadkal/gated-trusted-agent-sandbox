@@ -1,0 +1,23 @@
+# Not copied back from a sandbox by `sandbox-task pull` and `agnt-snbx pull-files` without --all
+# (X-6, X-14; review 2026-12-06 S1/S7): what host tools execute or read as instructions.
+# One fnmatch pattern per line, matched against every path component.
+# .git/config core.fsmonitor runs on any `git status`; CLAUDE.md etc. go into an agent's context;
+# agnt-snbx.conf/compose.vars would look like a sandbox directory.
+.git
+.gitmodules
+.github
+.claude
+CLAUDE.md
+CLAUDE.local.md
+AGENTS.md
+GEMINI.md
+.mcp.json
+.envrc
+.vscode
+.idea
+.devcontainer
+.opencode
+.cursor
+.cursorrules
+agnt-snbx.conf
+compose.vars

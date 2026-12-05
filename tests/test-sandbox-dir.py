@@ -2,6 +2,7 @@
 """Offline test of the sandbox directory (M-4), registry (M-6) and CLI lookup (M-7) in sandbox.sh.
 podman and systemctl are stubs (calls logged); HOME is a temporary directory."""
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -112,6 +113,58 @@ ok(os.readlink(os.path.join(REG, "alpha")) == C, "re-point after yes", out)
 
 rc, out = run("list")
 ok(rc == 0 and "alpha" in out and C in out and "delta" in out and "none" in out, "list shows the sandboxes", out)
+
+# S2/C4 (review 2026-12-06): agnt-snbx.conf is data; walk-up uses only registered directories.
+def write_conf(d, text):
+    os.makedirs(d, exist_ok=True)
+    with open(os.path.join(d, "agnt-snbx.conf"), "w") as f:
+        f.write(text)
+
+
+PWN = os.path.join(T, "pwned")
+U = os.path.join(T, "clone", "sbx")
+for bad, what in ((f"NAME=evil\nX=$(touch {PWN})\n", "unknown key X"),
+                  (f"NAME=evil\nREPO=$(touch {PWN})\n", "bad value of REPO"),
+                  (f"NAME=evil\n`touch {PWN}`\n", "not KEY=value"),
+                  ("NAME=evil\nNAME=evil\n", "NAME is set twice"),
+                  ("NAME=evil\nVNC_WEB_PORT=\"6081\"\n", "bad value of VNC_WEB_PORT")):
+    write_conf(U, bad)
+    rc, out = run("fetch", "-C", U)
+    ok(rc != 0 and what in out and "agnt-snbx.conf:2:" in out and not os.path.exists(PWN),
+       f"conf is data: '{what}' refused with the line number, nothing run", out)
+write_conf(U, "NAME=uu\n")
+os.makedirs(os.path.join(U, "sub"), exist_ok=True)
+rc, out = run("fetch", cwd=os.path.join(U, "sub"))
+ok(rc != 0 and "not a registered sandbox directory" in out and f"-C {U}" in out
+   and not os.path.lexists(os.path.join(REG, "uu")), "walk-up to an unregistered conf refused, says -C DIR", out)
+rc, out = run("-C", U, "fetch")
+ok(rc != 0 and "REPO (project repo" in out and os.readlink(os.path.join(REG, "uu")) == U,
+   "-C DIR before the subcommand (C9) registers explicitly", out)
+rc, out = run("fetch", cwd=os.path.join(U, "sub"))
+ok(rc != 0 and "REPO (project repo" in out, "walk-up to a registered directory works", out)
+rc, out = run("list")
+ok("uu " in out, "list shows the new registration", out)
+write_conf(U, "NAME=uu\nX=1\n")
+rc, out = run("list")
+ok(rc == 0 and re.search(r"^uu +\S+ +\? ", out, re.M), "list survives a broken conf (port '?')", out)
+write_conf(U, "NAME=uu\n")
+
+AMP = os.path.join(T, "R&D")
+subprocess.run(["git", "init", "-q", AMP], check=True)
+rc, out = run("new", os.path.join(T, "amp"), "--name", "amp", "--repo", AMP)
+ok(rc != 0 and "--repo:" in out and not os.path.exists(os.path.join(T, "amp")), "new --repo with '&' refused before creating anything", out)
+before = conf(C)
+rc, out = run("up", f"$(touch {PWN})", "-C", C)
+ok(rc != 0 and "unknown profile" in out and conf(C) == before and not os.path.exists(os.path.join(C, "compose.vars"))
+   and not os.path.exists(PWN), "up with a bad profile writes nothing (S8/C7)", out)
+
+C2 = os.path.join(T, "copy2")
+shutil.copytree(C, C2)
+rc, out = run("rm", "-C", C2, stdin="yes\n")
+ok(rc != 0 and "not the registered directory" in out and os.readlink(os.path.join(REG, "alpha")) == C,
+   "rm without a name in a copied directory refused (C3)", out)
+shutil.rmtree(C2)
+rc, out = run("rm", "uu", stdin="yes\n")
 
 # install.sh --uninstall refuses while sandboxes are registered.
 r = subprocess.run([os.path.join(ROOT, "install.sh"), "--uninstall"], env=ENV, capture_output=True, text=True)
