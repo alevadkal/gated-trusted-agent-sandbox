@@ -293,7 +293,9 @@ cmd_fetch() {
     select_repo
     ensure_remote
     # S6: branch names come from the agent: no control characters to the terminal
-    ggit fetch --no-recurse-submodules --prune "$REMOTE" \
+    # architecture review 2026-12-06 (4): objects from the agent are checked (malformed trees,
+    # `.git` entries, bad names) before they enter REPO
+    ggit -c transfer.fsckObjects=true fetch --no-recurse-submodules --prune "$REMOTE" \
         "+refs/heads/*:refs/remotes/$REMOTE/*" '^refs/heads/host/*' 2>&1 | LC_ALL=C tr -c '\n -~' '?'
     # S6: commit subjects come from the agent: no control characters to the terminal
     git -C "$REPO" branch -r --list "$REMOTE/*" -v --no-abbrev | cut -c1-120 | LC_ALL=C tr -c '\n -~' '?'

@@ -78,6 +78,20 @@ ok("== sandbox-alpha/clean" not in out, "a clean branch prints nothing", out)
 ok(all(c == "\n" or " " <= c <= "~" for c in out), "terminal output is printable ASCII (S6)", repr(out))
 ok("review it before opening" in out and "engine repo" not in out, "X-8 reminder; no engine warning for a project repo", out)
 
+# Architecture review 2026-12-06 (4): a tree with a `.git` entry (CVE-2014-9390 class) is refused.
+blob = subprocess.run(["git", "-C", CTR, "hash-object", "-w", "--stdin"], input=b"x\n",
+                      capture_output=True, env=ENV, check=True).stdout.decode().strip()
+tree = subprocess.run(["git", "-C", CTR, "hash-object", "-w", "-t", "tree", "--literally", "--stdin"],
+                      input=b"100644 .git\0" + bytes.fromhex(blob), capture_output=True, env=ENV,
+                      check=True).stdout.decode().strip()
+bad = run("git", "-C", CTR, "commit-tree", tree, "-m", "evil")[1].strip()
+run("git", "-C", CTR, "branch", "evil", bad)
+rc, out = run(SH, "fetch", "-C", A)
+refs = run("git", "-C", REPO, "for-each-ref", "--format=%(refname)", "refs/remotes/")[1].split()
+ok(rc != 0 and "refs/remotes/sandbox-alpha/evil" not in refs, "fetch refuses a malformed object (fsckObjects)", out)
+run("git", "-C", CTR, "branch", "-D", "evil")
+run("git", "-C", CTR, "gc", "-q", "--prune=now")
+
 # M-3: the engine repo is recognized by content, whatever its path (the installed copy runs, not the repo).
 ENG = os.path.join(T, "engine-clone")
 run("git", "init", "-q", "-b", "main", ENG)
