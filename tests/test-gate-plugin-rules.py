@@ -256,5 +256,116 @@ ok(f"_chain own pid has exe[pid]: {ch[:60]}", f"[{os.getpid()}]" in ch and ch.sp
 ok("_chain nonexistent pid -> ?[pid]", g._chain(4194303) == "?[4194303]")
 ok("_clean replaces non-printable", g._clean("a\x1b[b" + chr(0xe9)) == "a?[b?")
 
+# --- _write_excl (G-5): O_EXCL|O_NOFOLLOW temp file + rename; mode/content ---
+import re
+real_token_hex = g.secrets.token_hex
+real_write_excl = g._write_excl
+with tempfile.TemporaryDirectory() as d:
+    g._write_excl(d, "x.req", "a=1\nb=2\n")
+    st = os.stat(os.path.join(d, "x.req"))
+    ok("_write_excl: content as given", open(os.path.join(d, "x.req")).read() == "a=1\nb=2\n")
+    ok(f"_write_excl: regular file, mode 0644 (got {oct(st.st_mode & 0o7777)})",
+       (st.st_mode & 0o7777) == 0o644 and os.path.isfile(os.path.join(d, "x.req")))
+    ok("_write_excl: no temp file left", os.listdir(d) == ["x.req"])
+    # existing temp name (forced collision): error, existing file untouched
+    g.secrets.token_hex = lambda n: "00" * n
+    victim = os.path.join(d, ".tmp-" + "00" * 8)
+    open(victim, "w").write("keep")
+    try:
+        g._write_excl(d, "y.req", "new")
+        err = None
+    except FileExistsError as e:
+        err = e
+    ok("_write_excl: existing temp file -> FileExistsError", err is not None)
+    ok("_write_excl: existing file not overwritten", open(victim).read() == "keep")
+    ok("_write_excl: no final file after failure", not os.path.exists(os.path.join(d, "y.req")))
+    os.unlink(victim)
+    # symlink at the temp name: not followed
+    target = os.path.join(d, "target")
+    open(target, "w").write("secret")
+    os.symlink(target, victim)
+    try:
+        g._write_excl(d, "z.req", "new")
+        err = None
+    except OSError as e:
+        err = e
+    ok("_write_excl: symlink at temp name -> error", err is not None)
+    ok("_write_excl: symlink target not written", open(target).read() == "secret")
+    ok("_write_excl: no final file after symlink", not os.path.exists(os.path.join(d, "z.req")))
+    g.secrets.token_hex = real_token_hex
+    # symlink at the FINAL name: rename replaces the link itself, never writes through it
+    os.symlink(target, os.path.join(d, "w.req"))
+    g._write_excl(d, "w.req", "new")
+    ok("_write_excl: final-name symlink replaced, not followed",
+       not os.path.islink(os.path.join(d, "w.req")) and open(target).read() == "secret"
+       and open(os.path.join(d, "w.req")).read() == "new")
+    try:
+        g._write_excl(os.path.join(d, "nodir"), "q.req", "x")
+        err = None
+    except OSError as e:
+        err = e
+    ok("_write_excl: missing directory -> OSError", err is not None)
+
+# --- _ask_host / _denied_notice: nonce 32 hex, file name = nonce, fail-closed ---
+real_req, real_ans, real_sleep = g.REQ_DIR, g.ANS_DIR, g.time.sleep
+with tempfile.TemporaryDirectory() as rd, tempfile.TemporaryDirectory() as ad:
+    g.REQ_DIR, g.ANS_DIR = rd, ad
+    seen = {}
+
+    def fake_sleep(_):
+        names = os.listdir(rd)
+        seen["names"] = names
+        seen["text"] = open(os.path.join(rd, names[0])).read()
+        seen["mode"] = os.stat(os.path.join(rd, names[0])).st_mode & 0o7777
+        open(os.path.join(ad, names[0][:-4]), "w").write("allow\n")
+    g.time.sleep = fake_sleep
+    gate = make(argv=("sudo", "/usr/bin/true"), reason="why")
+    rc = gate._ask_host(ci(), [REAL_TRUE])
+    ok("_ask_host: allow answer -> ACCEPT", rc == "ACCEPT")
+    names = seen.get("names", [])
+    m = re.fullmatch(r"([0-9a-f]{32})\.req", names[0]) if len(names) == 1 else None
+    ok(f"_ask_host: one request file <32 hex>.req ({names})", m is not None)
+    nonce = m.group(1) if m else None
+    rec = dict(l.split("=", 1) for l in seen.get("text", "").splitlines())
+    ok("_ask_host: nonce field equals file name", rec.get("nonce") == nonce)
+    ok("_ask_host: record has command/argv/cwd/reason",
+       rec.get("command") == REAL_TRUE and rec.get("argv") == REAL_TRUE
+       and rec.get("cwd") == "/work" and rec.get("reason") == "why")
+    ok("_ask_host: request file mode 0644", seen.get("mode") == 0o644)
+    ok("_ask_host: request removed after answer", os.listdir(rd) == [])
+    n = {real_token_hex(16) for _ in range(50)}
+    ok("token_hex(16): 32 hex chars, unique", len(n) == 50 and all(re.fullmatch(r"[0-9a-f]{32}", x) for x in n))
+
+    gate._denied_notice("rule-x", ["/bin/sh"])
+    dn = os.listdir(rd)
+    md = re.fullmatch(r"([0-9a-f]{32})\.denied", dn[0]) if len(dn) == 1 else None
+    ok(f"_denied_notice: one <32 hex>.denied file ({dn})", md is not None)
+    if md:
+        rec = dict(l.split("=", 1) for l in open(os.path.join(rd, dn[0])).read().splitlines())
+        ok("_denied_notice: nonce field equals file name, reason kept",
+           rec.get("nonce") == md.group(1) and rec.get("reason") == "rule-x")
+
+    # fail-closed: request write failure inside check() -> REJECT, no waiting for an answer
+    for f in os.listdir(rd):
+        os.unlink(os.path.join(rd, f))
+    g.time.sleep = lambda _: (_ for _ in ()).throw(AssertionError("must not wait"))
+    g._gate_off = lambda: False
+    g.os.path.ismount = lambda p: True
+    gate = make()
+    gate._auto_checks = lambda *a: None
+    g._write_excl = lambda *a: (_ for _ in ()).throw(OSError("disk full"))
+    ok("check(): request write failure -> REJECT (fail-closed)",
+       gate.check(["command=/usr/bin/true", "runas_uid=0", "runas_user=root"], [REAL_TRUE], []) == "REJECT")
+    ok("check(): write failure leaves no request file", os.listdir(rd) == [])
+    # real failure: request dir missing
+    g._write_excl = real_write_excl
+    g.REQ_DIR = os.path.join(rd, "missing")
+    ok("check(): request dir missing -> REJECT (fail-closed)",
+       gate.check(["command=/usr/bin/true", "runas_uid=0", "runas_user=root"], [REAL_TRUE], []) == "REJECT")
+g.REQ_DIR, g.ANS_DIR, g.time.sleep = real_req, real_ans, real_sleep
+g._write_excl = real_write_excl
+g.os.path.ismount = real_ismount
+g._gate_off = real_gate_off
+
 print(f"=== Result: {'FAIL' if fails else 'PASS'} ({fails} failed)")
 sys.exit(1 if fails else 0)
