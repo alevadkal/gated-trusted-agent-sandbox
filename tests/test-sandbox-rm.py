@@ -11,6 +11,8 @@ import tempfile
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SH = os.path.join(ROOT, "sandbox.sh")
 T = os.path.realpath(tempfile.mkdtemp(prefix="sbx-rm-test-"))
+import atexit
+atexit.register(shutil.rmtree, T, True)
 HOME = os.path.join(T, "home")
 STUB = os.path.join(T, "bin")
 ST = os.path.join(T, "state")       # ST/NAME: the object exists; ST/fail-NAME: its removal fails

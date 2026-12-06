@@ -2,18 +2,22 @@
 # Offline tests of the host gate decision channels (G-15, G-16, G-19): no container.
 # req: G-15 G-16 G-19
 # Usage: python3 tests/test-sudo-gate.py
+import atexit
 import importlib.machinery
 import importlib.util
 import io
 import contextlib
 import os
+import shutil
 import sys
 import tempfile
 import threading
 import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-os.environ["XDG_RUNTIME_DIR"] = tempfile.mkdtemp(prefix="gate-test-")
+RUNDIR = tempfile.mkdtemp(prefix="gate-test-")
+atexit.register(shutil.rmtree, RUNDIR, True)
+os.environ["XDG_RUNTIME_DIR"] = RUNDIR
 os.environ["AGNT_SNBX_NAME"] = "test"
 path = os.path.join(ROOT, "host", "sudo-gate", "agnt-snbx-sudo-gate")
 loader = importlib.machinery.SourceFileLoader("gate", path)

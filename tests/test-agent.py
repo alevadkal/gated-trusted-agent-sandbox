@@ -14,6 +14,8 @@ import tempfile
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SH = os.path.join(ROOT, "sandbox.sh")
 T = os.path.realpath(tempfile.mkdtemp(prefix="agent-test-"))
+import atexit
+atexit.register(shutil.rmtree, T, True)
 HOME, STUB, CBIN, WORK = (os.path.join(T, x) for x in ("home", "bin", "cbin", "work"))
 for d in (HOME, STUB, CBIN, WORK):
     os.makedirs(d)

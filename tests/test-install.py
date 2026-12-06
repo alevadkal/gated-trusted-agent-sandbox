@@ -14,6 +14,8 @@ import tempfile
 
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 T = os.path.realpath(tempfile.mkdtemp(prefix="install-test-"))
+import atexit
+atexit.register(shutil.rmtree, T, True)
 HOME, STUB, LOG, REPO = (os.path.join(T, x) for x in ("home", "bin", "calls.log", "repo"))
 os.makedirs(HOME)
 os.makedirs(STUB)
