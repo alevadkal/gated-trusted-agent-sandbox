@@ -93,6 +93,13 @@ def load(d):
                 nm = NOTEST.search(text)
                 am = AFTER.search(text)
                 pm = PRIO.search(text)
+                # The fields close the row: text after After:/Priority: is invisible to Left
+                # (requirements review 2026-12-06: open work hidden behind After:).
+                for fm in (am, pm):
+                    rest = text[fm.end():] if fm else ""
+                    rest = re.sub(r"\*{0,2}(?:After|Priority|No test):\*{0,2}[^|]*?(?=\*{0,2}(?:After|Priority|No test):|\|\s*$|$)", "", rest)
+                    if re.sub(r"[\s.*|;]", "", rest):
+                        errs.append(f"{where}: {rid} text after the After:/Priority: fields (move it before them): {rest.strip()[:50]}")
                 if pm and pm[1] not in ("1", "2"):
                     errs.append(f"{where}: {rid} Priority: {pm[1]} (1 = very high, 2 = high, none = normal)")
                 tm = TITLE.match(text.strip())

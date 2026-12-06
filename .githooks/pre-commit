@@ -5,4 +5,9 @@ top=$(git rev-parse --show-toplevel)
 git diff --cached --name-only --diff-filter=ACMRT -z \
     | xargs -0 -r "$top/tools/check-text.py" --rev "" -- || exit 1
 git diff --cached --name-only --diff-filter=ACMRT -z \
-    | xargs -0 -r "$top/tools/lint.py"
+    | xargs -0 -r "$top/tools/lint.py" || exit 1
+# N-7: a commit touching the requirements keeps them consistent and the index current
+# (it reads the working tree: stage the requirement files together).
+if git diff --cached --name-only -- docs/requirements | grep -q .; then
+    python3 -I "$top/tools/req-status.py" --check >/dev/null || { python3 -I "$top/tools/req-status.py" --check | grep -v "^[0-9]* requirements"; exit 1; }
+fi

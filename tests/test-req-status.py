@@ -57,6 +57,12 @@ ok(errs == [] and rows["A-3"]["prio"] == 1 and rows["A-4"]["prio"] == 2 and rows
 ok(rows["A-3"]["left"] == "z" and rows["A-4"]["left"] == "live run", "Left cut before Priority")
 ok(eff["A-2"] == 1 and eff["A-1"] == 3, "priority inherited by the row it waits for (After)")
 ok([k for k, _ in seq] == ["A-2", "A-3", "A-4", "A-1"], f"order: priority first, After kept ({seq})")
+# Requirements review 2026-12-06: open work written after After:/Priority: was invisible to Left.
+rows, errs, _ = run({"a.md": "| [~] | A-1 | **T** Left: x. After: A-2. **Review:** C10 still open. |\n"
+                             "| [ ] | A-2 | **U** Left: y. Priority: 2. hidden note |\n"
+                             "| [ ] | A-3 | **V** Left: z. After: A-2. Priority: 1. |\n"})
+ok(sum("text after the After:/Priority:" in e for e in errs) == 2 and not any("A-3" in e for e in errs),
+   f"text after the After:/Priority: fields is a problem ({errs})")
 rows, errs, _ = run({"a.md": "| [ ] | A-1 | **T** Left: x. Priority: 5 |\n"})
 ok(any("Priority: 5" in e for e in errs), "unknown priority reported")
 rows, errs, (seq, cyc) = run({"a.md": "| [ ] | A-1 | **B** Left: x. |\n| [ ] | A-2 | **T** Left: y. After: A-1. Priority: 1 |\n"
