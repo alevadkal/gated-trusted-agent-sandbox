@@ -73,3 +73,12 @@ Claude Opus, read-only. The deleted `gate-console-only.sh` leaves no gap. Findin
 | T5 | `gate-console.sh` step D fed the code to `watch --all` even when other requests were pending: an agent's request shown first would get a deny decided by the test (G-18). | **fixed**: step D skipped (own request denied) when others are pending |
 | T6 | Weak checks: "no code in notifications" passed with no codes recorded; `-ge 4` vs "expected 4"; a task container started by the test stayed up on Ctrl-C. | **fixed** |
 | T7 | H-2, README and M-22 still describe `down` and C2 the old way; N-6 does not say the shared images are rebuilt. | N-6 fixed; the rest rewritten with the per-sandbox display step |
+
+## Cold review of the safe fetch (a6d6094, 2026-12-06)
+
+Claude Opus, read-only, reproduced in scratch repos. Fixed: `T` changes unchecked; a symlinked
+directory hid `.claude`/`.vscode`/`.github`/`.githooks` from the review list; merge base from HEAD
+(detached HEAD or a branch made from the agent's ref hid everything); raw branch names in the
+`fetch` output; review list shorter than `host/task/pull-exclude` (embedded repository `HEAD`,
+`*/.envrc`, `GEMINI.md`, `.cursor*`, `*.mk`, ...); an internal error looked like findings; no size
+cap. Accepted: case-sensitive matching (Linux). Details in X-8.

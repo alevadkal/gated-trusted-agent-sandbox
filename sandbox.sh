@@ -276,18 +276,22 @@ cmd_fetch() {
     [[ -z "${1:-}" ]] || die "usage: fetch (--env was removed, M-3)"
     select_repo
     ensure_remote
+    # S6: branch names come from the agent: no control characters to the terminal
     ggit fetch --no-recurse-submodules --prune "$REMOTE" \
-        "+refs/heads/*:refs/remotes/$REMOTE/*" '^refs/heads/host/*'
+        "+refs/heads/*:refs/remotes/$REMOTE/*" '^refs/heads/host/*' 2>&1 | LC_ALL=C tr -c '\n -~' '?'
     # S6: commit subjects come from the agent: no control characters to the terminal
     git -C "$REPO" branch -r --list "$REMOTE/*" -v --no-abbrev | cut -c1-120 | LC_ALL=C tr -c '\n -~' '?'
     # Hidden/deceptive characters in files the agents changed (Trojan Source etc.), and the
     # changed files host tools run or read as instructions (X-8); check-text.py --changes.
-    local ref bad=0 out
+    local ref bad=0 err=0 out rc
     for ref in $(git -C "$REPO" for-each-ref --format='%(refname)' "refs/remotes/$REMOTE/"); do
-        out=$("$ROOT/tools/check-text.py" --repo "$REPO" --changes "$ref") || bad=1
-        [[ -n "$out" ]] && { echo "== ${ref#refs/remotes/}"; echo "$out"; }
+        rc=0; out=$("$ROOT/tools/check-text.py" --repo "$REPO" --changes "$ref" 2>&1) || rc=$?
+        (( rc == 1 )) && bad=1
+        (( rc > 1 )) && err=1
+        [[ -n "$out" ]] && { echo "== ${ref#refs/remotes/}" | LC_ALL=C tr -c '\n -~' '?'; echo "$out"; }
     done
-    (( bad == 0 )) || echo "!! findings above (hidden/non-ASCII characters, binary files) - inspect before merging"
+    (( bad == 0 )) || echo "!! findings above (hidden/non-ASCII characters, binary or huge files) - inspect before merging"
+    (( err == 0 )) || echo "!! the check did NOT run on some branches (errors above) - do not merge them unchecked"
     echo "Accepted code runs on the host without a sandbox: review it before opening or building (X-8)"
     [[ "$REPO" != "$ROOT" ]] || echo "!! engine repo: agent branches change the sandbox itself (Dockerfile, sudoers, netguard) - review with extra care"
 }

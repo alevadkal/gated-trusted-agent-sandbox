@@ -84,5 +84,41 @@ with tempfile.TemporaryDirectory() as d:
 rc, out = tool("--changes")
 ok(rc == 2, "--changes without a ref: usage error", out)
 
+# Cold review 2026-12-06 of a6d6094: type changes, symlinked directories, submodules, a HEAD on
+# the agent's branch, the full review list, internal errors.
+with tempfile.TemporaryDirectory() as d:
+    git(d, "init", "-q", "-b", "main")
+    os.symlink("base.txt", os.path.join(d, "lnk"))
+    write(d, "base.txt", b"ok\n")
+    git(d, "add", "-A")
+    git(d, "commit", "-q", "-m", "base")
+    git(d, "switch", "-q", "-c", "agent")
+    os.remove(os.path.join(d, "lnk"))
+    write(d, "lnk", BAD)                                    # T: symlink -> file with RLO
+    write(d, "evil/settings.json", b"{}\n")
+    os.symlink("evil", os.path.join(d, ".claude"))           # a directory under another name
+    write(d, "sub/x/HEAD", b"ref: refs/heads/main\n")         # an embedded repository
+    write(d, "sub/.envrc", b"echo\n")
+    write(d, "GEMINI.md", b"x\n")
+    write(d, "rules.mk", b"x\n")
+    git(d, "add", "-A")
+    git(d, "update-index", "--add", "--cacheinfo", "160000,1111111111111111111111111111111111111111,mod")
+    git(d, "commit", "-q", "-m", "agent")
+    for how in ("main", "detached", "branch"):
+        git(d, "switch", "-q", "main")
+        if how == "detached":
+            git(d, "switch", "-q", "--detach", "agent")
+        elif how == "branch":
+            git(d, "switch", "-q", "-c", "try", "agent")
+        rc, out = tool("--repo", d, "--changes", "agent")
+        ok(rc == 1 and "lnk:1:" in out, f"type change symlink -> file checked (HEAD {how})", out)
+    ok("review before merge: .claude (symlink)" in out and "review before merge: mod (submodule)" in out,
+       "symlink and submodule listed for review", out)
+    for f in ("sub/x/HEAD", "sub/.envrc", "GEMINI.md", "rules.mk"):
+        ok(f"review before merge: {f}" in out, f"review list from pull-exclude + build files: {f}", out)
+    ok("evil/settings.json" not in out, "an ordinary path is not listed", out)
+    rc, out = tool("--repo", d, "--changes", "refs/remotes/none/x")
+    ok(rc == 3 and "internal error" in out, "a failing git diff is an internal error (exit 3), not findings", out)
+
 print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")
 sys.exit(1 if fails else 0)

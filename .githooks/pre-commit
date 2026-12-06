@@ -2,7 +2,7 @@
 # Reject hidden/deceptive characters in staged files (tools/check-text.py) and lint staged
 # scripts (tools/lint.py, N-9). Enable once per clone: git config core.hooksPath .githooks
 top=$(git rev-parse --show-toplevel)
-git diff --cached --name-only --diff-filter=ACMR -z \
+git diff --cached --name-only --diff-filter=ACMRT -z \
     | xargs -0 -r "$top/tools/check-text.py" --rev "" -- || exit 1
-git diff --cached --name-only --diff-filter=ACMR -z \
+git diff --cached --name-only --diff-filter=ACMRT -z \
     | xargs -0 -r "$top/tools/lint.py"

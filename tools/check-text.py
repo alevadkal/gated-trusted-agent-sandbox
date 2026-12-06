@@ -10,23 +10,34 @@ Usage:
   check-text.py --changes REF [--repo DIR]          `fetch` (X-5, X-8): files added or changed in
       REF since its merge base with HEAD; a binary file there is a finding too (a NUL byte must
       not hide text from the check), and changed files a host tool runs or reads as
-      instructions are listed for review (REVIEW)
+      instructions are listed for review (host/task/pull-exclude + build files)
 Options only before `--` or the first path (a file named --repo is a path, review S4).
 Findings show only file:line:column and the byte, never the line itself; names are printed
 with non-printable characters as '?'.
-Exit code: 0 clean, 1 findings, 2 usage error. Binary files are skipped (except --changes).
+Exit code: 0 clean, 1 findings, 2 usage error, 3 internal error. Binary files are skipped
+(except --changes). --changes compares with the host's checked-out and default branches (not a
+detached HEAD); symlinks and submodules are listed for review, blobs over 50 MB are findings.
 """
 import fnmatch
 import os
 import subprocess
 import sys
 
-# X-8 (review S5): run or read as instructions by host tools when the branch is opened or built
-REVIEW = [".vscode/*", ".devcontainer/*", "CMakeLists.txt", "*/CMakeLists.txt", "CMakePresets.json",
-          "CMakeUserPresets.json", "*.cmake", "Makefile", "*/Makefile", ".envrc", ".gitmodules",
-          ".gitattributes", "*/.gitattributes", ".claude/*", "*/.claude/*", ".mcp.json", "CLAUDE.md",
-          "*/CLAUDE.md", "CLAUDE.local.md", "AGENTS.md", "*/AGENTS.md", "opencode.json", ".opencode/*",
-          ".github/*", ".githooks/*", "agnt-snbx.conf", "*/agnt-snbx.conf"]
+# X-8: changed files that host tools run or read as instructions are listed for review: the
+# patterns of host/task/pull-exclude (agent instructions, IDE/CI/direnv config, git repository
+# markers; X-6/X-14) plus build files. Matched against every path component, case-sensitive
+# (Linux tools read the exact names; review 2026-12-06 of a6d6094).
+BUILD = ["CMakeLists.txt", "CMakePresets.json", "CMakeUserPresets.json", "*.cmake", "Makefile",
+         "makefile", "GNUmakefile", "*.mk", "meson.build", "configure", ".gitattributes", ".githooks",
+         "opencode.json", ".devcontainer.json"]
+EXCLUDE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "host", "task", "pull-exclude")
+MAX_SIZE = 50 * 1024 * 1024       # a bigger blob is a finding, not read (review: fetch stall)
+INTERNAL = 3                      # exit code of an internal error (not "findings")
+
+
+def review_patterns():
+    with open(EXCLUDE, encoding="ascii") as f:
+        return [l.strip() for l in f if l.strip() and not l.startswith("#")] + BUILD
 
 
 def shown(name):
@@ -48,15 +59,42 @@ def git(repo, *args):
     return subprocess.run(["git"] + (["-C", repo] if repo else []) + list(args), capture_output=True)
 
 
+def host_bases(ref, repo):
+    """Merge bases of REF with the host's own branches: the checked-out one and the default one
+    (origin/HEAD, init.defaultBranch, main, master). Not HEAD itself: a detached HEAD or a branch
+    made from the agent's ref would hide all changes (review 2026-12-06)."""
+    heads = []
+    r = git(repo, "symbolic-ref", "-q", "HEAD")
+    if r.returncode == 0:
+        heads.append(r.stdout.decode().strip())
+    r = git(repo, "symbolic-ref", "-q", "refs/remotes/origin/HEAD")
+    if r.returncode == 0:
+        heads.append("refs/heads/" + r.stdout.decode().strip().rsplit("/", 1)[-1])
+    r = git(repo, "config", "init.defaultBranch")
+    heads += ["refs/heads/" + b for b in ([r.stdout.decode().strip()] if r.returncode == 0 else []) + ["main", "master"]]
+    bases = []
+    for h in dict.fromkeys(heads):
+        if git(repo, "rev-parse", "-q", "--verify", h + "^{commit}").returncode != 0:
+            continue
+        r = git(repo, "merge-base", h, ref)
+        if r.returncode == 0:
+            bases.append(r.stdout.decode().strip())
+    return bases or [git(repo, "hash-object", "-t", "tree", "/dev/null").stdout.decode().strip()]
+
+
 def changes(ref, repo):
-    """Files added/changed in REF since the merge base with HEAD (all of REF if none)."""
-    r = git(repo, "merge-base", "HEAD", ref)
-    base = r.stdout.decode().strip() if r.returncode == 0 else \
-        git(repo, "hash-object", "-t", "tree", "/dev/null").stdout.decode().strip()
-    r = git(repo, "diff", "-z", "--name-only", "--no-renames", "--diff-filter=ACM", base, ref, "--")
-    if r.returncode != 0:
-        raise SystemExit(f"check-text: git diff failed for {shown(ref)}")
-    return [f.decode("utf-8", "surrogateescape") for f in r.stdout.split(b"\0") if f]
+    """{path: new mode} of entries added/changed/type-changed in REF against the host branches
+    (union over host_bases)."""
+    out = {}
+    for base in host_bases(ref, repo):
+        r = git(repo, "diff", "-z", "--raw", "--no-renames", "--no-abbrev", "--diff-filter=ACMT", base, ref, "--")
+        if r.returncode != 0:
+            raise RuntimeError(f"git diff failed for {shown(ref)}")
+        f = r.stdout.split(b"\0")
+        for meta, path in zip(f[0::2], f[1::2]):       # ":old new oldsha newsha status" NUL path NUL
+            if meta:
+                out[path.decode("utf-8", "surrogateescape")] = meta.split()[1].decode()
+    return out
 
 
 def main(argv):
@@ -88,11 +126,13 @@ def main(argv):
             return 2
         else:
             paths.append(a)
+    modes = {}
     if ref is not None:
         if rev is not None or every or paths:
             print(__doc__, file=sys.stderr)
             return 2
-        rev, paths = ref, changes(ref, repo)
+        modes = changes(ref, repo)
+        rev, paths = ref, sorted(modes)
     if every:
         if rev is not None or paths:
             print(__doc__, file=sys.stderr)
@@ -107,7 +147,14 @@ def main(argv):
     for p in paths:
         if every and not os.path.isfile(p):
             continue                          # deleted in the working tree, or a submodule
+        if modes.get(p) in ("120000", "160000"):
+            continue                          # symlink / submodule: listed for review below
         if rev is not None:                   # "" = git index (staged content)
+            if ref is not None:
+                r = git(repo, "cat-file", "-s", f"{rev}:{p}")
+                if r.returncode == 0 and int(r.stdout) > MAX_SIZE:
+                    findings.append(f"{shown(p)}: larger than {MAX_SIZE >> 20} MB, not checked - inspect")
+                    continue
             r = git(repo, "cat-file", "blob", f"{rev}:{p}")
             if r.returncode != 0:
                 if ref is not None:           # listed by diff, so it must be readable
@@ -125,11 +172,17 @@ def main(argv):
     for f in findings:
         print(f)
     if ref is not None:
-        review = [p for p in paths if any(fnmatch.fnmatchcase(p, g) for g in REVIEW)]
-        for p in review:
-            print(f"review before merge: {shown(p)}")
+        pats = review_patterns()
+        for p in paths:
+            kind = {"120000": " (symlink)", "160000": " (submodule)"}.get(modes[p])
+            if kind or any(fnmatch.fnmatchcase(c, g) for c in p.split("/") for g in pats):
+                print(f"review before merge: {shown(p)}{kind or ''}")
     return 1 if findings else 0
 
 
 if __name__ == "__main__":
-    sys.exit(main(sys.argv[1:]))
+    try:
+        sys.exit(main(sys.argv[1:]))
+    except Exception as e:                    # not "findings": fetch must say the check did not run
+        print(f"check-text: internal error: {shown(str(e))}", file=sys.stderr)
+        sys.exit(INTERNAL)
