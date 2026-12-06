@@ -98,6 +98,7 @@ def options(args, flags, valued=()):
 
 
 TOPIC = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+MODEL = re.compile(r"[a-z0-9][a-z0-9.-]{0,63}")   # = cmd_agent in sandbox.sh
 
 
 def sandbox_agent(cwd, sbx_arg):
@@ -118,7 +119,7 @@ def sandbox_agent(cwd, sbx_arg):
 
 
 def agnt_snbx(args, mode, cwd):
-    """D-7: `agnt-snbx agent run TOPIC TASK [-C DIR]` and `agnt-snbx fetch [-C DIR]`: a fixed
+    """D-7: `agnt-snbx agent run [--model M] TOPIC TASK [-C DIR]` and `agnt-snbx fetch [-C DIR]`: a fixed
     container and user, the result only as a branch and an untrusted file (never a bare podman exec).
     D-12: agent run only into a Claude sandbox; another provider's agent gets tasks only from the
     user (D-10: no pipelines where one provider's model writes prompts for another's)."""
@@ -129,6 +130,8 @@ def agnt_snbx(args, mode, cwd):
         args, sbx_arg = args[:-2], args[-1]
     if args == ["fetch"]:
         return "allow", "agnt-snbx fetch: agent branches into sandbox-NAME/* with the X-8 checks (D-7)"
+    if len(args) == 6 and args[:3] == ["agent", "run", "--model"] and MODEL.fullmatch(args[3]):
+        args = args[:2] + args[4:]   # a cheaper model for small tasks (user 2026-12-06)
     if len(args) == 4 and args[:2] == ["agent", "run"] and TOPIC.fullmatch(args[2]) and args[3] \
             and args[3] != "-C":
         agent = sandbox_agent(cwd, sbx_arg)

@@ -106,7 +106,7 @@ with tempfile.TemporaryDirectory() as root:
     expect("ask", "cd /tmp && sandbox-task put x", mode="auto", **c)
     expect(None, "grep -n sandbox-task README.md", mode="auto", **c)
     expect("allow", "sandbox-task help", mode="default", **c)
-    # D-7: exactly `agnt-snbx agent run TOPIC TASK [-C DIR]` and `agnt-snbx fetch [-C DIR]`
+    # D-7: exactly `agnt-snbx agent run [--model M] TOPIC TASK [-C DIR]` and `agnt-snbx fetch [-C DIR]`
     # D-12: agent run only into a sandbox whose AGENT is claude (unset = claude)
     def conf(d, text):
         os.makedirs(d, exist_ok=True)
@@ -123,6 +123,19 @@ with tempfile.TemporaryDirectory() as root:
     expect("deny", "agnt-snbx agent run t1 x", mode="auto", cwd=sb_o)
     expect("ask", "agnt-snbx agent run t1 x -C " + sb_n, mode="auto", **c)
     expect("ask", "agnt-snbx agent run t1 x", mode="auto", cwd=root)
+    # --model M (user 2026-12-06): the same rules, M checked as in sandbox.sh
+    expect("allow", "agnt-snbx agent run --model haiku t1 x", mode="auto", **c)
+    expect("allow", "agnt-snbx agent run --model claude-sonnet-5-5 t1 'do x' -C " + sb_c, mode="default", **c)
+    expect("deny", "agnt-snbx agent run --model sonnet t1 x -C " + sb_o, mode="auto", **c)
+    expect("ask", "agnt-snbx agent run --model sonnet t1 x -C " + sb_n, mode="auto", **c)
+    expect("ask", "agnt-snbx agent run --model sonnet t1 x", mode="plan", **c)
+    for cmd in ("agnt-snbx agent run --model Sonnet t1 x", "agnt-snbx agent run --model 'a b' t1 x",
+                "agnt-snbx agent run --model -x t1 x", "agnt-snbx agent run --model '' t1 x",
+                "agnt-snbx agent run --model sonnet t1", "agnt-snbx agent run --model sonnet t1 a b",
+                "agnt-snbx agent run --model sonnet --model haiku t1 x", "agnt-snbx agent run t1 x --model sonnet",
+                "agnt-snbx agent run --model=sonnet t1 x", "agnt-snbx agent run --model sonnet t1 -C",
+                "agnt-snbx agent run --model " + "a" * 65 + " t1 x", "agnt-snbx agent run --model x/y t1 x"):
+        expect("ask", cmd, mode="auto", **c)
     expect("allow", "agnt-snbx fetch", mode="auto", **c)
     expect("allow", "agnt-snbx fetch -C /home/u/sandboxes/ourgame", mode="auto", **c)
     expect("ask", "agnt-snbx agent run t1 'x'", mode="plan", **c)
