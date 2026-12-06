@@ -8,6 +8,7 @@ go back to the requirement rather than silently working around it.
 **Requirement implementation status (preliminary, based on the code review of 2026-11-29; `[x]` is set only after verification against code/artifacts):**
 `[x]` implemented and verified against code; `[~]` partial/a stub exists/not fully verified;
 `[ ]` not implemented or not verified; `[!]` contradiction/blocker. When a requirement changes, the check mark is removed until it is verified again.
+**Splitting a row** (user 2026-12-06): both parts stay in the graph. The original row keeps its ID, is narrowed to the done part and gets `[x]`; the remainder becomes a new row with the next suffix (D-8c -> D-8d) and `After:` the original.
 
 ## 0. Goal, threat model, principles
 
