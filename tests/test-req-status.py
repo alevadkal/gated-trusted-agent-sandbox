@@ -232,13 +232,13 @@ with tempfile.TemporaryDirectory() as d:
     rc, o = out_of(["--graph", "--dir", d, "--root", d])
     ok(rc == 0 and "A_1" in o and "A_2" not in o, "--graph hides deferred rows")
     rc, o = out_of(["--graph", "--all", "--dir", d, "--root", d])
-    ok(rc == 0 and "A_2[\"A-2 [-] DEFERRED Later\"]" in o and "style A_2 fill:#d8cfe8" in o
+    ok(rc == 0 and "A_2[\"A-2 [-] DEFERRED Later\"]" in o and "style A_2 fill:#b39ddb" in o
        and "A_1 --> A_2" in o, f"--graph --all shows them violet, with edges ({o!r})")
     ok(out_of(["--dot", "--all", "--dir", d])[0] == 2, "--all only with the list or --graph")
     r = rs.load(d)[0]
     dotx = rs.dot(r, rs.order(r)[0])
     l2 = next(l for l in dotx.splitlines() if l.strip().startswith('"A-2" ['))
-    ok('fillcolor="#d8cfe8"' in l2 and 'tooltip="Deferred: not before the MVP"' in l2,
+    ok('fillcolor="#b39ddb"' in l2 and 'tooltip="Deferred: not before the MVP"' in l2,
        f"dot: deferred row violet, Deferred text in the tooltip ({l2})")
     ok('"A-1" -> "A-2";' in dotx and '"A-4" [' in dotx and "open 1, deferred 2." in dotx,
        "dot: deferred rows and their edges present, counted")

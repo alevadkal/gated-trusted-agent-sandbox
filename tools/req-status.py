@@ -274,7 +274,7 @@ def index_lines(d, rows):
 
 
 DOT = "deps.dot"                          # local Graphviz graph (gitignored, user 2026-12-05)
-COLOR = {"x": "\"#a8dca8\"", "~": "\"#ffe34d\"", " ": "gray90", "!": "salmon", "-": "\"#d8cfe8\""}
+COLOR = {"x": "\"#a8dca8\"", "~": "\"#ffe34d\"", " ": "gray90", "!": "salmon", "-": "\"#b39ddb\""}
 
 
 def dot(rows, seq):
@@ -399,7 +399,7 @@ def main(argv):
             label = f"{k} [{r['s']}] {'DEFERRED ' if r['s'] == '-' else ''}{r['title']}".replace('"', "'")
             print(f'  {k.replace("-", "_")}["{label}"]')
             if r["s"] == "-":
-                print(f'  style {k.replace("-", "_")} fill:#d8cfe8')
+                print(f'  style {k.replace("-", "_")} fill:#b39ddb')
             for a in deps:
                 print(f'  {a.replace("-", "_")} --> {k.replace("-", "_")}')
         return 0
