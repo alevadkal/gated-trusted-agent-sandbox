@@ -6,12 +6,14 @@
 #                           F3: a checked-out agent branch must never be installed unseen). No --link
 #                           any more (it made a checked-out agent branch live on the host at once).
 #   ./install.sh --uninstall
-# Besides ~/.agnt-snbx it creates three links and adds three hooks; nothing else is touched:
+# Besides ~/.agnt-snbx it creates three links, adds three hooks and one deny rule; nothing else is touched:
 #   ~/.local/bin/agnt-snbx          -> ~/.agnt-snbx/sandbox.sh (the installed engine, M-7)
 #   ~/.local/bin/sandbox-task       -> ~/.agnt-snbx/host/task/sandbox-task
 #   ~/.claude/skills/sandbox-task   -> ~/.agnt-snbx/host/skills/sandbox-task
 #   ~/.claude/settings.json         PreToolUse hooks task-hook (Bash), edit-scope-hook (Edit|Write|...)
-#                                   and answer-read-hook (Read|Grep|Glob: sandbox agent text, D-7)
+#                                   and answer-read-hook (Read|Grep|Glob: sandbox agent text, D-7);
+#                                   permissions.deny entry Read(~/.local/share/containers/storage/volumes/**)
+#                                   (H-7; uninstall removes exactly this entry, other entries are kept)
 # Host services are stopped; the next `./sandbox.sh up` starts them from the new copy.
 set -euo pipefail
 
@@ -34,7 +36,8 @@ link() {
 }
 unlink_ours() { [[ -L "$1" ]] && rm -- "$1" || true; }
 
-# hooks add|remove - edit only our PreToolUse entries (matched by script name); backup first.
+# hooks add|remove - edit only our PreToolUse entries (matched by script name) and our one
+# permissions.deny entry (H-7, matched exactly); backup first.
 hooks() {
     mkdir -p "$(dirname "$SETTINGS")"
     [[ -e "$SETTINGS" ]] || echo '{}' > "$SETTINGS"
@@ -55,6 +58,16 @@ if mode == "add":
                 "hooks": [{"type": "command", "command": task + "/edit-scope-hook"}]})
     pre.append({"matcher": "Read|Grep|Glob",
                 "hooks": [{"type": "command", "command": task + "/answer-read-hook"}]})
+# H-7: deny the host agent reading the sandbox volumes (agent-written text, S-15)
+DENY = "Read(~/.local/share/containers/storage/volumes/**)"
+if mode == "add":
+    deny = cfg.setdefault("permissions", {}).setdefault("deny", [])
+    if DENY not in deny:
+        deny.append(DENY)
+else:
+    deny = cfg.get("permissions", {}).get("deny")
+    if isinstance(deny, list):
+        deny[:] = [d for d in deny if d != DENY]
 tmp = path + ".tmp"
 with open(tmp, "w") as f:
     json.dump(cfg, f, indent=2)
