@@ -160,8 +160,8 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [host-package.md](host-package.md) | Host components | H-1..H-7 | `[-]` H-8 |
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4d, M-6b, M-14b, M-19c, M-2..M-7, M-12..M-20, M-22 | `[ ]` M-4e, M-6c, M-8, M-12b, M-17b, M-18b, M-19d, M-21; `[-]` M-1, M-4b, M-7b, M-9, M-10, M-11, M-19b |
-| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-5b, G-6b, G-1..G-17, G-19, G-21 | `[ ]` D-1b, G-1b, G-2b, G-4b, G-7b, G-20; `[-]` G-18 |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4e, M-4d, M-6b, M-14b, M-19c, M-19d, M-2..M-7, M-12..M-20, M-22 | `[ ]` M-6c, M-8, M-12b, M-17b, M-18b, M-21; `[-]` M-1, M-4b, M-7b, M-9, M-10, M-11, M-19b |
+| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-5b, G-6b, G-7b, G-1..G-17, G-19..G-21 | `[ ]` D-1b, G-1b, G-2b, G-4b; `[-]` G-18 |
 | [toolchain.md](toolchain.md) | Toolchain | T-7b, T-1..T-10 | `[ ]` T-6b, T-7c, T-9b |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |
@@ -213,20 +213,16 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **S-6b** iptables backend and probes of the remaining ranges ([network.md](network.md)). Left: verify the backend next to netavark; probes of 100.64/10, 169.254/16, 224/4, 240/4. Priority: 2.
 - `[ ]` **S-6c** `HOST_IPS` is a snapshot at `up` ([network.md](network.md)). Left: host addresses added after `up` (VPN, public IPv4) are reachable until the next `up` (`check` would catch it); decide on a measure or accept.
 - `[ ]` **S-10b** `ALLOW_HOST` live test ([network.md](network.md)). Left: one live test: `ALLOW_HOST` opens only the given ip:port. After: S-6b. Priority: 2.
-- `[ ]` **M-4e** Failed `new` leaves created parent directories ([sandboxes.md](sandboxes.md)). Left: `mkdir -p` creates missing parents of DIR, a refusal removes only DIR and `sandbox-out`; remove the parents it created too (low: empty directories). After: M-4c.
 - `[ ]` **M-6c** Refusals say what to do ([sandboxes.md](sandboxes.md)). Left: refusals without what-to-do: `./install.sh`, `./sandbox.sh up` hints from a sandbox directory, `compose.yaml` "run via ./sandbox.sh up"; the re-point prompt dies silently at EOF; the copied-directory refusal does not list state and volumes.
 - `[ ]` **M-8** Image contract ([sandboxes.md](sandboxes.md)). Left: the contract written as the engine's own document (from the audit) and `check` verifying it.
 - `[ ]` **M-12b** Own Weston/pulse per sandbox in `display`, live ([sandboxes.md](sandboxes.md)). Left: live: two sandboxes in `display` at once (two windows, two pulse instances with their D-Bus names, `down` of one keeps the other) - `podman-live.sh --display` while a working sandbox is in `display`, at the desk. Priority: 2.
 - `[ ]` **M-17b** Rows still stale after the M-5 names ([sandboxes.md](sandboxes.md)). Left: N-1 (first launch without `install.sh` and `agnt-snbx new`), N-2 (command list without `new`, `list`, `rm`, `gate`), G-9 (the M-14 limit: under keep-id the owner check cannot tell sandboxes apart), X-12/X-13 (`agnt-snbx-task` program name next to `sandbox-task`), open.md (old container and volume names, `sandbox.sh` wording); re-check the other rows M-17 listed when their area changes.
 - `[ ]` **M-18b** The user's `ask` rule for `agnt-snbx root` ([sandboxes.md](sandboxes.md)). Left: the user's `ask` rule `Bash(agnt-snbx root:*)` in `~/.claude/settings.json` (a second layer; not edited by agents). Priority: 2.
-- `[ ]` **M-19d** Other weak spots of the tests ([sandboxes.md](sandboxes.md)). Left: `test-sandbox-dir.py` "dev before netguard" passes when the call is missing (`find` = -1); no offline test of `write_vars`, `-C` with spaces, VS Code profile removal. After: M-19c.
 - `[ ]` **M-21** Terms and structure cleanup ([sandboxes.md](sandboxes.md)). Left: rename in requirements and code; split `sandbox.sh` when step 4 lands.
 - `[ ]` **D-1b** `check` for NOSETENV, empty `env_keep` and the locked root p ([sudo-gate.md](sudo-gate.md)). Left: add checks for NOSETENV/empty env_keep (`sudo -l`) and a locked root password.
 - `[ ]` **G-1b** Checks of the gate plugin's environment and entry points ([sudo-gate.md](sudo-gate.md)). Left: checks: caller's PYTHONPATH/PYTHONHOME ignored, `sudo -l`/`-v` do not reach the plugin; drop the pam_exec fallback text.
 - `[ ]` **G-2b** A real parent chain in `gate show`, live ([sudo-gate.md](sudo-gate.md)). Left: a live look at a real chain in the console (`gate show`). Priority: 2.
 - `[ ]` **G-4b** N-4 on a rebuilt image; the PAM config hash ([sudo-gate.md](sudo-gate.md)). Left: live N-4 run on the rebuilt image showing plugin/sudoers/sudo.conf/managed settings unmodified; decide on the PAM config hash. After: N-8b. Priority: 2.
-- `[ ]` **G-7b** Checks of the other deny hints and the `.denied` format ([sudo-gate.md](sudo-gate.md)). Left: check of timeout and gate-error hints and the `.denied` format; test that HINTS match the requirement text. After: G-6b.
-- `[ ]` **G-20** Root-capable programs in the image are auto-denied ([sudo-gate.md](sudo-gate.md)). Left: the G-3 denylist misses root shells and command runners present in the image: `sudo tmux`; also `rsync -e`, `ssh -o ProxyCommand`, `gcc -wrapper`, `rpm --eval`, `tar --to-command` (G-3 accepts the list as incomplete; the human is the last line).
 - `[ ]` **T-6b** Shader-language extension for VS Code ([toolchain.md](toolchain.md)). Left: add a shader-language extension to the attached config (choose the extension ID).
 - `[ ]` **T-7c** Two interactive agents in tmux windows ([toolchain.md](toolchain.md)). Left: one recorded run of two agents started by hand in parallel worktrees and tmux windows (not `agent run`). After: T-7b, L-4b.
 - `[ ]` **T-9b** Build cache under Podman: reset command and timing ([toolchain.md](toolchain.md)). Left: the command to reset the buildah cache mounts (to verify); rebuild timing under Podman. After: N-8b. Priority: 2.
