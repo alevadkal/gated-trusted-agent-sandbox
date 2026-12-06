@@ -76,8 +76,9 @@ any other agent working on this repo.
   are marked `[to verify]`.
 - **Hallucinations are not added to the requirements.** If verification does not confirm a fact, the
   requirements record only the verified conclusion or an open question `[to verify]`.
-- **Decision history**: significant changes to requirements are reflected in the decision
-  history/open questions section of the requirements document, with the date and the reason.
+- **Decision history**: `history.md` gets only decisions (the user's, design reversals) with the
+  date and the reason; routine progress (steps, live runs, renames) is not recorded there - the git
+  log has it (user 2026-12-06).
 
 - **No lost requirements (N-7).** Every row that is not `[x]` has `Left:` (what is missing, or
   `deferred (open.md)`) and, if it waits for others, `After: ID, ...`. After editing requirements:

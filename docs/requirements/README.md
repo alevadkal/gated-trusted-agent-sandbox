@@ -41,6 +41,51 @@ What we protect, by priority:
 - **Recovery**: "rebuild the container" does not cure volumes (`/work`, `/home/dev` without `nosuid`, survive a rebuild together with implants in `~/.bashrc`, `~/.claude/`, `~/.config/opencode`/OpenCode XDG data **[to verify]**, `.git/hooks`, setuid files). Full recovery = `sandbox.sh reset --all`.
 - **Host DoS**: `dev` can fill the shared tmpfs `/run/user/1000` via the gate directory; S-4 limits CPU/RAM/pids.
 
+**Two modes (user's decision 2026-12-06, after the architecture review below).** The engine serves
+any agent (Claude Code, OpenCode, others: "quacks, flies and swims, each moderately"), so the
+boundary is the container, not a feature of one agent. One sandbox = one agent (Claude and
+OpenCode in different sandboxes, D-10).
+- **Normal mode** - a task on our own code ("do this", often only "read and tell me"); the goal is
+  that nothing inside needs a confirmation. The agent is not an adversary; the risks are its
+  mistakes and an occasional injection from what it reads. Needed and enough: a copy in, the
+  result back as a branch or files (no host mounts, already so); no host secrets in the sandbox;
+  no access to the host and the LAN (netguard), the internet open; a review of returned code
+  before it runs on the host. Root inside a rootless container gives nothing on the host, so in
+  this mode `sudo` inside is free: **no gate**.
+- **Strict mode** - foreign code or untrusted sources (`sandbox-task`, a foreign repo, untrusted
+  mode): everything as above plus the gate, the integrity checks (N-4) and the extra pull checks.
+- **The internet** (user 2026-12-06: "the paranoia is understood, but only partly"): it cannot be
+  switched off - the agent reaches its model over it. Its two risks are code leaving (nothing to
+  lose: this repo is public; a closed project should get a strict sandbox) and an injection from a
+  page that makes the agent return harmful code (stopped by the review, not by the network). An
+  allowlist (model API and package registries only, via a proxy) stays an option for strict mode.
+- **System development** (this repo: its code later runs on the host as the user - hooks, gate,
+  `install.sh`): the review before `./install.sh` is the real barrier; `fetch` must flag branches
+  that touch `host/`, `install.sh`, `container/sudo` (finding 1 below). Ordinary development (a
+  game, libraries) needs nothing beyond normal mode; building and running inside the container
+  (profile `display`) avoids running agent code on the host at all.
+
+**Architecture review 2026-12-06** (Claude Opus, read-only, asked to be blunt; findings and what we
+decided, with the reason; "proposed" = not decided by the user yet):
+
+| # | Finding | Decision and why |
+|---|---|---|
+| 1 | Critical: sandbox agents can edit the host's security code (`host/task/task-hook`, gate daemon, `install.sh`); `install.sh` copies the working tree (dirty, any branch), `--link` makes a checked-out agent branch live at once | Proposed: `fetch` flags branches touching `host/`, `install.sh`, `container/sudo` loudly; `install.sh` refuses a dirty tree (or asks); `--link` stays for debugging with a warning. Why: for system development the review before install is the only barrier, so it must be pointed at the dangerous files. |
+| 2 | High: the gate (about 835 lines + 930 test lines) guards root inside a rootless container, a low-value asset; N-4 runs inside the box it checks; the denylist misses `sed`, `tar --to-command`, rpm scriptlets, `chmod u+s` | Decided (user 2026-12-06): two modes above, no gate in normal mode; the gate stays for strict mode. The denylist gaps are known (S9); an allowlist only if the gate is ever extended. |
+| 3 | High: the task container is shared, persistent and online; `sandbox-task put` is auto-allowed for any file outside a 22-pattern denylist (`credentials.json`, `*.tfstate`, `kubeconfig` pass); a planted `~/.bashrc` can fake `run` output for another project | Proposed: `put` always asks (copying into an online box is egress, not an edit); a fresh task container per task or `task reset` between projects. |
+| 4 | High: host git/rsync talk live to container `git upload-pack` / `rsync --server` that the agent can replace; `fetch` has no `fsckObjects` | Proposed: `transfer.fsckObjects` in `fetch` now (one line); later a "dead" transfer (`git bundle`, tar with a safe extract) instead of live protocols, which also drops rsync. Why not more urgent: the host parses the data either way; the known rsync server-side CVEs are fixed by the rsync >= 3.4 requirement; submodules are not fetched. |
+| 5 | High: noVNC on host loopback is an origin the agent controls (it owns the netns, can replace websockify); `x11vnc -nopw` | Open (S10, live check). Option: drop noVNC (screenshots via `agnt-snbx-capture`, windows via the `display` profile). |
+| 6 | Medium-high: the gate exchange lives in `/run/user/1000` (a full tmpfs breaks the whole desktop; logout wipes it, hence the stale-bind logic) | Open. With no gate in normal mode most sandboxes stop using it; strict mode: a size-capped directory or a socket. |
+| 7 | Medium: netguard is a denylist from a snapshot (`HOST_IPS` at `up`, S11) | Accepted for now (a new host address is reachable until the next `up`); see "the internet" above. |
+| 8 | Medium: host hooks are text matching; README overclaims ("edits outside the project always ask" - `sed -i` via Bash is not seen; `curl --unix-socket` to the podman socket is not caught) | Proposed: README calls them speed bumps against accidents, not a boundary; the real fix is the host agent under a separate user (open.md). |
+| 9 | Medium: `/dev/dri/renderD128` and `PERFMON` in the base compose, so also in `headless` | Proposed: move them to the `display` profile (kernel escape is outside the model, so exposing less is the cheap measure). |
+| 10 | High (process): infrastructure instead of the product; 145 IDs, `req-status` with priorities, graph, coverage; a long history of reviews | Partly agreed (user 2026-12-06): `history.md` keeps only decisions (routine progress is in git log), long narrative leaves the rows. Not agreed: the graph stays - it shows progress at a glance (the reviewer judged by tool size, not by use). The repo is the engine; the game is a separate project (the reviewer read "ourgame" as the game). |
+| 11 | Medium: `[x]` is not "verified": 104 rows have no test or reason (N-11); no adversarial run | Known debt (N-11). A red team only in a throwaway VM (open.md). |
+| 12 | Medium: security properties are checked from inside the attacked box | Proposed: an outside-in check on `up` (netguard rules read from outside, probes from a fresh container in the netns, `podman inspect` of mounts). |
+| 13 | Medium: accepted code is built on the host at all | For ordinary projects: build and run in the container (`display`); a recommendation, not a rule. |
+| 14 | Medium: fragile on logout/reboot/upgrade (transient units die at logout, `install.sh` stops all gates, manual uninstall, many rules to remember) | Open. Fewer gates (normal mode) removes most of it; Quadlet/template units later. |
+| 15 | Low-medium: too many layers (bash CLI, compose via the podman socket, own conf parser, python daemons) | Open; no rewrite now. |
+
 **Host change principle:** nothing is installed into the host system by the environment (user's decision 2026-12-05, H-1; until then RPM `agnt-snbx-host`). The host side runs from `~/.agnt-snbx` (a copy of `host/` made by `./install.sh`, or a link while debugging) as transient `systemd --user` units; dependencies are ordinary distro packages. Outside the repo the host has only: `~/.agnt-snbx` (H-1), the sandbox directories the user creates (M-4) and their registry `~/.config/agnt-snbx/sandboxes/NAME` (M-6), the optional `~/.config/agnt-snbx/task.conf`, `~/.config/agnt-snbx-vscode/sandboxes/NAME` (S-11), the `~/.local/bin/agnt-snbx`, `~/.local/bin/sandbox-task` and `~/.claude/skills/sandbox-task` links and two hooks in `~/.claude/settings.json` (H-3, all put and removed by `install.sh`), runtime directories in `$XDG_RUNTIME_DIR` (disappear by themselves), Podman images/volumes/networks `agnt-snbx*` (rootless, in the user's containers storage).
 
 ## Host facts (2026-11-28)
