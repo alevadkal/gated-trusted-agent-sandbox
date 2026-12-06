@@ -1,6 +1,7 @@
 # /etc/sudoers of the agnt-snbx-dev image (D-1). Fully our own: the Tumbleweed default
 # (/usr/etc/sudoers with targetpw and ALL ALL=(ALL) ALL) is not used.
-# Every call additionally goes through the sudo gate (approval plugin, /etc/sudo.conf).
+# In MODE=strict every call also goes through the sudo gate (approval plugin, /etc/sudo.conf);
+# in MODE=normal the plugin sees the gate-off mount and accepts (README section 0 "Two modes").
 Defaults env_reset
 Defaults secure_path="/usr/local/sbin:/usr/local/bin:/usr/sbin:/usr/bin:/sbin:/bin"
 Defaults use_pty
