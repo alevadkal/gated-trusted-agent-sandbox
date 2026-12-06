@@ -59,6 +59,13 @@ ok(eff["A-2"] == 1 and eff["A-1"] == 3, "priority inherited by the row it waits 
 ok([k for k, _ in seq] == ["A-2", "A-3", "A-4", "A-1"], f"order: priority first, After kept ({seq})")
 rows, errs, _ = run({"a.md": "| [ ] | A-1 | **T** Left: x. Priority: 5 |\n"})
 ok(any("Priority: 5" in e for e in errs), "unknown priority reported")
+rows, errs, (seq, cyc) = run({"a.md": "| [ ] | A-1 | **B** Left: x. |\n| [ ] | A-2 | **T** Left: y. After: A-1. Priority: 1 |\n"
+                                      "| [ ] | A-3 | **H** Left: z. Priority: 2 |\n| [ ] | A-4 | **N** Left: w. |\n"})
+dx = rs.dot(rows, seq)
+line = {k: next(l for l in dx.splitlines() if l.strip().startswith(f'"{k}" [')) for k in rows}
+ok('color="#d00000", penwidth=4' in line["A-1"] and 'color="#d00000", penwidth=4' in line["A-2"]
+   and 'color="#1f5fd0", penwidth=3' in line["A-3"] and "penwidth" not in line["A-4"],
+   "dot: border by effective priority (thick red 1, thick blue 2, normal thin)")
 
 rows, errs, _ = run({"a.md": "| [ ] | A-1 | **T** each row gets `Left:` and `After: A-9`. Left: real. |\n"})
 ok(rows["A-1"]["left"] == "real" and rows["A-1"]["after"] == [], "Left:/After: in backticks are mentions, not fields")

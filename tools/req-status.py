@@ -261,7 +261,10 @@ def dot(rows, seq):
            '  rankdir=LR; node [shape=box, style="rounded,filled", fontsize=10];',
            "  label=" + q(f"Requirements: {len(rows)}, done {nd}, open {len(rows) - nd}.",
                           "Green [x] done, yellow [~] partial, gray [ ] not done, red [!] blocked.",
+                          "Border by effective priority: thick red 1 very high (single agent in a sandbox),",
+                          "thick blue 2 high (needs the host), thin black normal.",
                           "Arrow A -> B: A must be done first. Hover a box: what is left.") + ";"]
+    eff = effective(rows)
     keys = [k for k, _ in seq] + sorted(k for k in rows if rows[k]["s"] == "x")
     files = {}
     for k in keys:
@@ -271,7 +274,8 @@ def dot(rows, seq):
         for k in ks:
             r = rows[k]
             tip = "done" if r["s"] == "x" else "Left: " + (r["left"] or "?")
-            out.append(f"    {q(k)} [label={q(k, *wrap(r['title']))}, fillcolor={COLOR[r['s']]}, "
+            border = {1: ', color="#d00000", penwidth=4', 2: ', color="#1f5fd0", penwidth=3'}.get(eff.get(k), "")
+            out.append(f"    {q(k)} [label={q(k, *wrap(r['title']))}, fillcolor={COLOR[r['s']]}{border}, "
                        f"tooltip={q(tip)}];")
         out.append("  }")
     for k in keys:
