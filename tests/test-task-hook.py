@@ -132,6 +132,19 @@ with tempfile.TemporaryDirectory() as root:
                 "agnt-snbx agent run t1 x | sh", "env agnt-snbx fetch", "agnt-snbx -C /x fetch"):
         expect("ask", cmd, mode="auto", **c)
     expect(None, "sandbox-task help x", **c)
+    # D-7 answers (user 2026-12-06): sandbox agent text only via the sandbox-answer-reader subagent
+    for cmd in ("cat sandbox-out/agent-t1-20261206-120000.txt", "head -5 ~/sb/sandbox-out/fetch-1.txt",
+                "grep -r x /home/u/sb/sandbox-out/agent-x.txt", "less sandbox-out/agent-*",
+                "cd /x && cat sandbox-out/fetch-2.txt", "sudo cat sandbox-out/agent-a.txt",
+                "docker cp sandbox-out/agent-a.txt c:/", "sandbox-task put sandbox-out/agent-a.txt",
+                "agnt-snbx fetch; cat sandbox-out/fetch-1.txt", "agnt-snbx root sandbox-out/agent-x",
+                "python3 -c 'print(open(\"sandbox-out/agent-a.txt\").read())'"):
+        for mode in ("auto", "default", "bypassPermissions"):
+            expect("deny", cmd, mode=mode, **c)
+    expect("allow", "agnt-snbx agent run t1 'summarize sandbox-out/agent-old.txt'", mode="auto", **c)
+    expect("deny", "agnt-snbx agent run t1 'see sandbox-out/agent-old.txt'", mode="plan", **c)  # not decided above
+    expect(None, "ls sandbox-out", mode="auto", **c)
+    expect(None, "ls -la sandbox-out/", mode="auto", **c)
     # other tools / garbage
     expect(None, "ls -la", **c)
     expect(None, "sandbox-task", **c)
