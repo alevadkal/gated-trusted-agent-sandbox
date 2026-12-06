@@ -155,12 +155,12 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-12b, S-13b |
 | [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-9, N-11 | `[ ]` N-2c, N-3b, N-8b, N-8c, N-10, N-12, N-11b |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4..P-6 | `[ ]` P-2, P-3, P-5b, P-6b |
-| [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-1..X-15 | `[ ]` X-6c, X-9b, X-14b, X-15b, X-16 |
+| [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-6c, X-1..X-15 | `[ ]` X-9b, X-14b, X-15b, X-16 |
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-6b, M-14b, M-19c, M-2..M-7, M-12..M-20, M-22 | `[ ]` M-1, M-4b, M-4c, M-4d, M-6c, M-7b, M-8, M-9, M-10, M-11, M-12b, M-17b, M-18b, M-19b, M-19d, M-21 |
-| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-6b, G-1..G-17, G-19, G-21 | `[ ]` D-1b, G-1b, G-2b, G-4b, G-5b, G-7b, G-18, G-20 |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-6b, M-14b, M-19c, M-2..M-7, M-12..M-20, M-22 | `[ ]` M-1, M-4b, M-4e, M-4d, M-6c, M-7b, M-8, M-9, M-10, M-11, M-12b, M-17b, M-18b, M-19b, M-19d, M-21 |
+| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-5b, G-6b, G-1..G-17, G-19, G-21 | `[ ]` D-1b, G-1b, G-2b, G-4b, G-7b, G-18, G-20 |
 | [toolchain.md](toolchain.md) | Toolchain | T-7b, T-1..T-10 | `[ ]` T-6b, T-7c, T-9b |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |
@@ -203,7 +203,6 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **P-3** X-only clients (if needed): rootful Xwayland inside the cont ([display.md](display.md)). Left: deferred (open.md): Xwayland inside the container if needed.
 - `[ ]` **P-5b** Gamepads ([display.md](display.md)). Left: deferred (open.md: `devices:` mechanism).
 - `[ ]` **P-6b** Task container commands live ([display.md](display.md)). Left: live `task down|shell|reset`, `put-files --task` (X-11) and `pull-files --task` (X-6), the task pids limit. Priority: 2.
-- `[ ]` **X-6c** `pull-files` tests ([exchange.md](exchange.md)). Left: test the path charset check and `go-w`; a version check for rsync >= 3.4; an offline test of the exclusion refusal (the stub podman has no running container); the `--task` variant live: P-6b.
 - `[ ]` **X-9b** `reset` and `reset --all` live ([exchange.md](exchange.md)). Left: live `init` -> `reset` (fetch first, volume recreated) -> `reset --all`. Priority: 2.
 - `[ ]` **X-14b** The installed engine reads the shared pull-exclude list ([exchange.md](exchange.md)). Left: the installed copy reads `host/task/pull-exclude` after `./install.sh`. Priority: 2.
 - `[ ]` **X-15b** `sandbox-task` help after Podman; system packages in task ([exchange.md](exchange.md)). Left: confirm `sandbox-task help`/skill text after Podman; decide on system dependencies in task (root in task / packages in the image / as is; `--allow-root`, open.md) -- user's decision. Priority: 2.
@@ -215,7 +214,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **S-10b** `ALLOW_HOST` live test ([network.md](network.md)). Left: one live test: `ALLOW_HOST` opens only the given ip:port. After: S-6b. Priority: 2.
 - `[ ]` **M-1** Terms ([sandboxes.md](sandboxes.md)). Left: terms used consistently in code and docs once the M-17 rewrites are done. After: M-17b, M-21.
 - `[ ]` **M-4b** `--recipe` / `RECIPE` ([sandboxes.md](sandboxes.md)). Left: `RECIPE`/`--recipe` (M-21, M-8..M-10). After: M-21, M-10.
-- `[ ]` **M-4c** Failed `new` cleanup and leftover-volume warning ([sandboxes.md](sandboxes.md)). Left: a failed `new` leaves created parent directories and removes a pre-existing empty one; `new` does not warn about leftover `agnt-snbx-NAME-*` volumes (a lost registry entry -> silent inheritance of agent logins).
+- `[ ]` **M-4e** Failed `new` leaves created parent directories ([sandboxes.md](sandboxes.md)). Left: `mkdir -p` creates missing parents of DIR, a refusal removes only DIR and `sandbox-out`; remove the parents it created too (low: empty directories). After: M-4c.
 - `[ ]` **M-4d** Stale docs ([sandboxes.md](sandboxes.md)). Left: sandboxes.md header "nothing implemented yet"; M-4 key list (`VNC_PORT`, `GATE_UI`, `ENVIRONMENT`); M-5 `AGNT_SNBX_NAME` override and "until M-4"; M-1 `GAME_REPO`; README noVNC port 6080 only; X-12/README `put` exclusion list without `agnt-snbx.conf`/`compose.vars`; L-5 "only `up display`"; G-17 `[x]` rests on the frozen gate-console-only.sh run: check each against the code and fix what is still stale.
 - `[ ]` **M-6c** Refusals say what to do ([sandboxes.md](sandboxes.md)). Left: refusals without what-to-do: `./install.sh`, `./sandbox.sh up` hints from a sandbox directory, `compose.yaml` "run via ./sandbox.sh up"; the re-point prompt dies silently at EOF; the copied-directory refusal does not list state and volumes.
 - `[ ]` **M-7b** Environment/recipe column in `list` ([sandboxes.md](sandboxes.md)). Left: the environment/recipe column of `list` (M-21). After: M-4b.
@@ -233,7 +232,6 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **G-1b** Checks of the gate plugin's environment and entry points ([sudo-gate.md](sudo-gate.md)). Left: checks: caller's PYTHONPATH/PYTHONHOME ignored, `sudo -l`/`-v` do not reach the plugin; drop the pam_exec fallback text.
 - `[ ]` **G-2b** A real parent chain in `gate show`, live ([sudo-gate.md](sudo-gate.md)). Left: a live look at a real chain in the console (`gate show`). Priority: 2.
 - `[ ]` **G-4b** N-4 on a rebuilt image; the PAM config hash ([sudo-gate.md](sudo-gate.md)). Left: live N-4 run on the rebuilt image showing plugin/sudoers/sudo.conf/managed settings unmodified; decide on the PAM config hash. After: N-8b. Priority: 2.
-- `[ ]` **G-5b** Offline test of gate request writing ([sudo-gate.md](sudo-gate.md)). Left: offline test of request writing (O_EXCL/O_NOFOLLOW, rename, 128-bit nonce, printable reason from user_env).
 - `[ ]` **G-7b** Checks of the other deny hints and the `.denied` format ([sudo-gate.md](sudo-gate.md)). Left: check of timeout and gate-error hints and the `.denied` format; test that HINTS match the requirement text. After: G-6b.
 - `[ ]` **G-18** Agent reviewers - architecture only, not implemented ([sudo-gate.md](sudo-gate.md)). Left: deferred (open.md): scanner/decider agents later; keep the hooks (`show --json` untrusted, `by` field).
 - `[ ]` **G-20** Root-capable programs in the image are auto-denied ([sudo-gate.md](sudo-gate.md)). Left: the G-3 denylist misses root shells and command runners present in the image: `sudo tmux`; also `rsync -e`, `ssh -o ProxyCommand`, `gcc -wrapper`, `rpm --eval`, `tar --to-command` (G-3 accepts the list as incomplete; the human is the last line).
