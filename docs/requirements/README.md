@@ -161,7 +161,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
 | [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-6b, M-14b, M-19c, M-2..M-7, M-12..M-20, M-22 | `[ ]` M-1, M-4b, M-4c, M-4d, M-6c, M-7b, M-8, M-9, M-10, M-11, M-12b, M-17b, M-18b, M-19b, M-19d, M-21 |
 | [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-6b, G-1..G-17, G-19, G-21 | `[ ]` D-1b, G-1b, G-2b, G-4b, G-5b, G-7b, G-18, G-20 |
-| [toolchain.md](toolchain.md) | Toolchain | T-1..T-10 | `[ ]` T-6b, T-7b, T-9b |
+| [toolchain.md](toolchain.md) | Toolchain | T-7b, T-1..T-10 | `[ ]` T-6b, T-7c, T-9b |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |
 | [open.md](open.md) | Open questions, deferred, ideas |  |  |
@@ -238,7 +238,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **G-18** Agent reviewers - architecture only, not implemented ([sudo-gate.md](sudo-gate.md)). Left: deferred (open.md): scanner/decider agents later; keep the hooks (`show --json` untrusted, `by` field).
 - `[ ]` **G-20** Root-capable programs in the image are auto-denied ([sudo-gate.md](sudo-gate.md)). Left: the G-3 denylist misses root shells and command runners present in the image: `sudo tmux`; also `rsync -e`, `ssh -o ProxyCommand`, `gcc -wrapper`, `rpm --eval`, `tar --to-command` (G-3 accepts the list as incomplete; the human is the last line).
 - `[ ]` **T-6b** Shader-language extension for VS Code ([toolchain.md](toolchain.md)). Left: add a shader-language extension to the attached config (choose the extension ID).
-- `[ ]` **T-7b** Two agents in parallel worktrees, recorded ([toolchain.md](toolchain.md)). Left: one recorded run of two agents in parallel worktrees and tmux windows. After: L-4b.
+- `[ ]` **T-7c** Two interactive agents in tmux windows ([toolchain.md](toolchain.md)). Left: one recorded run of two agents started by hand in parallel worktrees and tmux windows (not `agent run`). After: T-7b, L-4b.
 - `[ ]` **T-9b** Build cache under Podman: reset command and timing ([toolchain.md](toolchain.md)). Left: the command to reset the buildah cache mounts (to verify); rebuild timing under Podman. After: N-8b. Priority: 2.
 - `[ ]` **V-3** The main work scenario ([vscode.md](vscode.md)). Left: README Scenarios: VS Code inside the container as the first row; orchestration from the host as the second. After: D-7.
 <!-- /index -->
