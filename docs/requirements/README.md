@@ -109,10 +109,10 @@ decided, with the reason; "proposed" = not decided by the user yet):
 | File | Subsystem | Done `[x]` | Open (each listed) |
 |---|---|---|---|
 | [agent-observability.md](agent-observability.md) | Observability for the agent: picture and sound | OB-1..OB-11 | `[ ]` OB-4b |
-| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-5..D-10, D-12, O-1..O-4, O-6 | `[ ]` D-8b, D-9b, D-10b, D-11, O-1b, O-2b, O-3b, O-4b, O-5, O-6b, O-7, O-8 |
+| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-5..D-10, D-12, O-1..O-4, O-6 | `[ ]` D-8c, D-9b, D-10b, D-11, O-1b, O-2b, O-3b, O-4b, O-5, O-6b, O-7, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-3 | `[ ]` A-3b, A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-13 | `[ ]` S-14, S-12b, S-13b |
-| [checks.md](checks.md) | Non-functional requirements and checks | N-1..N-9, N-11 | `[ ]` N-2b, N-3b, N-8b, N-8c, N-10, N-11b |
+| [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-9, N-11 | `[ ]` N-2c, N-3b, N-8b, N-8c, N-10, N-11b |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4..P-6 | `[ ]` P-2, P-3, P-5b, P-6b |
 | [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-1..X-15 | `[ ]` X-6c, X-9b, X-14b, X-15b |
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
@@ -129,13 +129,13 @@ decided, with the reason; "proposed" = not decided by the user yet):
 `tools/req-status.py`): 1 very high - to run a single agent in a sandbox; 2 high - needs the host.
 
 - 1 very high: none
-- 2 high: D-9b, G-2b, G-6b, L-5b, M-12b, M-14b, M-18b, N-2b, N-8b, G-4b, N-8c, A-3b, N-3b, O-1b, O-4b (via After), D-10b, P-6b, S-14, S-6b, S-10b, T-9b, X-14b, X-15b, X-9b
+- 2 high: D-9b, G-2b, G-6b, L-5b, M-12b, M-14b, M-18b, N-2c, N-8b, G-4b, N-8c, A-3b, N-3b, O-1b, O-4b (via After), D-10b, P-6b, S-14, S-6b, S-10b, T-9b, X-14b, X-15b, X-9b
 
 **Open requirements** (ID, what it is, what is left; dependency order and graph:
 `tools/req-status.py`; local Graphviz graph: `tools/req-status.py --dot`):
 
 - `[ ]` **OB-4b** renderdoc frame capture ([agent-observability.md](agent-observability.md)). Left: renderdoc frame capture unsolved (the Tumbleweed build has no Vulkan on Wayland, no keyboard-less capture trigger); decide an X11/Xvfb path or accept apitrace.
-- `[ ]` **D-8b** End-to-end host -> sandbox -> result cycle under Podman ([agents.md](agents.md)). Left: inner-agent half and end-to-end host -> sandbox -> result cycle under Podman. After: X-6c, P-6b.
+- `[ ]` **D-8c** End-to-end cycle with files ([agents.md](agents.md)). Left: a result taken out as files (`pull-files`) and the task container leg under Podman. After: X-6c, P-6b.
 - `[ ]` **D-9b** Fresh-session test of the renamed `sandbox-task` skill ([agents.md](agents.md)). Left: repeat the fresh-session test with the renamed `sandbox-task` skill: it is picked up in a new session and invoked for a suitable task. Priority: 2.
 - `[ ]` **D-10b** Provider warning in the rebuilt image and sessions ([agents.md](agents.md)). Left: after the image rebuild, check the warning text is in managed memory/OpenCode instructions and loaded into the sessions. After: O-4b. Priority: 2.
 - `[ ]` **D-11** More harnesses ([agents.md](agents.md)). Left: which harnesses (the user's choice), their adapters. After: M-11.
@@ -152,7 +152,7 @@ decided, with the reason; "proposed" = not decided by the user yet):
 - `[ ]` **S-14** noVNC page can be replaced by dev ([boundary.md](boundary.md)). Left: `dev` owns port 6080 in its netns, so it can serve its own page instead of noVNC; opened in the user's browser at `127.0.0.1:PORT`, that page can reach other sandboxes' noVNC (no Origin check) and host loopback services; check live and decide on a measure. Priority: 2.
 - `[ ]` **S-12b** More credential checks in `check`, with VS Code attached ([boundary.md](boundary.md)). Left: add to `check-sandbox.sh` (open.md Checks): `ssh-add -l` -> no agent, no host keys in `gpg -K`, `~/.docker/config.json` without `credsStore`/`credHelpers`/`auths`; run `check` live with VS Code attached.
 - `[ ]` **S-13b** Token scan in `check` ([boundary.md](boundary.md)). Left: add a token scan to `check` (`~/.git-credentials`, `gh/hosts.yml`, `.npmrc`, `.pypirc`, `GH_TOKEN`/`GITHUB_TOKEN`...).
-- `[ ]` **N-2b** Interactive commands live under Podman ([checks.md](checks.md)). Left: live `shell` (S-1), `root`, `code` (`reset`: X-9b). Priority: 2.
+- `[ ]` **N-2c** `code` live under Podman ([checks.md](checks.md)). Left: live `code` (`reset`: X-9b). Priority: 2.
 - `[ ]` **N-3b** `check` in `display`; console run log ([checks.md](checks.md)). Left: these `display` clauses in a `--display` run; keep a log of the console run (`gate-console.sh`). After: N-8c. Priority: 2.
 - `[ ]` **N-8b** Non-cached rebuild run of the live pass ([checks.md](checks.md)). Left: `tests/manual/podman-live.sh` after a non-cached image rebuild; save the full run output in the log dir. Priority: 2.
 - `[ ]` **N-8c** `--display` run of the live pass ([checks.md](checks.md)). Left: `tests/manual/podman-live.sh --display` (N-3b, A-3b); save the full run output in the log dir. Priority: 2.
