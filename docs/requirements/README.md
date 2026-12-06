@@ -71,8 +71,8 @@ What we protect, by priority:
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
 | [layout.md](layout.md) | Composition and layout | L-1..L-3, L-6 | `[~]` L-4, L-5 |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-7..S-9 | `[~]` S-6, S-10 |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-5, M-15..M-16 | `[~]` M-3, M-4, M-6, M-7, M-12, M-13, M-14, M-18, M-19; `[ ]` M-1, M-2, M-8, M-9, M-10, M-11, M-17, M-20, M-21, M-22 |
-| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2..D-3, G-3, G-9..G-15, G-17 | `[~]` D-1, D-4, G-1, G-2, G-4, G-5, G-6, G-7, G-8, G-16, G-19; `[ ]` G-18 |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-5, M-13, M-15..M-16 | `[~]` M-3, M-4, M-6, M-7, M-12, M-14, M-18, M-19; `[ ]` M-1, M-2, M-8, M-9, M-10, M-11, M-17, M-20, M-21, M-22 |
+| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2..D-3, G-3, G-9..G-17, G-19 | `[~]` D-1, D-4, G-1, G-2, G-4, G-5, G-6, G-7, G-8; `[ ]` G-18 |
 | [toolchain.md](toolchain.md) | Toolchain | T-1..T-5, T-8, T-10 | `[~]` T-6, T-7, T-9 |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |
@@ -133,7 +133,6 @@ What we protect, by priority:
 - `[ ]` **M-10** Where environments live and how images are built ([sandboxes.md](sandboxes.md)). Left: `environments/tumbleweed`, engine-appended final stage (gate parts, hints, harden), image tags, task image on the same final stage. After: M-8.
 - `[ ]` **M-11** Agent harnesses are pluggable ([sandboxes.md](sandboxes.md)). Left: harness adapter boundary; harness checks from the adapter. After: M-8.
 - `[~]` **M-12** Several sandboxes up at the same time, in the unprivileged ` ([sandboxes.md](sandboxes.md)). Left: review 2026-12-06 (M-22): `down` of any sandbox stops the shared Weston/pulse (C2); `up` writes `PROFILE`/`compose.vars` before validating (C7). After: M-5, M-13.
-- `[~]` **M-13** Gate per sandbox ([sandboxes.md](sandboxes.md)). Left: live run of `tests/manual/gate-console.sh` (G-19). After: M-4, M-7.
 - `[~]` **M-14** Isolation between sandboxes ([sandboxes.md](sandboxes.md)). Left: review 2026-12-06 (M-22): quoted `VNC_WEB_PORT` makes the probe vacuous (C4); the live test does not assert the address probe or a positive control (C5); noVNC page served by dev can reach other sandboxes through the user's browser (S10, to check live). After: M-12.
 - `[ ]` **M-17** Rows of other files to rewrite ([sandboxes.md](sandboxes.md)). Left: the other listed rows, as each step lands. After: M-16.
 - `[~]` **M-18** Host agent hooks ([sandboxes.md](sandboxes.md)). Left: the user's `ask` rule `Bash(agnt-snbx root:*)` in `~/.claude/settings.json` (a second layer; not edited by agents). After: M-7.
@@ -150,9 +149,7 @@ What we protect, by priority:
 - `[~]` **G-6** Waiting ([sudo-gate.md](sudo-gate.md)). Left: live sequence: allow, timeout (short `SUDO_GATE_TIMEOUT`), daemon-rejected request = immediate deny, hint on each deny. After: G-9.
 - `[~]` **G-7** Auto-deny is notified ([sudo-gate.md](sudo-gate.md)). Left: check of timeout and gate-error hints and the `.denied` format; test that HINTS match the requirement text. After: G-6.
 - `[~]` **G-8** Directories ([sudo-gate.md](sudo-gate.md)). Left: orphaned gate directory after a real logout/relogin: detected by `check`, fixed by `up`; mounts verified by the N-8 run.
-- `[~]` **G-16** Console ([sudo-gate.md](sudo-gate.md)). Left: the live run of `gate-console.sh` by the user (fully automatic, steps A-D).
 - `[ ]` **G-18** Agent reviewers - architecture only, not implemented ([sudo-gate.md](sudo-gate.md)). Left: deferred (open.md): scanner/decider agents later; keep the hooks (`show --json` untrusted, `by` field).
-- `[~]` **G-19** Confirmation code instead of `y` ([sudo-gate.md](sudo-gate.md)). Left: live run `tests/manual/gate-console.sh` by the user.
 - `[~]` **T-6** VS Code extensions (in the attached config): clangd, CMake T ([toolchain.md](toolchain.md)). Left: add a shader-language extension to the attached config (choose the extension ID).
 - `[~]` **T-7** Several agents -- worktree (L-4), each in its own tmux windo ([toolchain.md](toolchain.md)). Left: one recorded run of two agents in parallel worktrees and tmux windows. After: L-4.
 - `[~]` **T-9** Rebuild without repeated downloads ([toolchain.md](toolchain.md)). Left: command to reset buildah cache mounts (to verify); rebuild timing under Podman. After: N-8.
