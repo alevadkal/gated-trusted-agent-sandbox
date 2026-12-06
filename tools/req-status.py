@@ -48,6 +48,7 @@ Usage:
                                       Deferred: text below the open ones)
                                       and the local graph deps.dot (not tracked in git)
 """
+import math
 import os
 import re
 import sys
@@ -310,6 +311,8 @@ def dot(rows, seq):
     files = {}
     for k in keys:
         files.setdefault(rows[k]["where"].split(":")[0], []).append(k)
+    linked = {k for k in keys for a in rows[k]["after"] if a in rows} | \
+             {a for k in keys for a in rows[k]["after"] if a in rows}
     for n, (f, ks) in enumerate(sorted(files.items())):
         out.append(f"  subgraph cluster_{n} {{ label={q(f)}; style=dashed;")
         for k in ks:
@@ -319,6 +322,11 @@ def dot(rows, seq):
             border = {1: ', color="#d00000", penwidth=4', 2: ', color="#1f5fd0", penwidth=3'}.get(eff.get(k), "")
             out.append(f"    {q(k)} [label={q(k, *wrap(r['title']))}, fillcolor={COLOR[r['s']]}{border}, "
                        f"tooltip={q(tip)}];")
+        # Rows without any After edge all get rank 0 and stand in one long line; invisible
+        # edges i -> i+w lay them out as a grid w high instead (user 2026-12-07).
+        lone = [k for k in ks if k not in linked]
+        w = max(1, math.ceil(math.sqrt(len(lone) / 2)))
+        out += [f"    {q(a)} -> {q(b)} [style=invis];" for a, b in zip(lone, lone[w:])]
         out.append("  }")
     for k in keys:
         out += [f"  {q(a)} -> {q(k)};" for a in rows[k]["after"] if a in rows]
