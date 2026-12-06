@@ -160,7 +160,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
 | [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-6b, M-14b, M-19c, M-2..M-7, M-12..M-20, M-22 | `[ ]` M-1, M-4b, M-4c, M-4d, M-6c, M-7b, M-8, M-9, M-10, M-11, M-12b, M-17b, M-18b, M-19b, M-19d, M-21 |
-| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-1..G-17, G-19, G-21 | `[ ]` D-1b, G-1b, G-2b, G-4b, G-5b, G-6b, G-7b, G-18, G-20 |
+| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-6b, G-1..G-17, G-19, G-21 | `[ ]` D-1b, G-1b, G-2b, G-4b, G-5b, G-7b, G-18, G-20 |
 | [toolchain.md](toolchain.md) | Toolchain | T-1..T-10 | `[ ]` T-6b, T-7b, T-9b |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |
@@ -170,7 +170,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 `tools/req-status.py`): 1 very high - to run a single agent in a sandbox; 2 high - needs the host.
 
 - 1 very high: none
-- 2 high: D-9b, G-2b, G-6b, L-5b, M-12b, M-18b, N-2c, N-8b, G-4b, N-8c, A-3b, N-3b, O-1b, O-4b (via After), D-10b, P-6b, S-6b, S-10b, T-9b, X-14b, X-15b, X-9b
+- 2 high: D-9b, G-2b, L-5b, M-12b, M-18b, N-2c, N-8b, G-4b, N-8c, A-3b, N-3b, O-1b, O-4b (via After), D-10b, P-6b, S-6b, S-10b, T-9b, X-14b, X-15b, X-9b
 
 **Open requirements** (ID, what it is, what is left; dependency order and graph:
 `tools/req-status.py`; local Graphviz graph: `tools/req-status.py --dot`):
@@ -234,7 +234,6 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **G-2b** A real parent chain in `gate show`, live ([sudo-gate.md](sudo-gate.md)). Left: a live look at a real chain in the console (`gate show`). Priority: 2.
 - `[ ]` **G-4b** N-4 on a rebuilt image; the PAM config hash ([sudo-gate.md](sudo-gate.md)). Left: live N-4 run on the rebuilt image showing plugin/sudoers/sudo.conf/managed settings unmodified; decide on the PAM config hash. After: N-8b. Priority: 2.
 - `[ ]` **G-5b** Offline test of gate request writing ([sudo-gate.md](sudo-gate.md)). Left: offline test of request writing (O_EXCL/O_NOFOLLOW, rename, 128-bit nonce, printable reason from user_env).
-- `[ ]` **G-6b** Live gate sequence under Podman ([sudo-gate.md](sudo-gate.md)). Left: live sequence: allow, timeout (short `SUDO_GATE_TIMEOUT`), daemon-rejected request = immediate deny, hint on each deny. Priority: 2.
 - `[ ]` **G-7b** Checks of the other deny hints and the `.denied` format ([sudo-gate.md](sudo-gate.md)). Left: check of timeout and gate-error hints and the `.denied` format; test that HINTS match the requirement text. After: G-6b.
 - `[ ]` **G-18** Agent reviewers - architecture only, not implemented ([sudo-gate.md](sudo-gate.md)). Left: deferred (open.md): scanner/decider agents later; keep the hooks (`show --json` untrusted, `by` field).
 - `[ ]` **G-20** Root-capable programs in the image are auto-denied ([sudo-gate.md](sudo-gate.md)). Left: the G-3 denylist misses root shells and command runners present in the image: `sudo tmux`; also `rsync -e`, `ssh -o ProxyCommand`, `gcc -wrapper`, `rpm --eval`, `tar --to-command` (G-3 accepts the list as incomplete; the human is the last line).
