@@ -262,7 +262,10 @@ rc, out = run("rm", "-C", C, stdin="yes\n")
 with open(LOG) as f:
     calls = f.read()
 ok(rc == 0 and not os.path.lexists(os.path.join(REG, "alpha")) and os.path.isdir(C), "rm -C DIR: registry entry gone, directory kept", out)
-ok(calls.find("rm -f -i agnt-snbx-alpha-dev") < calls.find("rm -f -i agnt-snbx-alpha-netguard") and
+# req: M-19d
+# both calls must be there (find = -1 for a missing one would pass the order check alone)
+i_dev, i_ng = calls.find("rm -f -i agnt-snbx-alpha-dev"), calls.find("rm -f -i agnt-snbx-alpha-netguard")
+ok(0 <= i_dev < i_ng and
    "volume rm -f agnt-snbx-alpha-work\n" in calls and "volume rm -f agnt-snbx-alpha-home\n" in calls and
    "stop agnt-snbx-alpha-sudo-gate.service" in calls, "rm removes dev, then netguard, volumes, gate unit", calls)
 rc, out = run("rm", "task", stdin="yes\n")
@@ -326,6 +329,93 @@ ok("'agnt-snbx-*-weston.service'" not in calls and "agnt-snbx-*-weston.service a
    "stop-host stops the display units of all sandboxes", calls)
 r, calls = calls_of("rm", "echo", stdin="yes\n")
 ok(r.returncode == 0 and OWN in calls and not foreign(calls), "rm stops its own Weston/pulse only", r.stderr + calls)
+
+# req: M-19d
+# write_vars: compose.vars = the set keys of agnt-snbx.conf (quoted, NAME bare, empty ones left
+# out) + the generated keys; rewritten on every up, no .tmp left. `ip` is a stub: fixed HOST_IPS.
+IPB = os.path.join(T, "ipbin")
+os.makedirs(IPB)
+with open(os.path.join(IPB, "ip"), "w") as f:
+    f.write("#!/bin/sh\necho '1: lo    inet 127.0.0.1/8 scope host lo'\n"
+            "echo '2: eth0    inet 192.0.2.7/24 brd 192.0.2.255 scope global eth0'\n")
+os.chmod(os.path.join(IPB, "ip"), 0o755)
+for tool in ("podman", "systemctl"):
+    shutil.copy(os.path.join(STUB, tool), IPB)
+W = os.path.join(T, "sb", "w")
+rc, out = run("new", W, "--name", "wvars")
+ok(rc == 0, "new for the write_vars test", out)
+with open(os.path.join(W, "agnt-snbx.conf"), "w") as f:
+    f.write("# comment\nNAME=wvars\nREPO=\nMODE=normal\nPIDS_LIMIT=500\nALLOW_HOST=192.0.2.1:80 192.0.2.2:443\n")
+with open(os.path.join(W, "compose.vars"), "w") as f:
+    f.write("STALE=1\n")
+r, calls = calls_of("up", "headless", "-C", W, path=IPB)
+with open(os.path.join(W, "compose.vars")) as f:
+    v = f.read()
+lines = v.splitlines()
+want = ['PROFILE="headless"', 'MODE="normal"', 'PIDS_LIMIT="500"', 'ALLOW_HOST="192.0.2.1:80 192.0.2.2:443"',
+        "NAME=wvars", 'HOST_IPS="192.0.2.7"', f"GATE_DIR={T}/agnt-snbx-wvars-sudo-gate",
+        f"DISPLAY_DIR={T}/agnt-snbx-wvars-display", f"AUDIO_DIR={T}/agnt-snbx-wvars-audio",
+        f"COMPOSE_FILE={ROOT}/compose.yaml:{ROOT}/compose.normal.yaml"]
+ok(lines[0].startswith("# GENERATED") and all(w in lines for w in want), "write_vars: conf keys quoted, generated keys", v)
+ok(not any(l.startswith(("REPO=", "AGENT=", "DNS_SERVER=", "STALE=", 'NAME="')) for l in lines)
+   and sum(l.startswith("NAME=") for l in lines) == 1,
+   "write_vars: empty keys left out, NAME once and bare, old file replaced", v)
+ok(not os.path.exists(os.path.join(W, "compose.vars.tmp")), "write_vars leaves no compose.vars.tmp")
+c = conf(W)
+ok("PROFILE=headless\n" in c, "up headless stored PROFILE in agnt-snbx.conf", c)
+with open(os.path.join(W, "agnt-snbx.conf"), "w") as f:
+    f.write(c.replace("PROFILE=headless\n", "PROFILE=display\n"))
+calls_of("up", "-C", W, path=IPB)
+with open(os.path.join(W, "compose.vars")) as f:
+    v = f.read()
+ok('PROFILE="display"' in v and f"{ROOT}/compose.display.yaml" in v and 'PROFILE="headless"' not in v,
+   "write_vars rewrites on the next up (profile display adds its compose file)", v)
+
+# req: M-19d
+# -C with a directory path containing spaces: lookup, walk-up, compose --env-file as one argument.
+SP = os.path.join(T, "with space", "my sbx")
+rc, out = run("new", SP, "--name", "spc")
+ok(rc == 0 and os.readlink(os.path.join(REG, "spc")) == SP and "NAME=spc\n" in conf(SP), "new DIR with spaces", out)
+rc, out = run("fetch", "-C", SP)
+ok(rc != 0 and f"not set in {SP}/agnt-snbx.conf" in out, "-C 'DIR with spaces' after the subcommand", out)
+rc, out = run("-C", SP, "fetch")
+ok(rc != 0 and f"not set in {SP}/agnt-snbx.conf" in out, "-C 'DIR with spaces' before the subcommand", out)
+os.makedirs(os.path.join(SP, "a b"))
+rc, out = run("fetch", cwd=os.path.join(SP, "a b"))
+ok(rc != 0 and f"not set in {SP}/agnt-snbx.conf" in out, "walk-up through a path with spaces", out)
+ARGV = os.path.join(T, "argvbin")          # logs every argument in [] to see word splitting
+os.makedirs(ARGV)
+for tool in ("podman", "systemctl"):
+    with open(os.path.join(ARGV, tool), "w") as f:
+        f.write('#!/bin/sh\nprintf "%s" >> "%s"\nfor a; do printf "[%%s]" "$a" >> "%s"; done\necho >> "%s"\nexit 0\n'
+                % (tool, LOG, LOG, LOG))
+    os.chmod(os.path.join(ARGV, tool), 0o755)
+r, calls = calls_of("down", "-C", SP, path=ARGV)
+ok(r.returncode == 0 and f"[--env-file][{SP}/compose.vars]" in calls, "down -C 'DIR with spaces': --env-file is one argument",
+   r.stdout + r.stderr + calls)
+r, calls = calls_of("up", "headless", "-C", SP, path=IPB)
+ok(os.path.isfile(os.path.join(SP, "compose.vars")) and "NAME=spc\n" in open(os.path.join(SP, "compose.vars")).read(),
+   "up -C 'DIR with spaces' writes compose.vars there", r.stderr)
+rc, out = run("rm", "-C", SP, stdin="yes\n")
+ok(rc == 0 and not os.path.lexists(os.path.join(REG, "spc")) and os.path.isdir(SP), "rm -C 'DIR with spaces'", out)
+
+# req: M-19d
+# rm removes the VS Code profile of this sandbox (VSC_DIR) and no other one.
+VSC = os.path.join(HOME, ".config", "agnt-snbx-vscode", "sandboxes")
+rc, out = run("new", os.path.join(T, "sb", "v"), "--name", "vsc")
+ok(rc == 0, "new for the VS Code profile test", out)
+for n in ("vsc", "vscother"):
+    os.makedirs(os.path.join(VSC, n, "User", "globalStorage"))
+    with open(os.path.join(VSC, n, "User", "settings.json"), "w") as f:
+        f.write("{}\n")
+rc, out = run("rm", "vsc", stdin="no\n")
+ok(rc != 0 and os.path.isdir(os.path.join(VSC, "vsc")), "rm without yes keeps the VS Code profile", out)
+rc, out = run("rm", "vsc", stdin="yes\n")
+ok(rc == 0 and os.path.join(VSC, "vsc") in out and not os.path.exists(os.path.join(VSC, "vsc"))
+   and os.path.isfile(os.path.join(VSC, "vscother", "User", "settings.json")),
+   "rm removes its own VS Code profile, keeps another sandbox's", out)
+rc, out = run("rm", "vsc", stdin="yes\n")
+ok(rc == 0, "rm of a sandbox without a VS Code profile works (nothing to remove)", out)
 
 shutil.rmtree(T)
 print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")
