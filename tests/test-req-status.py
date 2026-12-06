@@ -169,6 +169,7 @@ with tempfile.TemporaryDirectory() as d:
        "dot: all rows, colored by status (done pale green)")
     ok("Requirements: 6, done 4, open 2, deferred 0." in dotx, "dot: label counts")
 
+# req: N-14
 # Deferred rows [-] (N-14): Deferred: instead of Left:, hidden unless --all, own index status.
 import contextlib, io
 
