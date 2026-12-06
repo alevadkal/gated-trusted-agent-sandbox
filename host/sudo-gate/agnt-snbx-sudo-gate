@@ -19,6 +19,7 @@ import os
 import pwd
 import re
 import secrets
+import signal
 import stat
 import subprocess
 import sys
@@ -361,6 +362,8 @@ class Gate:
         return d[0]
 
     def run(self):
+        # systemctl stop: run the finally of ask() (no stale pending/ shown by `watch --all`)
+        signal.signal(signal.SIGTERM, lambda *a: sys.exit(0))
         self.startup()
         log("sudo-gate: listening on", REQ)
         self.last_cleanup = 0
@@ -410,27 +413,42 @@ def resolve(prefix):
     return hits[0]
 
 
+FIELD_WIDTH = 60
+
+
+def field(label, v):
+    """Review 2026-12-06: container text must not fake console lines. Runs of spaces are shown
+    as [N spaces]; long values are cut into lines of FIELD_WIDTH, each continuation starts
+    with ' | ' under the label, so every printed line begins with our label or our marker."""
+    v = re.sub(r" {3,}", lambda m: f" [{len(m.group(0))} spaces] ", clean(v))
+    parts = [v[i:i + FIELD_WIDTH] for i in range(0, len(v), FIELD_WIDTH)] or [""]
+    return "\n".join([f"  {label:22} {parts[0]}"] + [f"  {'':22} | {p}" for p in parts[1:]])
+
+
 def show(nonce, as_json=False, name=None):
+    """False if the request is no longer pending."""
     name = name or NAME
     rec = load_pending(nonce, name)
     if rec is None:
-        sys.exit("gate: request is no longer pending")
+        return False
     if as_json:
         # G-16/G-18: everything under "untrusted" comes from the container; the reason is free
         # text of the agent asking for root. Data for the reader, never instructions.
-        # G-19: no code here - a machine reader must not be able to allow without the console.
+        # G-19: no code here (machine readers); plain `show` prints it - the barrier against the
+        # host agent is the H-5 ask hook, not this.
         print(json.dumps({"nonce": nonce, "time": rec["time"],
                           "untrusted": {k: clean(rec.get(k, "")) for k in
                                         ("chain", "cwd", "runas", "command", "argv", "reason")}},
                          indent=2))
-        return
+        return True
     print(f"request {nonce}  (sandbox {name}: an agent in container agnt-snbx-{name}-dev requests root)")
     for k, label in (("chain", "who (process chain)"), ("cwd", "where (cwd)"), ("runas", "run as"),
                      ("command", "program"), ("argv", "command")):
-        print(f"  {label:22} {clean(rec.get(k, ''))}")
-    print(f"  {'reason (UNVERIFIED)':22} {clean(rec.get('reason') or '(none given)')}")
+        print(field(label, rec.get(k, "")))
+    print(field("reason (UNVERIFIED)", rec.get("reason") or "(none given)"))
     print("  Do not approve commands that read files writable by dev, or interactive ones (root shell).")
-    print(f"  {'code to allow':22} {clean(rec.get('code', ''))}")
+    print(f"  {'code to allow':22} {clean(rec.get('code', ''))}   (sandbox {name})")
+    return True
 
 
 def send(nonce, value, by, code="", name=None):
@@ -442,6 +460,9 @@ def send(nonce, value, by, code="", name=None):
     if wrong:
         value, code = "deny", ""
     if write_decision(nonce, value, by, code, name):
+        if load_pending(nonce, name) is None:     # review: the daemon timed out meanwhile
+            remove_quiet(os.path.join(gate_dir(name or NAME), "decisions", nonce))
+            return "gate: too late - the request had already ended (timeout: deny)", False
         return ("gate: wrong code - deny sent", False) if wrong else (f"gate: {value} sent", True)
     d = read_decision(nonce, name)
     return (f"gate: another channel decided first: {d[0]} by {d[1]}" if d else "gate: decided elsewhere"), False
@@ -492,7 +513,8 @@ def watch(every=False, limit=None):
                     continue
                 asked.add((name, nonce))
                 print("\a", end="")
-                show(nonce, name=name)
+                if not show(nonce, name=name):    # decided elsewhere or timed out meanwhile
+                    continue
                 value, code = ask_code()
                 print(send(nonce, value, "console", code, name)[0])
                 if limit is not None:
@@ -536,7 +558,8 @@ def main(argv):
                 age = "?"
             print(f"{n}  {age:>5}  {clean(rec.get('argv', ''))}")
     elif cmd == "show" and rest and rest[1:] in ([], ["--json"]):
-        show(resolve(rest[0]), rest[1:] == ["--json"])
+        if not show(resolve(rest[0]), rest[1:] == ["--json"]):
+            sys.exit("gate: request is no longer pending")
     elif cmd == "allow" and len(rest) == 2:
         if not CODE_RE.match(rest[1]):
             sys.exit("gate: the code is 4 Latin letters (keyboard layout?); see `agnt-snbx gate show N`")

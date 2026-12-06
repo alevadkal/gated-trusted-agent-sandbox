@@ -15,19 +15,21 @@ Offline tests without a human are in `tests/` (`python3 -I tests/test-*.py`).
 
 **Changes your environment:** runs `./install.sh` (copies `host/` to `~/.agnt-snbx`) and
 `agnt-snbx up` with the profile from the sandbox's `agnt-snbx.conf` (restarts a gate daemon of the old code).
+**Approves its own test requests** (`sudo id -u`, `sudo id -G` with a test reason): it reads each
+code with `gate show` and types it itself, so run it yourself; an agent does not decide on gate
+requests (G-18). Fully automatic, no questions. Step D answers the first request `watch --all`
+shows: keep other sandboxes free of `sudo` requests during the run (another sandbox's request
+would get a wrong code = deny).
 
-**Needs:** the sandbox images built; a second terminal for step D.
+**Needs:** the sandbox images built.
 
-**Steps** (the script sends four `sudo` requests from the dev container `agnt-snbx-NAME-dev`, each with
-`SUDO_GATE_REASON`, and says what to do; **you** type every code):
-
-| Step | You do | The script checks |
+| Step | The script does | The script checks |
 |---|---|---|
-| 0 | nothing | the gate daemon runs without `GATE_UI` (new code, no window) |
-| A | type the code from `show` | `gate allow N CODE`: container gets `id -u` = 0 |
-| B | nothing | `gate allow N` with a wrong code is refused, the container gets the "declined root" hint, daemon log `decision deny` |
-| C | nothing | `show --json` has the fields under `untrusted` and no code; `deny --by live-test` reaches the container; daemon log `decided by live-test` |
-| D | `agnt-snbx gate watch --all` in another terminal: the code in the Cyrillic layout, then in the Latin one | container gets root; you confirm: sandbox name shown, input echoed (`got '...'`), asked again after the non-Latin input |
+| 0 | `install.sh`, `up` | the gate daemon runs without `GATE_UI` (new code, no window) |
+| A | `gate allow N CODE` with the code from `show`, in upper case | the code is 4 letters without i/l; container gets `id -u` = 0 |
+| B | `gate allow N` with a wrong code | refused; the container gets the "declined root" hint |
+| C | `show --json`, `deny --by live-test` | fields under `untrusted`, no code; the container gets deny; daemon log `decided by live-test` |
+| D | `gate watch --all` from `/`, input: `rold` in the Cyrillic layout, then the code | container gets root; watch printed the sandbox name, "not 4 Latin letters (keyboard layout?)", `got 'CODE'`, `allow sent` |
 
 Different commands per step: a repeat of a denied argv+cwd within 10 s is auto-denied (G-10).
 

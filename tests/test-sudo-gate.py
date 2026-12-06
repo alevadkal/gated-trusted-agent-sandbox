@@ -185,6 +185,81 @@ o = watch_out("mnop\n", every=True)
 check("watch --all: other sandbox's request shown with its name, decided there",
       "sandbox other" in o and g.read_decision(M, "other") == ("allow", "console", "mnop"))
 
+# review 2026-12-06 (cold review of df8b6c6), each finding gets a test
+# code not derived from the request: the same request asked twice gets different codes
+seen = []
+v = ask_with(lambda n: seen.append(code_of(n)) or out("deny", n))
+v = ask_with(lambda n: seen.append(code_of(n)) or out("deny", n))
+check("code differs for the same request (not derived from it)", len(seen) == 2 and seen[0] != seen[1])
+
+# container text cannot fake console lines: space runs shown, long values cut with a marker
+fake = dict(rec, cwd="/work/" + "x" * 50 + " " * 40 + "command                'apt' 'update'",
+            reason="r" * 70 + "request " + "b" * 32 + "  (sandbox other: ...)")
+g.publish(fake, "hkwa")
+o, c = out("show", N)
+lines = o.splitlines()
+check("show: only our labels or ' | ' start a line",
+      all(l.startswith("request " + N) or l.startswith("  ") for l in lines)
+      and sum(l.startswith("  command") for l in lines) == 1
+      and sum(l.startswith("request ") for l in lines) == 1)
+check("show: runs of spaces shown as [N spaces], long values continued with |",
+      "[40" in o and "[16 spaces]" in o and any(l.startswith("  " + " " * 22 + " | ") for l in lines))
+check("show: no line longer than label + field width", max(len(l) for l in lines[1:] if not l.startswith("  Do not")) <= 2 + 22 + 3 + g.FIELD_WIDTH)
+os.unlink(os.path.join(g.PEND, N + ".json"))
+
+# watch does not exit when a listed request vanishes before it is shown
+real_names = g.pending_names
+g.publish(rec, "hkwa")
+g.pending_names = lambda name=None: ["c" * 32] + real_names(name)
+try:
+    o = watch_out("hkwa\n")
+finally:
+    g.pending_names = real_names
+check("watch: a vanished request is skipped, the next one is asked", "allow sent" in o
+      and g.read_decision(N) == ("allow", "console", "hkwa"))
+os.unlink(os.path.join(g.DEC, N))
+os.unlink(os.path.join(g.PEND, N + ".json"))
+
+# a decision written after the request ended is reported as too late and removed
+g.publish(rec, "hkwa")
+real_write = g.write_decision
+def write_after_timeout(*a, **k):
+    os.unlink(os.path.join(g.PEND, N + ".json"))
+    return real_write(*a, **k)
+g.write_decision = write_after_timeout
+try:
+    o, c = out("allow", N, "hkwa")
+finally:
+    g.write_decision = real_write
+check("late decision: 'too late', exit 1, no stale decision file",
+      c and "too late" in str(c) and not os.path.exists(os.path.join(g.DEC, N)))
+
+# systemctl stop (SIGTERM) while asking: pending/ is cleaned
+import signal
+import subprocess
+child = r"""
+import importlib.machinery, importlib.util, sys
+loader = importlib.machinery.SourceFileLoader("gate", sys.argv[1])
+spec = importlib.util.spec_from_loader("gate", loader)
+g = importlib.util.module_from_spec(spec)
+loader.exec_module(g)
+g.notify = lambda *a: None
+rec = {"nonce": "d" * 32, "time": "1", "runas": "root", "command": "/usr/bin/id", "argv": "id", "cwd": "/", "chain": "x"}
+g.Gate.startup = lambda self: None
+g.Gate.step = lambda self: self.ask(rec)
+g.Gate().run()
+"""
+pf = os.path.join(g.PEND, "d" * 32 + ".json")
+pr = subprocess.Popen([sys.executable, "-I", "-c", child, path], env=dict(os.environ), stderr=subprocess.DEVNULL)
+for _ in range(100):
+    if os.path.exists(pf):
+        break
+    time.sleep(0.05)
+was = os.path.exists(pf)
+pr.send_signal(signal.SIGTERM)
+pr.wait(10)
+check("SIGTERM while asking: pending removed", was and not os.path.exists(pf))
+
 # a decision file not owned by the user / junk is ignored
 g.publish(rec, "hkwa")
 with open(os.path.join(g.DEC, N), "w") as f:

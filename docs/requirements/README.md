@@ -150,7 +150,7 @@ What we protect, by priority:
 - `[~]` **G-6** Waiting ([sudo-gate.md](sudo-gate.md)). Left: live sequence: allow, timeout (short `SUDO_GATE_TIMEOUT`), daemon-rejected request = immediate deny, hint on each deny. After: G-9.
 - `[~]` **G-7** Auto-deny is notified ([sudo-gate.md](sudo-gate.md)). Left: check of timeout and gate-error hints and the `.denied` format; test that HINTS match the requirement text. After: G-6.
 - `[~]` **G-8** Directories ([sudo-gate.md](sudo-gate.md)). Left: orphaned gate directory after a real logout/relogin: detected by `check`, fixed by `up`; mounts verified by the N-8 run.
-- `[~]` **G-16** Console ([sudo-gate.md](sudo-gate.md)). Left: the live run of `gate-console.sh` by the user (steps A-D).
+- `[~]` **G-16** Console ([sudo-gate.md](sudo-gate.md)). Left: the live run of `gate-console.sh` by the user (fully automatic, steps A-D).
 - `[ ]` **G-18** Agent reviewers - architecture only, not implemented ([sudo-gate.md](sudo-gate.md)). Left: deferred (open.md): scanner/decider agents later; keep the hooks (`show --json` untrusted, `by` field).
 - `[~]` **G-19** Confirmation code instead of `y` ([sudo-gate.md](sudo-gate.md)). Left: live run `tests/manual/gate-console.sh` by the user.
 - `[~]` **T-6** VS Code extensions (in the attached config): clangd, CMake T ([toolchain.md](toolchain.md)). Left: add a shader-language extension to the attached config (choose the extension ID).
