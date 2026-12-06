@@ -18,6 +18,9 @@ any other agent working on this repo.
   agent handed a hypothesis tends to confirm it). Every finding of a reviewer or a weaker model is
   verified against the code by the agent who applies it. Findings go into the requirements: what
   was fixed, which attacks were checked and do **not** work, accepted residual risk (example X-14).
+- **Coverage** (N-11, user 2026-12-06): every `[x]`/`[~]` row is covered by a test (`# req: ID` next to
+  the check) or says `No test:` and why; `tools/req-status.py --coverage`. A new test is run once on
+  the code before the fix and must fail there (say so in the commit). Cross-references by ID only.
 - **Subagent model per task**, stated in one line: a small/cheap model for mechanical work
   (lookups, format passes, bulk simple edits), a mid model for routine work (straightforward code,
   per-file triage), the strongest only for judgment (security review, requirement design).

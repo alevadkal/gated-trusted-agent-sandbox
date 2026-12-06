@@ -1,5 +1,6 @@
 #!/usr/bin/python3 -I
 """Offline test of tools/req-status.py (N-7): parsing, Left/After rules, order, cycles."""
+# req: N-7 N-11
 import importlib.util
 import os
 import sys
@@ -19,13 +20,14 @@ def ok(cond, what):
     fails += 0 if cond else 1
 
 
-def run(files):
+def run(files, cov=None):
     with tempfile.TemporaryDirectory() as d:
         for name, text in files.items():
             with open(os.path.join(d, name), "w", encoding="utf-8") as f:
                 f.write(text)
         rows, errs = rs.load(d)
-        return rows, rs.check(rows, errs), rs.order(rows)
+        cov = {k: [("t.py:1", "offline")] for k in rows} if cov is None else cov
+        return rows, rs.check(rows, errs, cov), rs.order(rows)
 
 
 rows, errs, (seq, cyc) = run({
@@ -56,6 +58,28 @@ rows, errs, (seq, cyc) = run({"a.md": "| [ ] | A-1 | Left: a. After: A-2 |\n"
                                       "| [ ] | A-2 | Left: b. After: A-1 |\n"})
 ok(cyc == ["A-1", "A-2"] and any("cycle" in e for e in errs), "cycle reported")
 
+# Coverage (user 2026-12-06): [x]/[~] rows need a `req:` test or `No test:`.
+rows, errs, _ = run({"a.md": "| [x] | A-1 | **T** done |\n| [~] | A-2 | **U** half. No test: needs a human. Left: x |\n"
+                             "| [ ] | A-3 | **V** Left: y |\n"}, cov={"Z-9": [("tests/t.py:3", "offline")]})
+unc = rs.uncovered(rows, {"Z-9": []})
+ok(any("A-1 [x] has no test" in e for e in unc), "done row without a test reported")
+ok(not any("A-2" in e for e in unc + errs) and rows["A-2"]["notest"] == "needs a human" and rows["A-2"]["left"] == "x",
+   f"No test: reason accepted, cut before Left ({rows['A-2']['notest']!r})")
+ok(not any("A-3" in e for e in unc), "open [ ] row needs no test")
+ok(any("tests/t.py:3: req: unknown ID Z-9" in e for e in errs), "req: tag with an unknown ID reported")
+with tempfile.TemporaryDirectory() as d:
+    os.makedirs(os.path.join(d, "tests", "manual"))
+    os.makedirs(os.path.join(d, "container"))
+    for name, text in (("tests/test-a.py", "x = 1\n# req" ": A-1, B-2 \n"), ("tests/manual/README.md", "<!-- req" ": A-2 -->\n"),
+                       ("container/check-x.sh", "# req" ": A-3\n"), ("container/other.sh", "# req" ": A-4\n"),
+                       ("tests/notes.txt", "# req" ": A-5\n")):
+        with open(os.path.join(d, name), "w") as f:
+            f.write(text)
+    t = rs.tags(d)
+    ok(t == {"A-1": [("tests/test-a.py:2", "offline")], "B-2": [("tests/test-a.py:2", "offline")],
+             "A-2": [("tests/manual/README.md:1", "live")], "A-3": [("container/check-x.sh:1", "check")]},
+       f"tags: by kind, only test files ({t})")
+
 ok(rs.ranges(["S-1", "S-2", "S-3", "S-11", "G-1", "S-12", "M-15a"]) == "S-1..S-3, S-11..S-12, G-1, M-15a",
    "ID ranges compressed")
 
@@ -83,7 +107,10 @@ with tempfile.TemporaryDirectory() as d:
     ok(rs.index_lines(d, rows)[2] is not None, "missing markers reported")
     with open(os.path.join(d, "README.md"), "w") as f:
         f.write(rs.BEGIN + "\n" + rs.END + "\n")
-    ok(rs.main(["--write-index", "--dir", d]) == 0 and rs.main(["--check", "--dir", d]) == 0
+    os.makedirs(os.path.join(d, "tests"))
+    with open(os.path.join(d, "tests", "t.py"), "w") as f:
+        f.write("# req" ": A-1 A-2 A-4 A-5 B-1\n")
+    ok(rs.main(["--write-index", "--dir", d]) == 0 and rs.main(["--check", "--dir", d, "--root", d]) == 0
        and os.path.exists(os.path.join(d, rs.DOT)), "after --write-index, --check passes; deps.dot written")
     r = rs.load(d)[0]
     dotx = rs.dot(r, rs.order(r)[0])

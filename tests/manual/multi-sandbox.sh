@@ -32,6 +32,7 @@ cleanup() {
 }
 trap cleanup EXIT
 
+# req: M-4 M-12
 step "1. Two sandboxes with their own noVNC ports (M-4 new, M-12 VNC port per sandbox)"
 PA=$(free_port) PB=$(free_port)
 for n in "$A" "$B"; do ./sandbox.sh new "$TOP/$n" --name "$n" >/dev/null || bad "new $n"; done
@@ -40,6 +41,7 @@ sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$PB/" "$TOP/$B/agnt-snbx.conf"
 check_log "up-$A" sb "$A" up
 check_log "up-$B" sb "$B" up
 
+# req: M-5 M-13
 step "2. Derived names and labels (M-5)"
 for n in "$A" "$B"; do
     for c in "agnt-snbx-$n-dev" "agnt-snbx-$n-netguard"; do
@@ -53,12 +55,14 @@ for n in "$A" "$B"; do
     systemctl --user is-active -q "agnt-snbx-$n-sudo-gate.service" && ok "gate daemon of $n runs (M-13)" || bad "no gate daemon for $n"
 done
 
+# req: M-14 S-5
 step "3. check in both: own mounts only, other sandboxes closed (M-14), noVNC on own port (S-5)"
 check_log "check-$A" sb "$A" check
 check_log "check-$B" sb "$B" check
 grep -q "closed .*:$PB" "$LOG/check-$A.log" && ok "$A checked $B's port $PB closed" || bad "$A did not check $B's port"
 grep -q "only this sandbox's directories from host tmpfs ($A)" "$LOG/check-$A.log" && ok "$A mount check is per sandbox" || bad "$A mount check line missing"
 
+# req: M-12
 step "4. Port taken by another sandbox: up refuses and says what to do (M-12)"
 sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$PA/" "$TOP/$B/agnt-snbx.conf"
 out=$(sb "$B" up 2>&1); rc=$?
@@ -66,6 +70,7 @@ out=$(sb "$B" up 2>&1); rc=$?
 sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$PB/" "$TOP/$B/agnt-snbx.conf"
 [[ $(podman inspect -f '{{.State.Running}}' "agnt-snbx-$B-dev" 2>/dev/null) == true ]] && ok "$B still running after the refusal" || bad "$B stopped by the refused up"
 
+# req: M-6 M-7
 step "5. list and rm (M-6, M-7)"
 out=$(./sandbox.sh list)
 grep -qE "^$A +running +$PA " <<<"$out" && grep -qE "^$B +running +$PB " <<<"$out" && ok "list shows both running with their ports" || bad "list: $out"

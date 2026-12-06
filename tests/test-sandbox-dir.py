@@ -41,6 +41,7 @@ def conf(d):
         return f.read()
 
 
+# req: M-4
 A = os.path.join(T, "sb", "a")
 rc, out = run("new", A, "--name", "alpha")
 ok(rc == 0, "new creates a sandbox", out)
@@ -71,6 +72,7 @@ D = os.path.join(T, "sb", "d")
 rc, out = run("new", D, "--name", "delta", "--repo", REPO)
 ok(rc == 0 and f"REPO={REPO}\n" in conf(D), "new --repo writes REPO", out)
 
+# req: M-7 M-3
 # Lookup: walk-up and -C. `fetch` stops at "REPO is not set" after the lookup succeeded.
 os.makedirs(os.path.join(A, "deep", "er"))
 rc, out = run("fetch", cwd=os.path.join(A, "deep", "er"))
@@ -100,6 +102,7 @@ ok(rc != 0 and "inside REPO" in out, "up/fetch refuse a sandbox directory inside
 with open(os.path.join(A, "agnt-snbx.conf"), "w") as f:
     f.write(text)
 
+# req: M-6
 # Registry: a copy of the directory must not take over the sandbox.
 C = os.path.join(T, "copy")
 shutil.copytree(A, C)
@@ -114,6 +117,7 @@ ok(os.readlink(os.path.join(REG, "alpha")) == C, "re-point after yes", out)
 rc, out = run("list")
 ok(rc == 0 and "alpha" in out and C in out and "delta" in out and "none" in out, "list shows the sandboxes", out)
 
+# req: M-4 M-6 M-7 L-5
 # S2/C4 (review 2026-12-06): agnt-snbx.conf is data; walk-up uses only registered directories.
 def write_conf(d, text):
     os.makedirs(d, exist_ok=True)
@@ -175,6 +179,7 @@ ok(rc != 0 and "not the registered directory" in out and os.readlink(os.path.joi
 shutil.rmtree(C2)
 rc, out = run("rm", "uu", stdin="yes\n")
 
+# req: H-2
 # install.sh --uninstall refuses while sandboxes are registered.
 r = subprocess.run([os.path.join(ROOT, "install.sh"), "--uninstall"], env=ENV, capture_output=True, text=True)
 ok(r.returncode != 0 and "still registered" in r.stderr and "agnt-snbx rm" in r.stderr,
