@@ -38,20 +38,22 @@ FORBIDDEN = (
 
 def _long_hit(arg, names, single_dash=False, exact=()):
     """arg is a long option (--name or --name=value) naming one of names or an abbreviation of
-    one (getopt_long/argp accept unambiguous prefixes; at least 3 chars to not hit everything).
+    one (getopt_long/argp/popt accept any unambiguous prefix, so 2+ chars after `--` match; a
+    deny of an ambiguous prefix is harmless). After a single dash (popt) 3+ chars: `-ev` is
+    the cluster -e -v there, not a long option.
     exact: harmless options of the program that are also a prefix of a bad one (an exact
     match wins in getopt_long/argp)."""
     if arg.startswith("--"):
-        body = arg[2:]
+        body, least = arg[2:], 2
     elif single_dash and arg.startswith("-") and len(arg) > 2:
-        body = arg[1:]               # popt (rpm) may take a long option after a single dash
+        body, least = arg[1:], 3     # popt (rpm) may take a long option after a single dash
     else:
         return None
     key = body.split("=", 1)[0].lower()
     if key in exact:
         return None
     for n in names:
-        if key == n or (len(key) >= 3 and n.startswith(key)):
+        if key == n or (len(key) >= least and n.startswith(key)):
             return n
     return None
 
@@ -80,9 +82,19 @@ def _options(args):
 
 
 def _exec_rsync(args):
-    # -e/--rsh COMMAND: the remote shell is run as root
-    for a in _options(args):
-        if _long_hit(a, ("rsh",)) or _short_hit(a, "e", "BfTM@"):
+    # -e/--rsh COMMAND: the remote shell is run as root; --rsync-path PROG: the command run on
+    # the remote side (a shell command line; local with a local or loopback "remote").
+    opts = _options(args)
+    for i, a in enumerate(opts):
+        hit = _long_hit(a, ("rsh", "rsync-path"))
+        if hit == "rsync-path":
+            if "=" in a:
+                value = a.split("=", 1)[1]
+            else:
+                value = opts[i + 1] if i + 1 < len(opts) else ""
+            if value != "rsync":     # exactly the default (remote PATH lookup): harmless
+                return "rsync --rsync-path"
+        elif hit or _short_hit(a, "e", "BfTM@"):
             return "rsync -e/--rsh"
     return None
 
@@ -112,6 +124,8 @@ def _exec_ssh(args):
                     return "ssh -o " + value.strip().split("=", 1)[0].split(" ", 1)[0]
                 if c == "I":
                     return "ssh -I (PKCS#11 library)"
+                if c == "F":
+                    return "ssh -F (config file: may hold ProxyCommand/LocalCommand)"
                 break
     return None
 
@@ -119,13 +133,21 @@ def _exec_ssh(args):
 def _exec_cc(args):
     # -wrapper PROG: every compiler stage runs through PROG; -B DIR / -fplugin= / -specs= load
     # programs, plugins or specs (which can run commands); @FILE reads more options from a file.
-    for a in args:
+    # --prefix DIR is an alias of -B; -Wl,-plugin,X / -Xlinker -plugin=X make the linker load a
+    # shared object (any linker argument naming a plugin is denied).
+    for i, a in enumerate(args):
         if a in ("-wrapper", "--wrapper") or a.startswith(("-wrapper=", "--wrapper=")):
             return "gcc -wrapper"
         if a.startswith(("-B", "-fplugin", "-specs", "--specs")):
             return "gcc " + a.split("=", 1)[0][:8]
+        if a.startswith("--prefix"):
+            return "gcc --prefix"
         if a.startswith("@"):
             return "gcc @file (options from a file)"
+        if a.startswith("-Wl,") and any("plugin" in x.lower() for x in a[4:].split(",")):
+            return "gcc -Wl,-plugin (linker plugin)"
+        if a == "-Xlinker" and i + 1 < len(args) and "plugin" in args[i + 1].lower():
+            return "gcc -Xlinker -plugin (linker plugin)"
     return None
 
 
