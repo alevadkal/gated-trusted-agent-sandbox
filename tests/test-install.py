@@ -21,6 +21,8 @@ EXEC = os.path.join(T, "execstart")          # what `systemctl show -p ExecStart
 for tool in ("systemctl", "podman", "systemd-run"):
     with open(os.path.join(STUB, tool), "w") as f:
         f.write('#!/bin/sh\necho "%s $*" >> "%s"\n' % (tool, LOG))
+        if tool == "podman":
+            f.write('[ "$1 $2" = "volume exists" ] && exit 1\n')    # no leftover volumes (M-4c)
         if tool == "systemctl":
             f.write('case "$*" in *"show -p ExecStart"*) cat "%s" 2>/dev/null;;\n'
                     '  *"stop agnt-snbx-alpha-sudo-gate"*) touch "%s.stopped";;\n'
