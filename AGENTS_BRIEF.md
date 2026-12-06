@@ -118,7 +118,9 @@ any other agent working on this repo.
   `sudo` (all of them prompt the user, H-5/H-6), and git in this repo.
 - Manual tests that change the user's home are run by the user (N-6); gate tests: see above.
 - **Iterations** (user 2026-12-06): (1) pick independent tasks (no shared files where possible);
-  (2) give each to its own agent in a Claude sandbox, `agnt-snbx agent run [--model M] TOPIC TASK`,
+  (2) `agnt-snbx push master` first (the agent branches from `host/master`, which is not updated by
+  itself: 2026-12-07 an agent worked from a base a day old), then give each to its own agent in a
+  Claude sandbox, `agnt-snbx agent run [--model M] TOPIC TASK`,
   the cheapest model that fits (we review the fixes anyway), in parallel; agents change code and
   tests only, the host agent writes `docs/requirements/`; (3) `fetch`, review each diff, merge, run
   the offline tests; (4) record the changes in the requirements; (5) a review of the requirements
