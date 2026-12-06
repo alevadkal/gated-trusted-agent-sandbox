@@ -41,7 +41,7 @@ Diagrams (components, trust boundaries, the delegation cycle): [docs/architectur
 ## First run
 
 ```bash
-sudo zypper in podman docker-compose weston pipewire-pulseaudio python313-tk libnotify-tools xrandr rsync
+sudo zypper in podman docker-compose weston pipewire-pulseaudio libnotify-tools xrandr rsync
 ./install.sh              # host components -> ~/.agnt-snbx, agnt-snbx, sandbox-task, skill, hooks (H-1)
 agnt-snbx new ~/sandboxes/ourgame --name ourgame [--repo ~/prg/game]   # name: [a-z][a-z0-9]{0,15}
 cd ~/sandboxes/ourgame     # settings: agnt-snbx.conf (yours to edit)
