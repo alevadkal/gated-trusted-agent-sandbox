@@ -14,9 +14,14 @@
 # matching only: a script that calls docker inside is not caught (until rootless docker).
 # H-6: any command mentioning sudo/su/pkexec/doas/run0 as a program gets "ask" (also wrapped:
 # bash -c "sudo ...", a second sudo after ;). The root password (sudo -k -A) is the real guard.
-# D-7 answers (user 2026-12-06): a command mentioning sandbox-out/agent- or sandbox-out/fetch-
-# (untrusted sandbox agent text) gets "deny" unless it is an agnt-snbx command decided above; the
-# text is read only by the sandbox-answer-reader subagent (answer-read-hook). Text matching only.
+# D-7 answers (user 2026-12-06): sandbox-out/agent-*.txt and sandbox-out/fetch-*.txt (untrusted
+# sandbox agent text) are read only by the sandbox-answer-reader subagent (answer-read-hook). Any
+# command whose text contains "sandbox-out" (or run with a cwd inside a sandbox-out dir) gets
+# "deny" unless it is an agnt-snbx command decided above or a plain listing `ls [-opts] [path]`
+# with no other shell syntax (KISS after review F4: SO/./agent-x, quoting, SO/ag*, cd SO; cat,
+# cp -r SO /tmp/x all mention the name). Text matching only. Known residual gaps: commands that
+# build the name (sandbox-o*, $v-out, base64) or reach the files from a parent dir by glob
+# (cat */*/agent-*); an unregistered copy of the files under another directory name.
 import fnmatch
 import json
 import os
@@ -40,7 +45,9 @@ DOCKERISH = re.compile(r"(?<![A-Za-z0-9_])(?:docker|podman|nerdctl|sandbox\.sh)"
                        r"|(?<![A-Za-z0-9_.-])agnt-snbx(?![A-Za-z0-9_.-])")   # the CLI, not agnt-snbx-* names
 # H-6: root escalation programs as a word (not "sudo_gate.py", "container/sudo/", "sudo-gate").
 # D-7: untrusted sandbox agent text (agnt-snbx agent run answers, fetch reports).
-UNTRUSTED = re.compile(r"sandbox-out/(?:agent|fetch)-")
+SO = "sandbox-out"
+# a plain listing: ls [-options] [path], no other shell syntax (no ; & | < > $ ` quotes globs)
+PLAIN_LS = re.compile(r"ls(?: +-[A-Za-z0-9=-]+)*(?: +[A-Za-z0-9_./~+-]+)?")
 UNTRUSTED_REASON = "untrusted sandbox agent text: read it via the sandbox-answer-reader subagent"
 ROOTISH = re.compile(r"(?<![A-Za-z0-9_.-])(?:sudo|sudoedit|su|pkexec|doas|run0)(?![A-Za-z0-9_./-])")
 UNQUOTED_BAD = set(";&|<>()$`\\{}*?[]~!#\n\r\t")   # anything the host shell would interpret
@@ -217,7 +224,9 @@ def main():
         pass
     cmd = str(((data or {}).get("tool_input") or {}).get("command", "")) \
         if isinstance(data, dict) and data.get("tool_name") == "Bash" else ""
-    if UNTRUSTED.search(cmd) and not (d and d[0] != "defer" and (words(cmd) or [""])[0] == "agnt-snbx"):
+    cwd = data.get("cwd") if isinstance(data, dict) and isinstance(data.get("cwd"), str) else ""
+    if (SO in cmd or SO in cwd.split("/")) and not PLAIN_LS.fullmatch(cmd) \
+            and not (d and d[0] != "defer" and (words(cmd) or [""])[0] == "agnt-snbx"):
         d = ("deny", UNTRUSTED_REASON)
     if not d:
         if INVOKES.search(cmd):

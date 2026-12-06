@@ -101,6 +101,21 @@ with tempfile.TemporaryDirectory() as T:
     expect("deny", "Glob in sandbox-out (path)", "Glob", {"pattern": "*.txt", "path": os.path.join(sb, "sandbox-out")})
     expect("deny", "Glob from cwd inside sandbox-out", raw={"tool_name": "Glob", "tool_input": {"pattern": "*"},
                                                              "cwd": os.path.join(sb, "sandbox-out")})
+    # review F1: a path containing a registered sandbox-out, file patterns naming the files
+    expect("deny", "Grep on the parent of a registered sandbox", "Grep", {"pattern": "x", "path": T})
+    expect("deny", "Grep on / (contains everything)", "Grep", {"pattern": "x", "path": "/"})
+    expect("deny", "Grep on the parent with a trailing slash", "Grep", {"pattern": "x", "path": T + "/"})
+    expect("deny", "Grep on the parent of a linked sandbox-out target", "Grep", {"pattern": "x", "path": os.path.dirname(store)})
+    expect("deny", "Grep without path, cwd = parent", raw={"tool_name": "Grep", "tool_input": {"pattern": "x"}, "cwd": T})
+    expect("deny", "Glob in the parent", "Glob", {"pattern": "**/*.txt", "path": T})
+    for g in ("**/agent-*.txt", "**/fetch-*.txt", "agent-*.txt", "**/{agent,fetch}-*.txt", "**/agent*",
+              "**/agent-x.tx?", "**/fetch-*.{txt,log}", "**/sandbox-out/**"):
+        expect("deny", f"Glob pattern {g} in the project", "Glob", {"pattern": g, "path": CWD})
+        expect("deny", f"Grep glob {g} in the project", "Grep", {"pattern": "x", "path": CWD, "glob": g})
+    for g in ("**/agent-*.py", "**/*.txt", "agents/*.md", "**/fetch.py"):
+        expect(None, f"Glob pattern {g} in the project", "Glob", {"pattern": g, "path": CWD})
+    expect(None, "Grep in a sibling of the sandbox", "Grep", {"pattern": "x", "path": CWD})
+    expect(None, "Grep in a dir with a similar name prefix", "Grep", {"pattern": "x", "path": sb[:-1]})
     expect(None, "Grep for the text 'sandbox-out' in the project", "Grep", {"pattern": "sandbox-out/agent-", "path": CWD})
     expect(None, "Glob in the project", "Glob", {"pattern": "**/*.py", "path": CWD})
 
