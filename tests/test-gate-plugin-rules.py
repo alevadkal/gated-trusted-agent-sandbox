@@ -3,6 +3,7 @@
 # container/sudo/sudo_gate.py with a fake `sudo` module. No sudo, no container.
 # Usage: python3 -I tests/test-gate-plugin-rules.py
 import importlib.util
+import io
 import os
 import sys
 import tempfile
@@ -193,6 +194,12 @@ finally:
     g.os.lstat = real_lstat
 
 # --- check(): a rule reject goes to REJECT (no host request), fail-closed on errors ---
+# _gate_off() reads the real /proc/self/mountinfo: in a normal-mode sandbox the marker is mounted
+# and check() would accept before the rules run. Stub it so the result does not depend on where
+# the test runs; the gate-off path itself is tested below.
+real_gate_off = g._gate_off
+real_ismount = os.path.ismount
+g._gate_off = lambda: False
 gate = make(argv=("sudo", "-s"))
 g.os.path.ismount = lambda p: True
 g._denied_notice = lambda *a: None
@@ -203,6 +210,44 @@ gate2._auto_checks = lambda *a: (_ for _ in ()).throw(RuntimeError("boom"))
 ok("check(): internal error -> REJECT (fail-closed)", gate2.check([], [], []) == "REJECT")
 g.os.path.ismount = lambda p: False
 ok("check(): no gate mounts -> REJECT", make().check([], [], []) == "REJECT")
+
+# --- check(): MODE=normal (gate-off marker mounted) accepts without a host request ---
+asked = []
+g._gate_off = lambda: True
+for argv in (("sudo", "/usr/bin/true"), ("sudo", "-s")):     # even a rule-violating command
+    gate = make(argv=argv)
+    gate._ask_host = lambda *a: asked.append(a) or "ASKED"
+    gate._auto_checks = lambda *a: asked.append(a)
+    ok(f"check(): gate off -> accept (1), argv {argv[1]}",
+       gate.check(["command=/usr/bin/true", "runas_uid=0", "runas_user=root"], [REAL_TRUE], []) == 1)
+ok("check(): gate off -> no rules, no host request", asked == [])
+g._gate_off = lambda: False
+g.os.path.ismount = lambda p: False
+gate = make()
+gate._ask_host = lambda *a: asked.append(a) or "ASKED"
+ok("check(): gate on, no gate mounts -> REJECT", gate.check([], [], []) == "REJECT")
+ok("check(): gate on, no gate mounts -> no host request", asked == [])
+g.os.path.ismount = real_ismount
+
+# --- _gate_off(): only a mount point equal to GATE_OFF in mountinfo field 5 counts ---
+g._gate_off = real_gate_off
+def with_mountinfo(text):
+    def fake_open(*a, **k):
+        if text is None:
+            raise OSError("no mountinfo")
+        return io.StringIO(text)
+    g.open = fake_open
+    try:
+        return g._gate_off()
+    finally:
+        del g.open
+line = "1 2 0:1 / {mp} rw - tmpfs tmpfs rw\n"
+ok("_gate_off: marker mounted -> True", with_mountinfo(line.format(mp="/") + line.format(mp=g.GATE_OFF)))
+ok("_gate_off: marker not mounted -> False", not with_mountinfo(line.format(mp="/")))
+ok("_gate_off: marker as root (field 4) only -> False",
+   not with_mountinfo(f"1 2 0:1 {g.GATE_OFF} /x rw - tmpfs tmpfs rw\n"))
+ok("_gate_off: short lines ignored", not with_mountinfo("1 2 3\n\n"))
+ok("_gate_off: unreadable mountinfo -> False", not with_mountinfo(None))
 
 # --- _chain (G-2) ---
 ok("_chain pid<=0 -> exec-from-host", g._chain(0) == "exec-from-host" and g._chain(-1) == "exec-from-host")
