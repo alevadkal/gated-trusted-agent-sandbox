@@ -22,7 +22,7 @@ Diagrams (components, trust boundaries, the delegation cycle): [docs/architectur
 - `sudo` in the container: `MODE=normal` in `agnt-snbx.conf` (default; your own code) - free, root inside a rootless
   container gives nothing on the host; `MODE=strict` (foreign code) - **you approve each call** on the host, in a
   terminal (`agnt-snbx gate watch --all`), by typing the request's 4-letter code; until you decide, the container is paused.
-- Profiles: `headless` (screen via noVNC: http://127.0.0.1:6080/vnc.html) and
+- Profiles: `headless` (a virtual X screen inside, no viewer; no ports published) and
   `display` (game windows in a nested Weston on the host, GPU, sound).
 
 ## Scenarios
@@ -212,7 +212,8 @@ Root on the host for the host agent (H-6, optional): `"ask": ["Bash(sudo:*)", "B
 `sudo -k -A -- CMD`: you confirm the command in Claude Code, then type your password in the askpass
 window; nothing is cached. Reject any command where a `sudo` lacks `-k`.
 
-The `task-hook` hook lets `run` through without asking (except in `plan` mode), and `put`/`pull` -- only at the
+The `task-hook` hook leaves `run` to the auto-mode classifier in `auto` mode and asks in the other modes (the
+task container is online, so a run can send data out; review 2 F2), and lets `put`/`pull` through only at the
 Edit level: in `acceptEdits`/`auto`/`bypassPermissions` modes and with a path inside the working directory.
 Commands that the host shell could expand (`$(...)`, `~`, `*`, `;`, `>`...) it does not
 let through: they go as an ordinary question. The hook issues no denials; your `deny`/`ask` rules apply.

@@ -59,15 +59,11 @@ done
 expect_closed_all "${targets[@]}" "${DNS_SERVER:-192.168.0.1}:80" 172.17.0.1:22
 
 echo "== Other sandboxes closed (M-14)"
-# OTHER_IPS: netguard addresses of the other running sandboxes (their noVNC listens on 6080);
-# OTHER_PORTS: their noVNC ports published on host 127.0.0.1 (via the gateway, the pasta host
-# address 169.254.1.2, the host's own addresses). Both found by sandbox.sh on the host.
+# OTHER_IPS: netguard addresses of the other running sandboxes (found by sandbox.sh on the host);
+# probed on OTHER_PORT (default 8000, a typical agent dev server; the live multi-sandbox test
+# starts a listener there, so the probe is not vacuous). No sandbox publishes host ports (S-5).
 targets=()
-for ip in ${OTHER_IPS:-}; do targets+=("$ip:6080"); done
-for port in ${OTHER_PORTS:-}; do
-    targets+=("$gw:$port" "169.254.1.2:$port")
-    for ip in ${HOST_IPS:-}; do targets+=("$ip:$port"); done
-done
+for ip in ${OTHER_IPS:-}; do targets+=("$ip:${OTHER_PORT:-8000}"); done
 if (( ${#targets[@]} )); then expect_closed_all "${targets[@]}"
 else ok "no other sandbox registered (nothing to check)"; fi
 

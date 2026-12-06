@@ -25,9 +25,8 @@ services:
       ALLOW_HOST: "${ALLOW_HOST:-}"
     sysctls:
       net.ipv6.conf.all.disable_ipv6: "1"
-    # dev ports are published here (S-5), only on host loopback.
-    ports:
-      - "127.0.0.1:${VNC_WEB_PORT:-6080}:6080"
+    # No ports are published (S-5, review 2 F1 2026-12-06: the noVNC page was an origin the agent
+    # controlled in the user's browser); the screen: Xvfb inside (headless) or Weston (display).
     healthcheck:
       test: ["CMD", "sh", "-c", "test -f /run/netguard.ready && iptables-legacy -C OUTPUT -d 192.168.0.0/16 -j DROP"]
       interval: 2s

@@ -140,7 +140,7 @@ for bad, what in ((f"NAME=evil\nX=$(touch {PWN})\n", "unknown key X"),
                   (f"NAME=evil\nREPO=$(touch {PWN})\n", "bad value of REPO"),
                   (f"NAME=evil\n`touch {PWN}`\n", "not KEY=value"),
                   ("NAME=evil\nNAME=evil\n", "NAME is set twice"),
-                  ("NAME=evil\nVNC_WEB_PORT=\"6081\"\n", "no quotes"),
+                  ("NAME=evil\nPIDS_LIMIT=\"6081\"\n", "no quotes"),
                   ("NAME=evil\nPIDS_LIMIT=0\n", "bad value of PIDS_LIMIT")):
     write_conf(U, bad)
     rc, out = run("fetch", "-C", U)
@@ -160,7 +160,11 @@ rc, out = run("list")
 ok("uu " in out, "list shows the new registration", out)
 write_conf(U, "NAME=uu\nX=1\n")
 rc, out = run("list")
-ok(rc == 0 and re.search(r"^uu +\S+ +\? ", out, re.M), "list survives a broken conf (port '?')", out)
+ok(rc == 0 and re.search(r"^uu +\S+ +/", out, re.M), "list survives a broken conf", out)
+write_conf(U, "NAME=uu\nVNC_WEB_PORT=6080\n")
+rc, out = run("-C", U, "fetch")
+ok("VNC_WEB_PORT is no longer used" in out and "unknown key" not in out,
+   "an old VNC_WEB_PORT line is ignored with a hint (noVNC removed)", out)
 write_conf(U, "NAME=uu\n")
 
 AMP = os.path.join(T, "R&D")
@@ -246,13 +250,6 @@ for prof in ("headless", "display"):
     r, calls = calls_of("down", "-C", E)
     ok(r.returncode == 0 and "compose" in calls and OWN in calls and not foreign(calls),
        f"down in {prof}: stops only its own Weston/pulse", r.stderr + calls)
-import socket
-with socket.socket() as so:
-    so.bind(("127.0.0.1", 0))
-    port = so.getsockname()[1]
-c = re.sub(r"(?m)^VNC_WEB_PORT=.*$", f"VNC_WEB_PORT={port}", conf(E))
-with open(os.path.join(E, "agnt-snbx.conf"), "w") as f:
-    f.write(c)
 r, calls = calls_of("up", "headless", "-C", E, path=STUB)
 ok(OWN in calls and not foreign(calls), "up headless stops its own Weston/pulse (leaving display)", r.stderr + calls)
 with open(os.path.join(E, "compose.vars")) as f:

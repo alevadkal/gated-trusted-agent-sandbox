@@ -41,27 +41,29 @@ with tempfile.TemporaryDirectory() as root:
                 "journalctl --user -u agnt-snbx-sudo-gate", "ls ~/.agnt-snbx/task", "cat ~/sandboxes/a/agnt-snbx.conf",
                 "grep x agnt-snbx-capture"):
         expect(None, cmd, mode="auto", **c)
-    expect("allow", "sandbox-task run -- sudo id", mode="auto", **c)    # inside the task container
+    expect(None, "sandbox-task run -- sudo id", mode="auto", **c)    # inside the task container
     expect(None, "ls -la", mode="auto", **c)
-    expect("allow", "sandbox-task run -- docker ps", mode="auto", **c)   # inside the task container
+    expect(None, "sandbox-task run -- docker ps", mode="auto", **c)   # inside the task container
     # run
-    expect("allow", "sandbox-task run -- ls -la /work", mode="default", **c)
-    expect("allow", "sandbox-task run --cwd /work/inbox --timeout 60 -- sh -c 'cat x | grep y; echo $HOME'", mode="default", **c)
+    expect("ask", "sandbox-task run -- ls -la /work", mode="default", **c)  # review 2 F2: not auto -> ask
+    expect(None, "sandbox-task run --cwd /work/inbox --timeout 60 -- sh -c 'cat x | grep y; echo $HOME'", mode="auto", **c)
+    expect("ask", "sandbox-task run -- ls", mode="acceptEdits", **c)
+    expect("ask", "sandbox-task run -- ls", mode="bypassPermissions", **c)
     expect("ask", "sandbox-task run -- ls", mode="plan", **c)
-    expect("ask", "sandbox-task run ls", **c)                            # no --
-    expect("ask", "sandbox-task run -- echo $(cat ~/.ssh/id_rsa)", **c)  # host expansion
-    expect("ask", "sandbox-task run -- echo `id`", **c)
+    expect("ask", "sandbox-task run ls", mode="auto", **c)                            # no --
+    expect("ask", "sandbox-task run -- echo $(cat ~/.ssh/id_rsa)", mode="auto", **c)  # host expansion
+    expect("ask", "sandbox-task run -- echo `id`", mode="auto", **c)
     expect("ask", 'sandbox-task run -- echo "$HOME"', **c)
-    expect("ask", "sandbox-task run -- cat ~/.ssh/id_rsa", **c)          # tilde
-    expect("ask", "sandbox-task run -- ls > /tmp/x", **c)                # redirection on host
-    expect("ask", "sandbox-task run -- ls; rm -rf ~", **c)
-    expect("ask", "sandbox-task run -- ls && curl x", **c)
-    expect("ask", "sandbox-task run -- ls | sh", **c)
-    expect("ask", "sandbox-task run -- ls &", **c)
-    expect("ask", "sandbox-task run -- ls\nrm x", **c)
+    expect("ask", "sandbox-task run -- cat ~/.ssh/id_rsa", mode="auto", **c)          # tilde
+    expect("ask", "sandbox-task run -- ls > /tmp/x", mode="auto", **c)                # redirection on host
+    expect("ask", "sandbox-task run -- ls; rm -rf ~", mode="auto", **c)
+    expect("ask", "sandbox-task run -- ls && curl x", mode="auto", **c)
+    expect("ask", "sandbox-task run -- ls | sh", mode="auto", **c)
+    expect("ask", "sandbox-task run -- ls &", mode="auto", **c)
+    expect("ask", "sandbox-task run -- ls\nrm x", mode="auto", **c)
     expect("ask", "FOO=1 sandbox-task run -- ls", **c)
-    expect("ask", "sandbox-task run -- cat /etc/pass*", **c)             # glob
-    expect("ask", "sandbox-task run --evil -- ls", **c)
+    expect("ask", "sandbox-task run -- cat /etc/pass*", mode="auto", **c)             # glob
+    expect("ask", "sandbox-task run --evil -- ls", mode="auto", **c)
     expect(None, "./sandbox-task run -- ls", **c)                       # other program
     # put
     expect("allow", "sandbox-task put src", **c)
@@ -87,12 +89,12 @@ with tempfile.TemporaryDirectory() as root:
     os.symlink(os.path.join(root, "secret"), os.path.join(proj, "sandbox-out"))
     expect("ask", "sandbox-task pull main/build", **c)                   # sandbox-out -> outside
     # cold review 2026-12-02 (X-14)
-    expect("ask", "\x1csandbox-task run -- ls", **c)                    # strip() differs from bash
-    expect("ask", "sandbox-task run -- echo '\u00e9'", **c)              # non-ASCII anywhere
-    expect("ask", "sandbox-task run --timeout 0 -- ls", **c)              # 0 = no limit in coreutils
-    expect("ask", "sandbox-task run --timeout -5 -- ls", **c)
-    expect("ask", "sandbox-task run --timeout 99999 -- ls", **c)
-    expect("allow", "sandbox-task run --timeout 3600 -- ls", **c)
+    expect("ask", "\x1csandbox-task run -- ls", mode="auto", **c)                    # strip() differs from bash
+    expect("ask", "sandbox-task run -- echo '\u00e9'", mode="auto", **c)              # non-ASCII anywhere
+    expect("ask", "sandbox-task run --timeout 0 -- ls", mode="auto", **c)              # 0 = no limit in coreutils
+    expect("ask", "sandbox-task run --timeout -5 -- ls", mode="auto", **c)
+    expect("ask", "sandbox-task run --timeout 99999 -- ls", mode="auto", **c)
+    expect(None, "sandbox-task run --timeout 3600 -- ls", mode="auto", **c)
     expect("ask", "sandbox-task put src/.aws", **c)
     expect("ask", "sandbox-task put src/server.key", **c)
     expect("ask", "sandbox-task put src/.password-store", **c)
@@ -134,7 +136,7 @@ with tempfile.TemporaryDirectory() as root:
     expect(None, "ls -la", **c)
     expect(None, "sandbox-task", **c)
     expect(None, "sandbox-task rm x", **c)
-    expect("ask", "sandbox-task run -- echo 'unterminated", **c)
+    expect("ask", "sandbox-task run -- echo 'unterminated", mode="auto", **c)
 
 print("passed" if not fails else f"{fails} FAILED")
 sys.exit(1 if fails else 0)

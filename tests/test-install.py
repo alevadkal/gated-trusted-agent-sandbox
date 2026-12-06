@@ -133,14 +133,6 @@ with open(EXEC, "w") as f:
     f.write(f"ExecStart={{ path={REPO}/host/sudo-gate/agnt-snbx-sudo-gate ; }}\n")
 rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
 ok("FAIL gate daemon runs another engine's code" in out, "check: FAIL for a gate daemon of a repo engine", out)
-import socket
-with socket.socket() as so:                   # a free noVNC port: up checks it before the gate
-    so.bind(("127.0.0.1", 0))
-    port = so.getsockname()[1]
-with open(os.path.join(SB, "agnt-snbx.conf")) as f:
-    c = re.sub(r"(?m)^VNC_WEB_PORT=.*$", f"VNC_WEB_PORT={port}", f.read())
-with open(os.path.join(SB, "agnt-snbx.conf"), "w") as f:
-    f.write(c)
 open(LOG, "w").close()
 rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "up", cwd=SB)
 with open(LOG) as f:

@@ -15,7 +15,7 @@ Offline tests without a human are in `tests/` (`python3 -I tests/test-*.py`).
 
 **Changes your environment:** nothing of the working sandboxes (M-20): it creates a throwaway
 headless sandbox `t<random>g` in a temporary directory (fresh volumes, refuses if they exist or hold
-agent logins), with its own gate daemon and a free noVNC port, and removes it at the end (also on
+agent logins), with its own gate daemon, and removes it at the end (also on
 Ctrl-C). It does not run `./install.sh` (that stops the gate daemons of all sandboxes): it runs
 `./sandbox.sh` of the repo, so the test sandbox uses the repo's engine, gate daemon included (M-2).
 **The script plays the user** (user 2026-12-06: a test without model calls is an ordinary test,
@@ -44,7 +44,7 @@ Different commands per step: a repeat of a denied argv+cwd within 10 s is auto-d
 
 **Changes your environment:** nothing of the working sandboxes (N-6, M-20): it creates a throwaway
 headless sandbox `t<random>n` in a temporary directory (fresh volumes, refuses if they exist or hold
-agent logins; a free noVNC port) and removes it at the end (also on Ctrl-C). It builds the images
+agent logins) and removes it at the end (also on Ctrl-C). It builds the images
 of the repo engine (`agnt-snbx-*:repo`, cached); the working sandboxes' `:latest` images stay (M-2). It
 does not run `./install.sh` or `stop-host` (they stop the gate daemons of all sandboxes): it runs
 the repo's `./sandbox.sh` (the engine under test, M-2), and step 11 stops only its own gate unit. The engine-wide
@@ -81,14 +81,13 @@ D-1 `sudo -l` view, S-12 extra credential checks, S-1 interactive `shell`.
 **Run:** `tests/manual/multi-sandbox.sh` (no arguments; other sandboxes such as `ourgame` may stay up).
 
 **Changes your environment:** creates two throwaway sandboxes `t<random>a`/`t<random>b` in a temporary
-directory with free noVNC ports, starts them in `headless` (own gate daemons), runs `check` in both,
-tries `up` with a taken port, then `rm` of both (containers, volumes, network, gate units, registry
+directory, starts them in `headless` (own gate daemons), starts a listener on 8000 in one, runs `check` in
+both (the other sees it closed), then `rm` of both (containers, volumes, network, gate units, registry
 entries). **No gate request is approved**, so an agent may run it like the N-8 run.
 
 | Step | Requirements (what) |
 |---|---|
-| 1 `new`, `up` x2 | M-4 (sandbox directory), M-12 (own `VNC_WEB_PORT`) |
+| 1 `new`, `up` x2 | M-4 (sandbox directory), M-12 (two at once) |
 | 2 names and labels | M-5 (derived names, `agnt-snbx.sandbox` label), M-13 (gate daemon per sandbox) |
-| 3 `check` x2 | M-14 (other sandbox closed, mounts of this sandbox only), S-5 (noVNC on its own port) |
-| 4 taken port | M-12 (`up` refuses with a hint, the other sandbox keeps running) |
+| 3 `check` x2 | M-14 (other sandbox's listener on 8000 closed, the probe asserted; mounts of this sandbox only) |
 | 5 `list`, `rm` | M-6 (`rm` removes everything but the directory), M-7 (`list`) |

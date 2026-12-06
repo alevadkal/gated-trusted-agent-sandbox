@@ -59,10 +59,8 @@ step "0. A fresh throwaway sandbox $NAME (M-20: no working sandbox is touched)"
 for v in "agnt-snbx-$NAME-work" "agnt-snbx-$NAME-home"; do
     podman volume exists "$v" && { echo "volume $v already exists: refusing (M-20 needs fresh volumes)"; exit 1; }
 done
-port=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 ./sandbox.sh new "$SBX" --name "$NAME" >"$LOG/new.log" 2>&1 || { echo "new failed"; cat "$LOG/new.log"; exit 1; }
 CREATED=1
-sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$port/" "$CONF"
 sed -i "s/^MODE=.*/MODE=strict/" "$CONF"     # the gate checks need strict mode (README "Two modes")
 OTHERS0=$(systemctl --user list-units --state=active --plain --no-legend 'agnt-snbx-*-weston.service' | awk '{print $1}')
 

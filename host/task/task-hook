@@ -166,8 +166,12 @@ def decide(data):
         t = opts.get("--timeout", "600")
         if not t.isdigit() or not 1 <= int(t) <= MAX_TIMEOUT:
             return None
-        if mode in RUN_MODES:
-            return "allow", "sandbox-task run: runs inside the task container (X-13)"
+        # review 2 F2 (user 2026-12-06): the task container has the internet, so an auto-allowed run
+        # is an egress channel that skipped both the user and the auto-mode classifier (stock Claude
+        # Code asks for curl on the host). auto: no decision, the classifier judges the command;
+        # other modes: ask.
+        if mode == "auto":
+            return "defer", "sandbox-task run: the auto-mode classifier decides (X-13, review 2 F2)"
         return None
     if mode not in EDIT_MODES or not os.path.isabs(cwd):
         return None
@@ -211,7 +215,7 @@ def main():
             d = ("ask", "root on the host (H-6): read the whole command; every sudo must be sudo -k -A")
         elif DOCKERISH.search(cmd):
             d = ("ask", "docker on the host = root on the host (H-5), the human decides")
-    if d:
+    if d and d[0] != "defer":
         print(json.dumps({"hookSpecificOutput": {
             "hookEventName": "PreToolUse",
             "permissionDecision": d[0],

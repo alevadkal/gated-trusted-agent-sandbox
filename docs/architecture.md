@@ -37,7 +37,7 @@ flowchart LR
             agent["Agents<br/>(Claude Code / OpenCode,<br/>one agent per sandbox)"]
             work[("/work volume<br/>/work/main, /work/trees/TOPIC")]
             home[("/home/dev volume<br/>logins, configs")]
-            vnc["Xvfb + x11vnc + noVNC<br/>(profile headless)"]
+            vnc["Xvfb (profile headless):<br/>a screen without a viewer"]
         end
     end
 
@@ -54,7 +54,6 @@ flowchart LR
     agent -- "sudo = a request file<br/>(XDG_RUNTIME_DIR bind:<br/>requests rw, answers ro)" --> gate
     gate -- "allow / deny" --> agent
     weston -- "Wayland + sound sockets<br/>(read-only binds)" --> agent
-    vnc -- "127.0.0.1:PORT only" --> user
     agent --> fw
     fw --> internet
     fw -. "dropped" .-> HOST

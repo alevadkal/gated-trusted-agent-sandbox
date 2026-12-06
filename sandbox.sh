@@ -29,7 +29,7 @@ ENV_REPO=${REPO:-}
 # (need_name, list, check, compose.vars): each line is empty, a `# comment` or KEY=value; known
 # keys only, each once; values from a fixed character set per key (no quotes, `$`, backslashes:
 # compose --env-file then reads compose.vars the same way). A bad line stops with its number.
-CONF_KEYS="NAME PROFILE MODE AGENT REPO DNS_SERVER ALLOW_HOST PIDS_LIMIT RENDER_GID VNC_WEB_PORT"
+CONF_KEYS="NAME PROFILE MODE AGENT REPO DNS_SERVER ALLOW_HOST PIDS_LIMIT RENDER_GID"
 TASK_KEYS="DNS_SERVER TASK_PIDS_LIMIT"
 IP4='[0-9]{1,3}(\.[0-9]{1,3}){3}'
 conf_hint() {
@@ -41,7 +41,6 @@ conf_hint() {
         REPO) echo "an absolute path of [A-Za-z0-9_./+@-] (no spaces: use a symlink)" ;;
         DNS_SERVER) echo "an IPv4 address" ;;
         ALLOW_HOST) echo "ip:port, space separated" ;;
-        VNC_WEB_PORT) echo "a port 1024..65535" ;;
         *) echo "a number 1..999999999" ;;
     esac
 }
@@ -56,7 +55,6 @@ conf_value_ok() {      # conf_value_ok KEY VALUE; empty = the default
         REPO) [[ "$v" =~ ^/[A-Za-z0-9_./+@-]*$ ]] ;;
         DNS_SERVER) [[ "$v" =~ ^$IP4$ ]] ;;
         ALLOW_HOST) [[ "$v" =~ ^$IP4:[0-9]{1,5}( $IP4:[0-9]{1,5})*$ ]] ;;
-        VNC_WEB_PORT) [[ "$v" =~ ^[0-9]{4,5}$ ]] && (( 10#$v >= 1024 && 10#$v <= 65535 )) ;;
         *) [[ "$v" =~ ^[1-9][0-9]{0,8}$ ]] ;;    # 0 would mean "no limit" for compose
     esac
 }
@@ -74,6 +72,8 @@ read_conf() {
         [[ "$val" == [\"\']* ]] && die "$file:$n: $key: no quotes, KEY=value as is (also for lists: ALLOW_HOST=1.2.3.4:80 5.6.7.8:443)"
         [[ "$key" == GAME_REPO ]] && die "$file:$n: the key GAME_REPO is now REPO (M-4), rename it"
         [[ "$key" == GATE_UI ]] && die "$file:$n: GATE_UI is gone: the gate has no window, only the console (G-17): remove the line; approve in agnt-snbx gate watch --all"
+        # noVNC removed (review 2 F1, 2026-12-06): an old line is ignored with a hint
+        [[ "$key" == VNC_WEB_PORT ]] && { echo "$file:$n: VNC_WEB_PORT is no longer used (noVNC removed): delete the line" >&2; continue; }
         [[ "$keys" == *" $key "* ]] || die "$file:$n: unknown key $key (known:$keys)"
         [[ "$seen" != *" $key "* ]] || die "$file:$n: $key is set twice"
         conf_value_ok "$key" "$val" || die "$file:$n: bad value of $key: $(conf_hint "$key")"
@@ -670,32 +670,18 @@ write_vars() {
     } > "$VARS.tmp" && mv "$VARS.tmp" "$VARS"
 }
 
-# S-5/M-12: the user picks the noVNC port per sandbox (VNC_WEB_PORT); the engine does not.
-check_port() {
-    local port=${VNC_WEB_PORT:-6080}
-    podman port "$NETGUARD" 2>/dev/null | grep -q "127.0.0.1:$port\$" && return 0   # ours already
-    ss -Htln "sport = :$port" | grep -q . || return 0
-    die "noVNC port $port is taken (another sandbox: agnt-snbx list, or another program): set another VNC_WEB_PORT in $CONF"
-}
-
 # M-14: what `check` must find closed from inside: other running sandboxes' netguard addresses
-# (noVNC listens on 6080 there) and the host noVNC ports of all other registered sandboxes.
-# conf_port FILE: the noVNC port of another sandbox (subshell: its keys do not leak into ours)
-conf_port() { ( read_conf "$1" "$CONF_KEYS" 2>/dev/null && echo "${VNC_WEB_PORT:-6080}" ) || return 1; }
-OTHER_IPS='' OTHER_PORTS=''
+# (their network namespace: agent servers listen there). No sandbox publishes host ports (S-5).
+OTHER_IPS=''
 other_sandboxes() {
-    local link n port ips
+    local link n ips
     for link in "$REG"/*; do
         [[ -L "$link" ]] || continue
         n=${link##*/}
         [[ "$n" == "$NAME" ]] && continue
         OTHER_IPS+=" $(podman inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "agnt-snbx-$n-netguard" 2>/dev/null || true)"
-        # the configured port and, if it runs, the published one (a broken conf still counts)
-        port=$(conf_port "$(readlink "$link")/agnt-snbx.conf") && OTHER_PORTS+=" $port"
-        OTHER_PORTS+=" $(podman port "agnt-snbx-$n-netguard" 2>/dev/null | grep -o '[0-9]*$' | paste -sd' ' || true)"
     done
     read -ra ips <<< "$OTHER_IPS"; OTHER_IPS="${ips[*]}"     # one space between
-    OTHER_PORTS=$(tr ' ' '\n' <<< "$OTHER_PORTS" | sort -un | paste -sd' ')
 }
 
 cmd_up() {
@@ -706,7 +692,6 @@ cmd_up() {
         PROFILE=$profile
     fi
     load_env
-    check_port
     [[ -n "$profile" ]] && set_conf PROFILE "$profile"
     write_vars
     # M-12: own units; leaving display (up headless) closes this sandbox's window
@@ -774,16 +759,10 @@ cmd_check() {
     other_sandboxes
     local rc=0
     podman exec -i -u dev -e HOST_IPS="$(host_ips)" -e HOST_PORTS="$(host_ports)" -e DNS_SERVER="${DNS_SERVER:-192.168.0.1}" -e CHECK_PROFILE=dev \
-        -e CHECK_MODE="${MODE:-normal}" -e CHECK_NAME="$NAME" -e OTHER_IPS="$OTHER_IPS" -e OTHER_PORTS="$OTHER_PORTS" \
+        -e CHECK_MODE="${MODE:-normal}" -e CHECK_NAME="$NAME" -e OTHER_IPS="$OTHER_IPS" \
         -e PULSE_RAW_TEST="$(cat "$ROOT/container/pulse-raw-record.py")" "$DEV" \
         bash -s < "$ROOT/container/check-sandbox.sh" || rc=1
     podman exec -i -u 0 "$DEV" bash -s < "$ROOT/container/check-root.sh" || rc=1
-    if [[ "${PROFILE:-headless}" == headless ]]; then
-        echo "== Host: noVNC (profile headless, S-5)"
-        curl -fsS -o /dev/null --max-time 5 "http://127.0.0.1:${VNC_WEB_PORT:-6080}/vnc.html" \
-            && echo "  OK   noVNC: http://127.0.0.1:${VNC_WEB_PORT:-6080}/vnc.html" \
-            || { echo "  FAIL noVNC does not respond on 127.0.0.1:${VNC_WEB_PORT:-6080}"; rc=1; }
-    fi
     echo "== Host: gate (G-8)"
     if ! strict; then
         echo "  INFO MODE=normal: no sudo gate (sudo inside is free; strict mode: MODE=strict in agnt-snbx.conf, then agnt-snbx up)"
@@ -865,7 +844,7 @@ cmd_task() {
             other_sandboxes
             local rc=0
             podman exec -i -u dev -e HOST_IPS="$(host_ips)" -e HOST_PORTS="$(host_ports)" -e DNS_SERVER="$DNS_SERVER" -e CHECK_PROFILE=task \
-                -e OTHER_IPS="$OTHER_IPS" -e OTHER_PORTS="$OTHER_PORTS" \
+                -e OTHER_IPS="$OTHER_IPS" \
                 "$TASK" bash -s < "$ROOT/container/check-sandbox.sh" || rc=1
             podman exec -i -u 0 "$TASK" bash -s < "$ROOT/container/check-root.sh" || rc=1
             return $rc ;;
@@ -927,17 +906,16 @@ cmd_new() {
     echo "created $SBX (settings: agnt-snbx.conf); next: cd $SBX && agnt-snbx up"
 }
 
-# list: registered sandboxes with the state of their dev container and the noVNC port.
+# list: registered sandboxes with the state of their dev container.
 cmd_list() {
-    local link n d st port
-    printf '%-16s %-10s %-6s %s\n' NAME STATE PORT DIRECTORY
+    local link n d st
+    printf '%-16s %-10s %s\n' NAME STATE DIRECTORY
     for link in "$REG"/*; do
         [[ -L "$link" ]] || continue
         n=${link##*/} d=$(readlink "$link")
         st=$(podman inspect -f '{{.State.Status}}' "agnt-snbx-$n-dev" 2>/dev/null) || st=none
-        port=$(conf_port "$d/agnt-snbx.conf") || port='?'
         [[ -d "$d" ]] || d="$d (missing)"
-        printf '%-16s %-10s %-6s %s\n' "$n" "$st" "$port" "$d"
+        printf '%-16s %-10s %s\n' "$n" "$st" "$d"
     done
 }
 

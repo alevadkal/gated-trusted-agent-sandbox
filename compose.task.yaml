@@ -1,6 +1,6 @@
 # Task container agnt-snbx-task (P-6, D-8): analysis, tools, experiments next to agnt-snbx-dev.
 # A SEPARATE compose project: own netguard (same rules), own network, own volumes - it neither
-# shares localhost with dev (noVNC, agent servers) nor touches dev's /work and logins.
+# shares localhost with dev (agent servers) nor touches dev's /work and logins.
 # No GPU, no display, no audio, no sudo gate directories (sudo always denies).
 # Start only via ./sandbox.sh task up.
 name: agnt-snbx-task

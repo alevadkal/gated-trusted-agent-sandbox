@@ -20,7 +20,7 @@ RUN --mount=type=cache,target=/var/cache/zypp,sharing=locked \
       libwayland-client0 libwayland-egl1 libwayland-cursor0 libxkbcommon0 libdecor-0-0 \
       xwayland xkbcomp xkeyboard-config xauth \
       # headless display (section 6)
-      xorg-x11-server-Xvfb xdpyinfo x11vnc novnc python313-websockify
+      xorg-x11-server-Xvfb xdpyinfo
 
 # SDL3 example: display, input and audio check (P-5, A-3). Source serves as a sample for agents.
 COPY --chown=root:root examples/ /usr/share/agnt-snbx/examples/

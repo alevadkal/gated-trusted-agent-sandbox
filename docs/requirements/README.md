@@ -84,7 +84,7 @@ decided, with the reason; "proposed" = not decided by the user yet):
 | 2 | High: the gate (about 835 lines + 930 test lines) guards root inside a rootless container, a low-value asset; N-4 runs inside the box it checks; the denylist misses `sed`, `tar --to-command`, rpm scriptlets, `chmod u+s` | Decided (user 2026-12-06): two modes above, no gate in normal mode; the gate stays for strict mode. The denylist gaps are known (S9); an allowlist only if the gate is ever extended. |
 | 3 | High: the task container is shared, persistent and online; `sandbox-task put` is auto-allowed for any file outside a 22-pattern denylist (`credentials.json`, `*.tfstate`, `kubeconfig` pass); a planted `~/.bashrc` can fake `run` output for another project | Proposed: `put` always asks (copying into an online box is egress, not an edit); a fresh task container per task or `task reset` between projects. |
 | 4 | High: host git/rsync talk live to container `git upload-pack` / `rsync --server` that the agent can replace; `fetch` has no `fsckObjects` | Done 2026-12-06: `fetch` runs with `transfer.fsckObjects` (a malformed object refuses the fetch; `tests/test-fetch.py`). Proposed: later a "dead" transfer (`git bundle`, tar with a safe extract) instead of live protocols, which also drops rsync. Why not more urgent: the host parses the data either way; the known rsync server-side CVEs are fixed by the rsync >= 3.4 requirement; submodules are not fetched. |
-| 5 | High: noVNC on host loopback is an origin the agent controls (it owns the netns, can replace websockify); `x11vnc -nopw` | Open (S10, live check). Option: drop noVNC (screenshots via `agnt-snbx-capture`, windows via the `display` profile). |
+| 5 | High: noVNC on host loopback is an origin the agent controls (it owns the netns, can replace websockify); `x11vnc -nopw` | **Done 2026-12-06** (review 2 F1 confirmed it, user: noVNC not needed): noVNC, x11vnc, websockify and the published port removed (S-5, S-14). |
 | 6 | Medium-high: the gate exchange lives in `/run/user/1000` (a full tmpfs breaks the whole desktop; logout wipes it, hence the stale-bind logic) | Open. With no gate in normal mode most sandboxes stop using it; strict mode: a size-capped directory or a socket. |
 | 7 | Medium: netguard is a denylist from a snapshot (`HOST_IPS` at `up`, S11) | Accepted for now (a new host address is reachable until the next `up`); see "the internet" above. |
 | 8 | Medium: host hooks are text matching; README overclaims ("edits outside the project always ask" - `sed -i` via Bash is not seen; `curl --unix-socket` to the podman socket is not caught) | Proposed: README calls them speed bumps against accidents, not a boundary; the real fix is the host agent under a separate user (open.md). |
@@ -95,6 +95,29 @@ decided, with the reason; "proposed" = not decided by the user yet):
 | 13 | Medium: accepted code is built on the host at all | For ordinary projects: build and run in the container (`display`); a recommendation, not a rule. |
 | 14 | Medium: fragile on logout/reboot/upgrade (transient units die at logout, `install.sh` stops all gates, manual uninstall, many rules to remember) | Open. Fewer gates (normal mode) removes most of it; Quadlet/template units later. |
 | 15 | Low-medium: too many layers (bash CLI, compose via the podman socket, own conf parser, python daemons) | Open; no rewrite now. |
+
+**Architecture review 2 (2026-12-06)** - run as a delegated task (D-7) by Claude in the sandbox
+`engine`, cold (code and threat model only, none of our reasoning), question: "is the protection
+enough for the stated use". Its answer was read by `sandbox-answer-reader`; verdict: no container
+escape found, the gaps are side channels. "Proposed" = not decided by the user yet:
+
+| # | Finding | Decision and why |
+|---|---|---|
+| F1 | High: the noVNC page is an origin the agent controls in the user's browser (= review 1 item 5) | **Done 2026-12-06**: noVNC removed (S-5, S-14). |
+| F2 | High: the host hook auto-allows `sandbox-task run` (online) and `put` - an egress channel with no prompt if the host agent is misled | **Done 2026-12-06** (user): `run` in `auto` gets no hook decision, the auto-mode classifier judges it (as for `curl` on the host in stock Claude Code); in other modes it asks (X-13). Search results are the search provider's responsibility; reading pages is the risk; strict when the user says the source is untrusted. A task container without network by default: open (X-16). `put` always asks: still proposed (review 1 item 3). |
+| F3 | High (engine development): `install.sh --link` makes a checked-out agent branch run on the host; `core.hooksPath .githooks` and `.claude/settings.json` of an agent branch run on commit / session start | Proposed: drop `--link` or refuse it off a user branch; `install.sh` refuses a dirty tree (review 1 item 1b); review agent branches only with `diff`/`show`, never check them out in the engine work tree. |
+| F4 | Medium-high: strict differs from normal only by the gate; the "extra pull checks" did not exist; the gate does not narrow what reaches the host | **Decided 2026-12-06** (user): the gate stays in strict mode for integrity of the guardrails inside, a log of needs (one-off approve vs into the image) and a smaller kernel surface (kernel exploits not counted on); the non-existent pull checks removed from the text (section 0 "Two modes"). |
+| F5 | Medium: agent text (commit subjects, paths, `run` output) reaches the host agent unfiltered; `sandbox-answer-reader` is only in the engine repo, `install.sh` does not install it | Proposed: install the reader agent with the hooks; filter `run` output like `fetch`; a `--brief` fetch. |
+| F6 | Medium: `check` runs inside the box; in normal mode root inside can fake "All checks passed" | Proposed (= review 1 item 12): security checks from outside (`podman inspect`, netguard rules from outside, a probe container). |
+| F7 | Medium: host git/rsync parse agent-controlled streams; no rsync >= 3.4 check, no size cap | Proposed: version check (X-6c), `--max-size`; later a dead transfer (review 1 item 4). |
+| F8 | Medium: the X-8 review list misses self-running files (`.npmrc`, `conftest.py`, `setup.py`, `build.rs`, `.cargo/config`, husky, `.code-workspace`, ...) | Proposed: add the patterns; `safe.bareRepository=explicit` on the host. |
+| F9 | Medium: docs claim more than the code (edit-scope-hook sees only Edit/Write, "LAN closed" is a denylist, check claims) | Proposed (= review 1 item 8): reword each claim. |
+| F10 | Low-medium: "LAN closed" misses some ranges (198.18/15, 0/8, 192.0.0/24, router public IP); addresses after `up` (= S-6c) | Proposed: add the ranges; document that egress carries the host's IP. |
+| F11 | Low-medium: the host terminal is under container control (OSC 52 clipboard, title) | Proposed: document a terminal profile without clipboard writes / passthrough. |
+| F12 | Low: `put-files` has no secret excludes | Proposed: the shared `PUT_EXCLUDE` list and `--all`. |
+| F13 | Low: no storage quota; a shared render node can hang the GPU | Accepted for now (host resources are the user's, M-12). |
+| F14 | Low: agent commits carry the host user's identity | Proposed: a trailer or committer marking agent commits. |
+| F15 | Low: host units get `DISPLAY`/`XAUTHORITY` they do not need | Proposed: pass them only to the Weston unit. |
 
 **Host change principle:** nothing is installed into the host system by the environment (user's decision 2026-12-05, H-1; until then RPM `agnt-snbx-host`). The host side runs from `~/.agnt-snbx` (a copy of `host/` made by `./install.sh`, or a link while debugging) as transient `systemd --user` units; dependencies are ordinary distro packages. Outside the repo the host has only: `~/.agnt-snbx` (H-1), the sandbox directories the user creates (M-4) and their registry `~/.config/agnt-snbx/sandboxes/NAME` (M-6), the optional `~/.config/agnt-snbx/task.conf`, `~/.config/agnt-snbx-vscode/sandboxes/NAME` (S-11), the `~/.local/bin/agnt-snbx`, `~/.local/bin/sandbox-task` and `~/.claude/skills/sandbox-task` links and two hooks in `~/.claude/settings.json` (H-3, all put and removed by `install.sh`), runtime directories in `$XDG_RUNTIME_DIR` (disappear by themselves), Podman images/volumes/networks `agnt-snbx*` (rootless, in the user's containers storage).
 
@@ -119,14 +142,14 @@ decided, with the reason; "proposed" = not decided by the user yet):
 | [agent-observability.md](agent-observability.md) | Observability for the agent: picture and sound | OB-1..OB-11 | `[ ]` OB-4b |
 | [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-5..D-10, D-12, O-1..O-4, O-6 | `[ ]` D-8c, D-9b, D-10b, D-11, O-1b, O-2b, O-3b, O-4b, O-5, O-6b, O-7, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-3 | `[ ]` A-3b, A-4 |
-| [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-13 | `[ ]` S-14, S-12b, S-13b |
+| [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-12b, S-13b |
 | [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-9, N-11 | `[ ]` N-2c, N-3b, N-8b, N-8c, N-10, N-11b |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4..P-6 | `[ ]` P-2, P-3, P-5b, P-6b |
-| [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-1..X-15 | `[ ]` X-6c, X-9b, X-14b, X-15b |
+| [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-1..X-15 | `[ ]` X-6c, X-9b, X-14b, X-15b, X-16 |
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-2..M-7, M-12..M-20, M-22 | `[ ]` M-1, M-4b, M-4c, M-4d, M-6b, M-6c, M-7b, M-8, M-9, M-10, M-11, M-12b, M-14b, M-17b, M-18b, M-19b, M-19c, M-21 |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-14b, M-2..M-7, M-12..M-20, M-22 | `[ ]` M-1, M-4b, M-4c, M-4d, M-6b, M-6c, M-7b, M-8, M-9, M-10, M-11, M-12b, M-17b, M-18b, M-19b, M-19c, M-21 |
 | [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-1..G-17, G-19, G-21 | `[ ]` D-1b, G-1b, G-2b, G-4b, G-5b, G-6b, G-7b, G-18, G-20 |
 | [toolchain.md](toolchain.md) | Toolchain | T-1..T-10 | `[ ]` T-6b, T-7b, T-9b |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
@@ -137,7 +160,7 @@ decided, with the reason; "proposed" = not decided by the user yet):
 `tools/req-status.py`): 1 very high - to run a single agent in a sandbox; 2 high - needs the host.
 
 - 1 very high: none
-- 2 high: D-9b, G-2b, G-6b, L-5b, M-12b, M-14b, M-18b, N-2c, N-8b, G-4b, N-8c, A-3b, N-3b, O-1b, O-4b (via After), D-10b, P-6b, S-14, S-6b, S-10b, T-9b, X-14b, X-15b, X-9b
+- 2 high: D-9b, G-2b, G-6b, L-5b, M-12b, M-18b, N-2c, N-8b, G-4b, N-8c, A-3b, N-3b, O-1b, O-4b (via After), D-10b, P-6b, S-6b, S-10b, T-9b, X-14b, X-15b, X-9b
 
 **Open requirements** (ID, what it is, what is left; dependency order and graph:
 `tools/req-status.py`; local Graphviz graph: `tools/req-status.py --dot`):
@@ -157,7 +180,6 @@ decided, with the reason; "proposed" = not decided by the user yet):
 - `[ ]` **O-8** OpenCode writes its own requirements ([agents.md](agents.md)). Left: the run and the decision on the draft. After: M-12, D-10.
 - `[ ]` **A-3b** `check` covers all A-3 audio cases ([audio.md](audio.md)). Left: `check-sandbox.sh` tests only `load-module` and `set-default-sink` (and recording): add `pactl kill-client` of another client and `paplay` of the allowed case; then a live `display` run. After: N-8c. Priority: 2.
 - `[ ]` **A-4** Fallback options ([audio.md](audio.md)). Left: fallback only if A-3 fails; close as not needed once A-3b passes. After: A-3b.
-- `[ ]` **S-14** noVNC page can be replaced by dev ([boundary.md](boundary.md)). Left: `dev` owns port 6080 in its netns, so it can serve its own page instead of noVNC; opened in the user's browser at `127.0.0.1:PORT`, that page can reach other sandboxes' noVNC (no Origin check) and host loopback services; check live and decide on a measure. Priority: 2.
 - `[ ]` **S-12b** More credential checks in `check`, with VS Code attached ([boundary.md](boundary.md)). Left: add to `check-sandbox.sh` (open.md Checks): `ssh-add -l` -> no agent, no host keys in `gpg -K`, `~/.docker/config.json` without `credsStore`/`credHelpers`/`auths`; run `check` live with VS Code attached.
 - `[ ]` **S-13b** Token scan in `check` ([boundary.md](boundary.md)). Left: add a token scan to `check` (`~/.git-credentials`, `gh/hosts.yml`, `.npmrc`, `.pypirc`, `GH_TOKEN`/`GITHUB_TOKEN`...).
 - `[ ]` **N-2c** `code` live under Podman ([checks.md](checks.md)). Left: live `code` (`reset`: X-9b). Priority: 2.
@@ -174,6 +196,7 @@ decided, with the reason; "proposed" = not decided by the user yet):
 - `[ ]` **X-9b** `reset` and `reset --all` live ([exchange.md](exchange.md)). Left: live `init` -> `reset` (fetch first, volume recreated) -> `reset --all`. Priority: 2.
 - `[ ]` **X-14b** The installed engine reads the shared pull-exclude list ([exchange.md](exchange.md)). Left: the installed copy reads `host/task/pull-exclude` after `./install.sh`. Priority: 2.
 - `[ ]` **X-15b** `sandbox-task` help after Podman; system packages in task ([exchange.md](exchange.md)). Left: confirm `sandbox-task help`/skill text after Podman; decide on system dependencies in task (root in task / packages in the image / as is; `--allow-root`, open.md) -- user's decision. Priority: 2.
+- `[ ]` **X-16** Task container without network by default ([exchange.md](exchange.md)). Left: a `sandbox-task run` mode without network (e.g. a netguard rule set or `--network none` per run), the hook may then allow offline runs; downloads only with the user's yes.
 - `[ ]` **L-4b** A non-vacuous check of the `/work` layout ([layout.md](layout.md)). Left: a check that is not vacuous (`/work/trees` is created by `init` right before the test looks), owner `dev` on `/work`, `/work/main` after `init`.
 - `[ ]` **L-5b** Recovery cases live ([layout.md](layout.md)). Left: a real logout/reboot (stale gate dir: detected by `check`, G-8; fixed by `up` with `--force-recreate dev`), stopped task container, netguard crashed while dev stays. Priority: 2.
 - `[ ]` **S-6b** iptables backend and probes of the remaining ranges ([network.md](network.md)). Left: verify the backend next to netavark; probes of 100.64/10, 169.254/16, 224/4, 240/4. Priority: 2.
@@ -191,11 +214,10 @@ decided, with the reason; "proposed" = not decided by the user yet):
 - `[ ]` **M-10** Where environments live and how images are built ([sandboxes.md](sandboxes.md)). Left: `environments/tumbleweed`, engine-appended final stage (gate parts, hints, harden), image tags, task image on the same final stage; rewrite the rows this changes (from M-17): T-1, T-9 (base digest, zypper cache: into `environments/tumbleweed`), T-8 (image names, harden), N-4 (reference per image), the image part of S-4. After: M-8, M-21.
 - `[ ]` **M-11** Agent harnesses are pluggable ([sandboxes.md](sandboxes.md)). Left: harness adapter boundary; harness checks from the adapter; rewrite the rows this changes (from M-17): D-4, D-6, O-1, O-6 (harness checks move to the adapter). After: M-8.
 - `[ ]` **M-12b** Own Weston/pulse per sandbox in `display`, live ([sandboxes.md](sandboxes.md)). Left: live: two sandboxes in `display` at once (two windows, two pulse instances with their D-Bus names, `down` of one keeps the other) - `podman-live.sh --display` while a working sandbox is in `display`, at the desk. Priority: 2.
-- `[ ]` **M-14b** The isolation test asserts its probes ([sandboxes.md](sandboxes.md)). Left: `multi-sandbox.sh` does not assert that the other sandbox's netguard address was probed (empty `OTHER_IPS` passes); port 6080 listens only in headless; no positive control that a probed port is open from the host. Priority: 2.
 - `[ ]` **M-17b** Rows still stale after the M-5 names ([sandboxes.md](sandboxes.md)). Left: N-1 (first launch without `install.sh` and `agnt-snbx new`), N-2 (command list without `new`, `list`, `rm`, `gate`), G-9 (the M-14 limit: under keep-id the owner check cannot tell sandboxes apart), X-12/X-13 (`agnt-snbx-task` program name next to `sandbox-task`), open.md (old container and volume names, `sandbox.sh` wording); re-check the other rows M-17 listed when their area changes.
 - `[ ]` **M-18b** The user's `ask` rule for `agnt-snbx root` ([sandboxes.md](sandboxes.md)). Left: the user's `ask` rule `Bash(agnt-snbx root:*)` in `~/.claude/settings.json` (a second layer; not edited by agents). Priority: 2.
 - `[ ]` **M-19b** M-2 and M-11 offline tests; tests per built-in recipe ([sandboxes.md](sandboxes.md)). Left: M-2 and M-11 offline tests; tests per built-in recipe (M-21). After: M-11, M-21.
-- `[ ]` **M-19c** Weak spots of the tests ([sandboxes.md](sandboxes.md)). Left: `multi-sandbox.sh` greps ` FAIL` with colour codes; `free_port` may return the same port twice; `test-sandbox-dir.py` "dev before netguard" passes when the call is missing (`find` = -1); no offline test of `write_vars`, `-C` with spaces, VS Code profile removal.
+- `[ ]` **M-19c** Weak spots of the tests ([sandboxes.md](sandboxes.md)). Left: `multi-sandbox.sh` greps ` FAIL` with colour codes; `test-sandbox-dir.py` "dev before netguard" passes when the call is missing (`find` = -1); no offline test of `write_vars`, `-C` with spaces, VS Code profile removal.
 - `[ ]` **M-21** Terms and structure cleanup ([sandboxes.md](sandboxes.md)). Left: rename in requirements and code; split `sandbox.sh` when step 4 lands.
 - `[ ]` **D-1b** `check` for NOSETENV, empty `env_keep` and the locked root p ([sudo-gate.md](sudo-gate.md)). Left: add checks for NOSETENV/empty env_keep (`sudo -l`) and a locked root password.
 - `[ ]` **G-1b** Checks of the gate plugin's environment and entry points ([sudo-gate.md](sudo-gate.md)). Left: checks: caller's PYTHONPATH/PYTHONHOME ignored, `sudo -l`/`-v` do not reach the plugin; drop the pam_exec fallback text.

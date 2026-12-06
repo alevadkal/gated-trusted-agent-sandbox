@@ -4,7 +4,7 @@ Part of the environment requirements; general (goal, threat model, risks) -- [RE
 
 | Profile | Display | GPU | Weakenings |
 |---------|---------|-----|------------|
-| `headless` (default) | Xvfb `:99` + x11vnc + noVNC inside the container (`/usr/local/bin/agnt-snbx-entrypoint` as `dev`; VNC without a password, the port only on host 127.0.0.1 -- available to all local host processes, accepted), port `6080` on `127.0.0.1` | `/dev/dri/renderD128`, `group_add: ["488"]` | none. GL via Xvfb -- llvmpipe (CPU); RADV -- via Vulkan and EGL surfaceless. |
+| `headless` (default) | Xvfb `:99` inside the container (`/usr/local/bin/agnt-snbx-entrypoint` as `dev`), a screen without a viewer: programs and agents' screenshots; to watch windows: `display` (noVNC removed 2026-12-06, S-14) | `/dev/dri/renderD128`, `group_add: ["488"]` | none. GL via Xvfb -- llvmpipe (CPU); RADV -- via Vulkan and EGL surfaceless. |
 | `display` | **Weston on the host**: a nested Wayland compositor as a window in the host X11; the container gets only its Wayland socket | `/dev/dri/renderD128`, `group_add: ["488"]` | Wayland does not let clients read others' input, take screenshots or inject events into others' windows; the host X11 is not accessible. Sound -- `audio.md`. |
 
 | Status | ID | Requirement |

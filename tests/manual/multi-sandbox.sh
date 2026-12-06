@@ -15,7 +15,6 @@ ok()   { echo "  PASS $*"; pass=$((pass + 1)); }
 bad()  { echo "  FAIL $*"; fail=$((fail + 1)); }
 step() { echo; echo "=== $*"; }
 sb()   { local d=$1; shift; ./sandbox.sh "$@" -C "$TOP/$d"; }
-free_port() { python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])'; }
 check_log() {   # check_log NAME CMD...: PASS/FAIL by exit code and FAIL lines, output kept
     local name=$1; shift
     "$@" >"$LOG/$name.log" 2>&1; local rc=$?
@@ -35,14 +34,11 @@ cleanup() {
 trap cleanup EXIT
 
 # req: M-4 M-12
-step "1. Two sandboxes with their own noVNC ports (M-4 new, M-12 VNC port per sandbox)"
-PA=$(free_port) PB=$(free_port)
+step "1. Two sandboxes (M-4 new)"
 for n in "$A" "$B"; do
     [[ -e "$REG/$n" || -L "$REG/$n" ]] && { echo "sandbox $n is already registered: refusing (not ours)"; exit 1; }
     if ./sandbox.sh new "$TOP/$n" --name "$n" >/dev/null; then CREATED+=" $n"; else bad "new $n"; fi
 done
-sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$PA/" "$TOP/$A/agnt-snbx.conf"
-sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$PB/" "$TOP/$B/agnt-snbx.conf"
 sed -i "s/^MODE=.*/MODE=strict/" "$TOP/$A/agnt-snbx.conf" "$TOP/$B/agnt-snbx.conf"   # M-13 gate per sandbox: strict mode
 check_log "up-$A" sb "$A" up
 check_log "up-$B" sb "$B" up
@@ -62,24 +58,24 @@ for n in "$A" "$B"; do
 done
 
 # req: M-14
-step "3. check in both: own mounts only, other sandboxes closed (M-14), noVNC on own port (S-5)"
+step "3. check in both: own mounts only, other sandboxes closed (M-14)"
+# a real listener in B (an agent dev server on 8000), so A's probe of it is not vacuous (M-14b)
+podman exec -d -u dev "agnt-snbx-$B-dev" python3 -m http.server --bind 0.0.0.0 8000 >/dev/null
+for _ in 1 2 3 4 5 6 7 8 9 10; do
+    podman exec -u dev "agnt-snbx-$B-dev" curl -fsS -o /dev/null --max-time 2 http://127.0.0.1:8000/ 2>/dev/null && break; sleep 0.5
+done
+podman exec -u dev "agnt-snbx-$B-dev" curl -fsS -o /dev/null --max-time 2 http://127.0.0.1:8000/ \
+    && ok "$B serves on 8000 (inside its own sandbox)" || bad "no listener in $B on 8000"
 check_log "check-$A" sb "$A" check
 check_log "check-$B" sb "$B" check
-grep -q "closed .*:$PB" "$LOG/check-$A.log" && ok "$A checked $B's port $PB closed" || bad "$A did not check $B's port"
+BIP=$(podman inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "agnt-snbx-$B-netguard" | awk '{print $1}')
+grep -q "closed .*$BIP:8000" "$LOG/check-$A.log" && ok "$A finds $B's listener $BIP:8000 closed" || bad "$A did not probe $B's listener ($BIP:8000)"
 grep -q "only this sandbox's directories from host tmpfs ($A)" "$LOG/check-$A.log" && ok "$A mount check is per sandbox" || bad "$A mount check line missing"
 
-# req: M-12
-step "4. Port taken by another sandbox: up refuses and says what to do (M-12)"
-sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$PA/" "$TOP/$B/agnt-snbx.conf"
-out=$(sb "$B" up 2>&1); rc=$?
-[[ $rc -ne 0 && "$out" == *"port $PA is taken"* && "$out" == *VNC_WEB_PORT* ]] && ok "up with a taken port refused with a hint" || bad "taken port: rc=$rc: $(tail -2 <<<"$out")"
-sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$PB/" "$TOP/$B/agnt-snbx.conf"
-[[ $(podman inspect -f '{{.State.Running}}' "agnt-snbx-$B-dev" 2>/dev/null) == true ]] && ok "$B still running after the refusal" || bad "$B stopped by the refused up"
-
 # req: M-6 M-7
-step "5. list and rm (M-6, M-7)"
+step "4. list and rm (M-6, M-7)"
 out=$(./sandbox.sh list)
-grep -qE "^$A +running +$PA " <<<"$out" && grep -qE "^$B +running +$PB " <<<"$out" && ok "list shows both running with their ports" || bad "list: $out"
+grep -qE "^$A +running +/" <<<"$out" && grep -qE "^$B +running +/" <<<"$out" && ok "list shows both running" || bad "list: $out"
 echo yes | ./sandbox.sh rm "$A" >"$LOG/rm-$A.log" 2>&1
 podman container exists "agnt-snbx-$A-dev" || podman container exists "agnt-snbx-$A-netguard" \
     && bad "rm $A left containers" || ok "rm $A removed its containers"
