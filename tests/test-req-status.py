@@ -167,7 +167,102 @@ with tempfile.TemporaryDirectory() as d:
     dotx = rs.dot(r, rs.order(r)[0])
     ok('"A-2" [label=' in dotx and "fillcolor=\"#ffe34d\"" in dotx and '"A-1" [label="A-1\\nt", fillcolor=\"#a8dca8\"' in dotx,
        "dot: all rows, colored by status (done pale green)")
-    ok("Requirements: 6, done 4, open 2." in dotx, "dot: label counts")
+    ok("Requirements: 6, done 4, open 2, deferred 0." in dotx, "dot: label counts")
+
+# Deferred rows [-] (N-14): Deferred: instead of Left:, hidden unless --all, own index status.
+import contextlib, io
+
+
+def out_of(argv):
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc = rs.main(list(argv))
+    return rc, buf.getvalue()
+
+
+rows, errs, (seq, cyc) = run({
+    "a.md": "# Alpha\n| [ ] | A-1 | **Open** Left: x. Priority: 1 |\n"
+            "| [-] | A-2 | **Later** thing. **Deferred:** not before the MVP. **After:** A-1 |\n"
+            "| [x] | A-3 | **Done** |\n",
+    "b.md": "# Beta\n- [-] B-1: **Park** Deferred: no use yet. No test: decision\n"
+            "- [ ] B-2: **Base** Left: y. After: A-1\n",
+})
+ok(rows["A-2"]["s"] == "-" and rows["B-1"]["s"] == "-", "deferred status parsed in both row syntaxes")
+ok(rows["A-2"]["deferred"] == "not before the MVP" and rows["A-2"]["after"] == ["A-1"]
+   and rows["B-1"]["deferred"] == "no use yet" and rows["B-1"]["notest"] == "decision",
+   f"Deferred: text cut before After:/No test: ({rows['A-2']['deferred']!r}, {rows['B-1']['deferred']!r})")
+ok(rows["A-2"]["title"] == "Later" and rows["A-2"]["left"] is None, "deferred row: title, no Left")
+ok(errs == [], f"deferred row with Deferred: and After: needs no Left ({errs})")
+ok([k for k, _ in seq] == ["A-1", "B-2"], f"default order hides deferred rows ({seq})")
+sq = [k for k, _ in rs.order(rows, deferred=True)[0]]
+ok(sorted(sq) == ["A-1", "A-2", "B-1", "B-2"] and sq.index("A-1") < sq.index("A-2"),
+   f"order(deferred=True) includes them, After kept ({sq})")
+ok("A-2" not in rs.effective(rows) and rs.effective(rows)["A-1"] == 1, "deferred rows have no effective priority")
+rows, errs, _ = run({"a.md": "| [-] | A-1 | **Later** Left: something. |\n- [-] A-2: **Bare**\n"})
+ok(sum("has no 'Deferred:'" in e for e in errs) == 2 and not any("no 'Left:'" in e for e in errs),
+   f"deferred row without Deferred: reported, Left: not demanded ({errs})")
+rows, errs, _ = run({"a.md": "| [-] | A-1 | **Later** Deferred: why. |\n"
+                             "| [ ] | A-2 | **Open** Left: x. After: A-1 |\n"
+                             "| [~] | A-3 | **Half** Left: y. After: A-1 |\n"
+                             "| [x] | A-4 | **Done** After: A-1 |\n"
+                             "| [-] | A-5 | **Also** Deferred: w. After: A-1 |\n"})
+ok(any("A-2 [ ] waits for the deferred row A-1" in e for e in errs)
+   and any("A-3 [~] waits for the deferred row A-1" in e for e in errs)
+   and not any("A-4" in e or "A-5" in e for e in errs),
+   f"open row waiting for a deferred row reported; done/deferred rows may ({errs})")
+rows, errs, _ = run({"a.md": "| [-] | A-1 | **L** Deferred: a. After: A-2 |\n"
+                             "| [-] | A-2 | **M** Deferred: b. After: A-1 |\n"})
+ok(any("cycle" in e for e in errs), "cycle among deferred rows reported")
+rows, errs, _ = run({"a.md": "| [-] | A-1 | **T** Deferred: why. |\n"}, cov={})
+ok(not any("A-1" in e for e in rs.uncovered(rows, {})), "deferred row needs no test (like [ ])")
+
+with tempfile.TemporaryDirectory() as d:
+    with open(os.path.join(d, "a.md"), "w") as f:
+        f.write("# Alpha\n| [ ] | A-1 | **Open** Left: x |\n"
+                "| [-] | A-2 | **Later** Deferred: not before the MVP. After: A-1 |\n"
+                "| [x] | A-3 | **Done** |\n- [-] A-4: **Park** Deferred: no use yet\n")
+    with open(os.path.join(d, "README.md"), "w") as f:
+        f.write(rs.BEGIN + "\n" + rs.END + "\n")
+    rc, o = out_of(["--dir", d, "--root", d])
+    ok(rc == 0 and "A-1" in o and "A-2" not in o and "A-4" not in o, f"list hides deferred rows ({o!r})")
+    rc, o = out_of(["--all", "--dir", d, "--root", d])
+    ok(rc == 0 and "[-] A-2" in o and "DEFERRED Later" in o and "Deferred: not before the MVP" in o
+       and "[-] A-4" in o, f"--all lists deferred rows, marked ({o!r})")
+    rc, o = out_of(["--graph", "--dir", d, "--root", d])
+    ok(rc == 0 and "A_1" in o and "A_2" not in o, "--graph hides deferred rows")
+    rc, o = out_of(["--graph", "--all", "--dir", d, "--root", d])
+    ok(rc == 0 and "A_2[\"A-2 [-] DEFERRED Later\"]" in o and "style A_2 fill:#d8cfe8" in o
+       and "A_1 --> A_2" in o, f"--graph --all shows them violet, with edges ({o!r})")
+    ok(out_of(["--dot", "--all", "--dir", d])[0] == 2, "--all only with the list or --graph")
+    r = rs.load(d)[0]
+    dotx = rs.dot(r, rs.order(r)[0])
+    l2 = next(l for l in dotx.splitlines() if l.strip().startswith('"A-2" ['))
+    ok('fillcolor="#d8cfe8"' in l2 and 'tooltip="Deferred: not before the MVP"' in l2,
+       f"dot: deferred row violet, Deferred text in the tooltip ({l2})")
+    ok('"A-1" -> "A-2";' in dotx and '"A-4" [' in dotx and "open 1, deferred 2." in dotx,
+       "dot: deferred rows and their edges present, counted")
+    rows = rs.load(d)[0]
+    _, exp, _ = rs.index_lines(d, rows)
+    ok("| [a.md](a.md) | Alpha | A-3 | `[ ]` A-1; `[-]` A-2, A-4 |" in exp, f"index table: deferred as own status ({exp})")
+    ok("- `[-]` **A-2** Later ([a.md](a.md)). Deferred: not before the MVP. After: A-1." in exp
+       and "- `[-]` **A-4** Park ([a.md](a.md)). Deferred: no use yet." in exp
+       and not any(l.startswith("- `[-]`") and "Left:" in l for l in exp),
+       "index: deferred rows listed with their Deferred: text, not as open")
+    ok(rs.main(["--write-index", "--dir", d]) == 0, "--write-index with deferred rows")
+    rc, o = out_of(["--check", "--dir", d, "--root", d])
+    ok(rc == 0 and "4 requirements, 1 open, 2 deferred, 0 problems" in o,
+       f"--check summary counts deferred rows ({o!r})")
+    with open(os.path.join(d, "a.md"), "a") as f:
+        f.write("| [ ] | A-5 | **Bad** Left: z. After: A-4 |\n| [-] | A-6 | **NoWhy** |\n")
+    rs.main(["--write-index", "--dir", d])
+    rc, o = out_of(["--check", "--dir", d, "--root", d])
+    ok(rc == 1 and "A-5 [ ] waits for the deferred row A-4" in o and "A-6 [-] has no 'Deferred:'" in o,
+       f"--check fails on both deferred rules ({o!r})")
+    os.makedirs(os.path.join(d, "tests"))
+    with open(os.path.join(d, "tests", "t.py"), "w") as f:
+        f.write("# req" ": A-3\n")
+    rc, o = out_of(["--coverage", "--dir", d, "--root", d])
+    ok(rc == 0 and "A-2" not in o and "A-4" not in o, f"--coverage skips deferred rows ({o!r})")
 
 print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")
 sys.exit(1 if fails else 0)

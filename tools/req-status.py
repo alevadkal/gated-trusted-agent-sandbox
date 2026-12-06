@@ -2,10 +2,16 @@
 """Open requirements and their dependency graph (N-7).
 
 Rows in docs/requirements/*.md: table `| [s] | ID | text |` or list `- [s] ID: text`,
-s = x (done), ~ (partial / not verified), space (not done), ! (blocked/contradictory).
-Every row that is not [x] must say in its text:
-  Left: what exactly is missing (or `deferred (open.md)`), up to `After:` or the row end;
-  After: ID, ID   (optional) open requirements this one waits for.
+s = x (done), ~ (partial / not verified), space (not done), ! (blocked/contradictory),
+- (deferred: consciously put off, not worked on now; N-14).
+Every row that is not [x] or [-] (an open row) must say in its text:
+  Left: what exactly is missing, up to `After:` or the row end;
+  After: ID, ID   (optional) open requirements this one waits for; an open row must not wait
+                  for a deferred row (--check).
+A deferred row [-] says instead of Left:
+  Deferred: why it is put off (and until when), up to `After:` or the row end; After: allowed.
+  Deferred rows are hidden from the list and the Mermaid graph unless --all, listed in the index
+  as their own status, violet in --dot, and need no test (like [ ]).
   Priority: 1 | 2  (optional, user 2026-12-06) 1 = very high: needed to run a single agent in a
                    sandbox; 2 = high: needs the host to be done (live runs, host setup); none =
                    normal. A row an open row of higher priority waits for (After:) gets that
@@ -19,11 +25,16 @@ Coverage (user 2026-12-06): every [x] and [~] row is covered by a test or says w
   a row without a test says `No test: why` (decision/process, needs a human, ...).
 
 Usage:
-  req-status.py [--dir DIR]           list of open rows in dependency order (ready first)
-  req-status.py --graph [--dir DIR]   the same as a Mermaid graph (open rows, After edges)
+  req-status.py [--all] [--dir DIR]   list of open rows in dependency order (ready first);
+                                      --all: deferred rows too, marked DEFERRED
+  req-status.py --graph [--all] [--dir DIR]   the same as a Mermaid graph (open rows, After edges;
+                                      --all: deferred rows too, violet, label [-] DEFERRED)
   req-status.py --dot [--dir DIR]     all rows for Graphviz (clusters = files, color = status,
-                                      done rows pale green, tooltip = Left): req-status.py --dot | dot -Tsvg > g.svg
-  req-status.py --check [--dir DIR] [--root REPO]   exit 1 on: open row without Left:, duplicate ID,
+                                      done rows pale green, deferred violet, tooltip = Left or
+                                      Deferred): req-status.py --dot | dot -Tsvg > g.svg
+  req-status.py --check [--dir DIR] [--root REPO]   exit 1 on: open row without Left:, deferred
+                                      row without Deferred:, open row whose After: names a
+                                      deferred row, duplicate ID,
                                       After: naming an unknown ID, a dependency cycle, a `req:`
                                       tag naming an unknown ID (uncovered rows: --coverage;
                                       an error here too with STRICT_COVERAGE, N-11), and an
@@ -32,20 +43,23 @@ Usage:
   req-status.py --coverage [--dir DIR] [--root REPO]  every [x]/[~] row: its tests by kind, or its No test: reason
   req-status.py --write-index [--dir DIR]  regenerate the index table (every *.md file,
                                       subsystem = its `# ` heading,
-                                      done IDs as ranges, every open ID listed with its status)
+                                      done IDs as ranges, every open or deferred ID listed
+                                      with its status; deferred rows also listed with their
+                                      Deferred: text below the open ones)
                                       and the local graph deps.dot (not tracked in git)
 """
 import os
 import re
 import sys
 
-ROW = re.compile(r"^(?:\| \[(?P<s1>[x~ !])\] \| (?P<i1>[A-Z]+-\d+[a-z]?) \|(?P<t1>.*)"
-                 r"|- \[(?P<s2>[x~ !])\] (?P<i2>[A-Z]+-\d+[a-z]?): (?P<t2>.*))$")
+ROW = re.compile(r"^(?:\| \[(?P<s1>[x~ !-])\] \| (?P<i1>[A-Z]+-\d+[a-z]?) \|(?P<t1>.*)"
+                 r"|- \[(?P<s2>[x~ !-])\] (?P<i2>[A-Z]+-\d+[a-z]?): (?P<t2>.*))$")
 ID = re.compile(r"\b[A-Z]{1,2}-\d+[a-z]?\b")
-LEFT = re.compile(r"(?<!`)\*{0,2}Left:\*{0,2}\s*(.*?)\s*(?:\*{0,2}(?:After|No test|Priority):|\|\s*$|$)")
+LEFT = re.compile(r"(?<!`)\*{0,2}Left:\*{0,2}\s*(.*?)\s*(?:\*{0,2}(?:After|No test|Priority|Deferred):|\|\s*$|$)")
+DEFER = re.compile(r"(?<!`)\*{0,2}Deferred:\*{0,2}\s*(.*?)\s*(?:\*{0,2}(?:After|No test|Priority|Left):|\|\s*$|$)")
 AFTER = re.compile(r"(?<!`)\*{0,2}After:\*{0,2}\s*([A-Z0-9a-z, -]+)")
 TITLE = re.compile(r"\*\*(.+?)\*\*")
-NOTEST = re.compile(r"(?<!`)\*{0,2}No test:\*{0,2}\s*(.*?)\s*(?:\*{0,2}(?:Left|After|Priority):|\|\s*$|$)")
+NOTEST = re.compile(r"(?<!`)\*{0,2}No test:\*{0,2}\s*(.*?)\s*(?:\*{0,2}(?:Left|After|Priority|Deferred):|\|\s*$|$)")
 PRIO = re.compile(r"(?<!`)\*{0,2}Priority:\*{0,2}\s*(\S+?)[.;|]?(?:\s|$)")
 NORMAL = 3
 TAG = re.compile(r"(?:#|<!--)\s*req:\s*((?:[A-Z]{1,2}-\d+[a-z]?[ ,]*)+)")
@@ -90,6 +104,7 @@ def load(d):
                     errs.append(f"{where}: duplicate ID {rid} (first at {rows[rid]['where']})")
                     continue
                 lm = LEFT.search(text)
+                dm = DEFER.search(text)
                 nm = NOTEST.search(text)
                 am = AFTER.search(text)
                 pm = PRIO.search(text)
@@ -106,8 +121,9 @@ def load(d):
                 rows[rid] = {
                     "id": rid, "s": s, "where": where,
                     "title": (tm[1] if tm and not tm[1].startswith("[") else
-                              re.sub(r"[*`]", "", re.split(r"\*{0,2}Left:", text)[0]).strip())[:60].rstrip(" .:|"),
+                              re.sub(r"[*`]", "", re.split(r"\*{0,2}(?:Left|Deferred):", text)[0]).strip())[:60].rstrip(" .:|"),
                     "left": lm[1].strip(" .*") if lm else None,
+                    "deferred": dm[1].strip(" .*") if dm else None,
                     "after": ID.findall(am[1]) if am else [],
                     "notest": nm[1].strip(" .*") if nm else None,
                     "prio": int(pm[1]) if pm and pm[1] in ("1", "2") else NORMAL,
@@ -116,8 +132,9 @@ def load(d):
 
 
 def effective(rows):
-    """Priority of each open row: its own, or the highest of the open rows waiting for it."""
-    op = {k: r for k, r in rows.items() if r["s"] != "x"}
+    """Priority of each open row: its own, or the highest of the open rows waiting for it.
+    Deferred rows have no priority (not worked on) and pass none on."""
+    op = {k: r for k, r in rows.items() if r["s"] not in "x-"}
     eff = {k: r["prio"] for k, r in op.items()}
     changed = True
     while changed:                          # few rows: a fixed point is cheap; cycles terminate
@@ -129,12 +146,14 @@ def effective(rows):
     return eff
 
 
-def order(rows):
+def order(rows, deferred=False):
     """Open rows, Kahn order by After (only open dependencies count); among the ready rows the
-    highest effective priority first. Returns (list, cycle)."""
-    op = {k: r for k, r in rows.items() if r["s"] != "x"}
+    highest effective priority first. deferred=True: deferred rows [-] too (they count as
+    open dependencies then). Returns (list, cycle)."""
+    op = {k: r for k, r in rows.items() if r["s"] != "x" and (deferred or r["s"] != "-")}
     deps = {k: [a for a in r["after"] if a in op] for k, r in op.items()}
     eff = effective(rows)
+    eff = {k: eff.get(k, NORMAL) for k in op}
     out, done = [], set()
     while len(done) < len(op):
         ready = sorted((k for k in op if k not in done and all(a in done for a in deps[k])),
@@ -163,12 +182,17 @@ def check(rows, errs, cov):
     if STRICT_COVERAGE:
         errs += uncovered(rows, cov)
     for k, r in rows.items():
-        if r["s"] != "x" and not r["left"]:
+        if r["s"] == "-":
+            if not r["deferred"]:
+                errs.append(f"{r['where']}: {k} [-] has no 'Deferred:' (why it is put off)")
+        elif r["s"] != "x" and not r["left"]:
             errs.append(f"{r['where']}: {k} [{r['s']}] has no 'Left:'")
         for a in r["after"]:
             if a not in rows:
                 errs.append(f"{r['where']}: {k} After: unknown ID {a}")
-    _, cyc = order(rows)
+            elif r["s"] not in "x-" and rows[a]["s"] == "-":
+                errs.append(f"{r['where']}: {k} [{r['s']}] waits for the deferred row {a} (After:)")
+    _, cyc = order(rows, deferred=True)
     if cyc:
         errs.append("dependency cycle among: " + ", ".join(cyc))
     return errs
@@ -213,7 +237,7 @@ def table(d, rows):
         rs_ = files.get(f, [])
         done = ranges([r["id"] for r in rs_ if r["s"] == "x"])
         opn = "; ".join(f"`[{c}]` " + ", ".join(r["id"] for r in rs_ if r["s"] == c)
-                        for c in "!~ " if any(r["s"] == c for r in rs_))
+                        for c in "!~ -" if any(r["s"] == c for r in rs_))
         out.append(f"| [{f}]({f}) | {head} | {done} | {opn} |")
     eff = effective(rows)
     out += ["", "**Priorities** (user 2026-12-06; `Priority:` in the row, inherited through `After:`; work order:",
@@ -225,10 +249,16 @@ def table(d, rows):
             "`tools/req-status.py`; local Graphviz graph: `tools/req-status.py --dot`):", ""]
     for f in names:
         for r in files.get(f, []):
-            if r["s"] != "x":
+            if r["s"] not in "x-":
                 pr = f" Priority: {eff[r['id']]}." if eff[r["id"]] < NORMAL else ""
                 out.append(f"- `[{r['s']}]` **{r['id']}** " + (r["title"] + " " if r["title"] else "") + f"([{f}]({f})). "
                            f"Left: {r['left'] or '?'}." + (f" After: {', '.join(r['after'])}." if r["after"] else "") + pr)
+    dfr = [(f, r) for f in names for r in files.get(f, []) if r["s"] == "-"]
+    if dfr:                                 # N-14: only when there are any (index unchanged otherwise)
+        out += ["", "**Deferred requirements** (`[-]`, put off on purpose; ID, what it is, why deferred):", ""]
+        for f, r in dfr:
+            out.append(f"- `[-]` **{r['id']}** " + (r["title"] + " " if r["title"] else "") + f"([{f}]({f})). "
+                       f"Deferred: {r['deferred'] or '?'}." + (f" After: {', '.join(r['after'])}." if r["after"] else ""))
     return out
 
 
@@ -244,7 +274,7 @@ def index_lines(d, rows):
 
 
 DOT = "deps.dot"                          # local Graphviz graph (gitignored, user 2026-12-05)
-COLOR = {"x": "\"#a8dca8\"", "~": "\"#ffe34d\"", " ": "gray90", "!": "salmon"}
+COLOR = {"x": "\"#a8dca8\"", "~": "\"#ffe34d\"", " ": "gray90", "!": "salmon", "-": "\"#d8cfe8\""}
 
 
 def dot(rows, seq):
@@ -264,15 +294,19 @@ def dot(rows, seq):
         return out + [cur] if cur else out
 
     nd = sum(1 for r in rows.values() if r["s"] == "x")
+    nf = sum(1 for r in rows.values() if r["s"] == "-")
     out = ["digraph req {",
            '  rankdir=LR; node [shape=box, style="rounded,filled", fontsize=10];',
-           "  label=" + q(f"Requirements: {len(rows)}, done {nd}, open {len(rows) - nd}.",
-                          "Green [x] done, yellow [~] partial, gray [ ] not done, red [!] blocked.",
+           "  label=" + q(f"Requirements: {len(rows)}, done {nd}, open {len(rows) - nd - nf}, deferred {nf}.",
+                          "Green [x] done, yellow [~] partial, gray [ ] not done, red [!] blocked,",
+                          "violet [-] deferred.",
                           "Border by effective priority: thick red 1 very high (single agent in a sandbox),",
                           "thick blue 2 high (needs the host), thin black normal.",
                           "Arrow A -> B: A must be done first. Hover a box: what is left.") + ";"]
     eff = effective(rows)
-    keys = [k for k, _ in seq] + sorted(k for k in rows if rows[k]["s"] == "x")
+    keys = [k for k, _ in seq]
+    keys += sorted(k for k in rows if rows[k]["s"] == "-" and k not in keys)
+    keys += sorted(k for k in rows if rows[k]["s"] == "x")
     files = {}
     for k in keys:
         files.setdefault(rows[k]["where"].split(":")[0], []).append(k)
@@ -280,7 +314,8 @@ def dot(rows, seq):
         out.append(f"  subgraph cluster_{n} {{ label={q(f)}; style=dashed;")
         for k in ks:
             r = rows[k]
-            tip = "done" if r["s"] == "x" else "Left: " + (r["left"] or "?")
+            tip = ("done" if r["s"] == "x" else "Deferred: " + (r["deferred"] or "?") if r["s"] == "-"
+                   else "Left: " + (r["left"] or "?"))
             border = {1: ', color="#d00000", penwidth=4', 2: ', color="#1f5fd0", penwidth=3'}.get(eff.get(k), "")
             out.append(f"    {q(k)} [label={q(k, *wrap(r['title']))}, fillcolor={COLOR[r['s']]}{border}, "
                        f"tooltip={q(tip)}];")
@@ -301,15 +336,19 @@ def main(argv):
                 return 2
             opt[o] = argv[i + 1]
             del argv[i:i + 2]
+    show_all = "--all" in argv
+    argv = [a for a in argv if a != "--all"]
     d = opt["--dir"]
     root = opt["--root"] or os.path.join(d, "..", "..")     # the repo: tests/, container/
     mode = argv[0] if argv else "list"
-    if mode not in ("list", "--graph", "--dot", "--check", "--coverage", "--write-index") or len(argv) > 1:
+    if mode not in ("list", "--graph", "--dot", "--check", "--coverage", "--write-index") or len(argv) > 1 \
+            or (show_all and mode not in ("list", "--graph")):
         print(__doc__)
         return 2
     rows, errs = load(d)
     seq, cyc = order(rows)
     cov = tags(root)
+    vis = order(rows, deferred=True)[0] if show_all else seq     # --all: deferred rows too
     if mode == "--write-index":
         cur, exp, prob = index_lines(d, rows)
         if prob:
@@ -329,8 +368,9 @@ def main(argv):
             errs.append("README.md: index is stale (run tools/req-status.py --write-index)")
         for e in errs:
             print(e)
-        n = sum(1 for r in rows.values() if r["s"] != "x")
-        print(f"{len(rows)} requirements, {n} open, {len(errs)} problems")
+        n = sum(1 for r in rows.values() if r["s"] not in "x-")
+        nf = sum(1 for r in rows.values() if r["s"] == "-")
+        print(f"{len(rows)} requirements, {n} open, {nf} deferred, {len(errs)} problems")
         return 1 if errs else 0
     if mode == "--coverage":
         miss = 0
@@ -354,17 +394,23 @@ def main(argv):
         return 0
     if mode == "--graph":
         print("graph TD")
-        for k, deps in seq:
+        for k, deps in vis:
             r = rows[k]
-            label = f"{k} [{r['s']}] {r['title']}".replace('"', "'")
+            label = f"{k} [{r['s']}] {'DEFERRED ' if r['s'] == '-' else ''}{r['title']}".replace('"', "'")
             print(f'  {k.replace("-", "_")}["{label}"]')
+            if r["s"] == "-":
+                print(f'  style {k.replace("-", "_")} fill:#d8cfe8')
             for a in deps:
                 print(f'  {a.replace("-", "_")} --> {k.replace("-", "_")}')
         return 0
     eff = effective(rows)
-    for k, deps in seq:
+    for k, deps in vis:
         r = rows[k]
         tail = f"  after {', '.join(deps)}" if deps else "  (ready)"
+        if r["s"] == "-":
+            print(f"   [-] {k:6} {r['where']:24} DEFERRED {r['title']}{tail}")
+            print(f"         Deferred: {r['deferred'] or '(missing)'}")
+            continue
         pr = {1: "P1", 2: "P2"}.get(eff[k], "  ")
         print(f"{pr} [{r['s']}] {k:6} {r['where']:24} {r['title']}{tail}")
         print(f"         Left: {r['left'] or '(missing)'}")
