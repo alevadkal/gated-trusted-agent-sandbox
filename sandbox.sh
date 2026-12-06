@@ -278,18 +278,17 @@ cmd_fetch() {
     ensure_remote
     ggit fetch --no-recurse-submodules --prune "$REMOTE" \
         "+refs/heads/*:refs/remotes/$REMOTE/*" '^refs/heads/host/*'
-    git -C "$REPO" branch -r --list "$REMOTE/*" -v --no-abbrev | cut -c1-120
-    # Hidden/deceptive characters in files the agents changed (Trojan Source etc.).
-    local ref base files bad=0 out
+    # S6: commit subjects come from the agent: no control characters to the terminal
+    git -C "$REPO" branch -r --list "$REMOTE/*" -v --no-abbrev | cut -c1-120 | LC_ALL=C tr -c '\n -~' '?'
+    # Hidden/deceptive characters in files the agents changed (Trojan Source etc.), and the
+    # changed files host tools run or read as instructions (X-8); check-text.py --changes.
+    local ref bad=0 out
     for ref in $(git -C "$REPO" for-each-ref --format='%(refname)' "refs/remotes/$REMOTE/"); do
-        base=$(git -C "$REPO" merge-base HEAD "$ref" 2>/dev/null) || base=$(git -C "$REPO" hash-object -t tree /dev/null)
-        mapfile -t files < <(git -C "$REPO" diff --name-only --diff-filter=ACMR "$base" "$ref")
-        (( ${#files[@]} )) || continue
-        out=$("$ROOT/tools/check-text.py" --repo "$REPO" --rev "$ref" "${files[@]}") \
-            || { bad=1; echo "== ${ref#refs/remotes/}"; echo "$out"; }
+        out=$("$ROOT/tools/check-text.py" --repo "$REPO" --changes "$ref") || bad=1
+        [[ -n "$out" ]] && { echo "== ${ref#refs/remotes/}"; echo "$out"; }
     done
-    (( bad == 0 )) || echo "!! hidden/non-ASCII characters found above - inspect before merging"
-    echo "Review before merge: .vscode/ .devcontainer/ CMake* Makefile .envrc .gitmodules .gitattributes (X-8)"
+    (( bad == 0 )) || echo "!! findings above (hidden/non-ASCII characters, binary files) - inspect before merging"
+    echo "Accepted code runs on the host without a sandbox: review it before opening or building (X-8)"
     [[ "$REPO" != "$ROOT" ]] || echo "!! engine repo: agent branches change the sandbox itself (Dockerfile, sudoers, netguard) - review with extra care"
 }
 
