@@ -17,7 +17,8 @@ step() { echo; echo "=== $*"; }
 sb()   { local d=$1; shift; ./sandbox.sh "$@" -C "$TOP/$d"; }
 check_log() {   # check_log NAME CMD...: PASS/FAIL by exit code and FAIL lines, output kept
     local name=$1; shift
-    "$@" >"$LOG/$name.log" 2>&1; local rc=$?
+    # strip color escapes: check-sandbox.sh prints \e[31mFAIL\e[0m, ' FAIL' would not match (M-19c)
+    "$@" 2>&1 | sed 's/\x1b\[[0-9;]*m//g' >"$LOG/$name.log"; local rc=${PIPESTATUS[0]}
     local nf; nf=$(grep -c ' FAIL' "$LOG/$name.log")
     [[ $rc -eq 0 && $nf -eq 0 ]] && ok "$name: no FAIL" \
         || { bad "$name: rc=$rc, FAIL lines:"; grep ' FAIL' "$LOG/$name.log" | sed 's/^/      /'; tail -3 "$LOG/$name.log" | sed 's/^/      | /'; }
