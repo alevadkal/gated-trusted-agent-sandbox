@@ -159,7 +159,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-6b, M-14b, M-19c, M-2..M-7, M-12..M-20, M-22 | `[ ]` M-1, M-4b, M-4e, M-4d, M-6c, M-7b, M-8, M-9, M-10, M-11, M-12b, M-17b, M-18b, M-19b, M-19d, M-21 |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4d, M-6b, M-14b, M-19c, M-2..M-7, M-12..M-20, M-22 | `[ ]` M-1, M-4b, M-4e, M-6c, M-7b, M-8, M-9, M-10, M-11, M-12b, M-17b, M-18b, M-19b, M-19d, M-21 |
 | [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-5b, G-6b, G-1..G-17, G-19, G-21 | `[ ]` D-1b, G-1b, G-2b, G-4b, G-7b, G-18, G-20 |
 | [toolchain.md](toolchain.md) | Toolchain | T-7b, T-1..T-10 | `[ ]` T-6b, T-7c, T-9b |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
@@ -215,7 +215,6 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **M-1** Terms ([sandboxes.md](sandboxes.md)). Left: terms used consistently in code and docs once the M-17 rewrites are done. After: M-17b, M-21.
 - `[ ]` **M-4b** `--recipe` / `RECIPE` ([sandboxes.md](sandboxes.md)). Left: `RECIPE`/`--recipe` (M-21, M-8..M-10). After: M-21, M-10.
 - `[ ]` **M-4e** Failed `new` leaves created parent directories ([sandboxes.md](sandboxes.md)). Left: `mkdir -p` creates missing parents of DIR, a refusal removes only DIR and `sandbox-out`; remove the parents it created too (low: empty directories). After: M-4c.
-- `[ ]` **M-4d** Stale docs ([sandboxes.md](sandboxes.md)). Left: sandboxes.md header "nothing implemented yet"; M-4 key list (`VNC_PORT`, `GATE_UI`, `ENVIRONMENT`); M-5 `AGNT_SNBX_NAME` override and "until M-4"; M-1 `GAME_REPO`; README noVNC port 6080 only; X-12/README `put` exclusion list without `agnt-snbx.conf`/`compose.vars`; L-5 "only `up display`"; G-17 `[x]` rests on the frozen gate-console-only.sh run: check each against the code and fix what is still stale.
 - `[ ]` **M-6c** Refusals say what to do ([sandboxes.md](sandboxes.md)). Left: refusals without what-to-do: `./install.sh`, `./sandbox.sh up` hints from a sandbox directory, `compose.yaml` "run via ./sandbox.sh up"; the re-point prompt dies silently at EOF; the copied-directory refusal does not list state and volumes.
 - `[ ]` **M-7b** Environment/recipe column in `list` ([sandboxes.md](sandboxes.md)). Left: the environment/recipe column of `list` (M-21). After: M-4b.
 - `[ ]` **M-8** Image contract ([sandboxes.md](sandboxes.md)). Left: the contract written as the engine's own document (from the audit) and `check` verifying it.
