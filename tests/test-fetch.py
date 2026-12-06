@@ -4,6 +4,7 @@ the container's /work/main (ext:: transport), so the shell side runs as in a rea
 agent branches land in refs/remotes/sandbox-NAME/*, host/* is skipped, check-text findings and
 errors are reported, terminal output is printable, the engine repo gets the extra warning."""
 # req: X-5 X-8 M-3
+import glob
 import os
 import shutil
 import subprocess
@@ -66,22 +67,28 @@ commit(CTR, "trojan.c", "x = 1  # \u202e hidden\n".encode(), msg="evil \x1b[31m 
 run("git", "-C", CTR, "branch", "host/main", "main")
 
 A = sandbox("alpha", REPO)
-rc, out = run(SH, "fetch", "-C", A)
+rc, out = run(SH, "fetch", "--print", "-C", A)
 ok(rc == 0, "fetch runs", out)
 refs = run("git", "-C", REPO, "for-each-ref", "--format=%(refname)", "refs/remotes/")[1].split()
 ok("refs/remotes/sandbox-alpha/clean" in refs and "refs/remotes/sandbox-alpha/dirty" in refs,
    "agent branches land in refs/remotes/sandbox-alpha/*", str(refs))
 ok(not any("/host/" in r for r in refs), "host/* is not fetched", str(refs))
-ok("== sandbox-alpha/dirty" in out and "trojan.c:1:" in out and "!! findings above" in out,
+ok("== sandbox-alpha/dirty" in out and "trojan.c:1:" in out and "!! findings (" in out,
    "findings of check-text --changes are shown per branch", out)
 ok("== sandbox-alpha/clean" not in out, "a clean branch prints nothing", out)
 ok(all(c == "\n" or " " <= c <= "~" for c in out), "terminal output is printable ASCII (S6)", repr(out))
-ok("evil" not in out and "sandbox-alpha/dirty" in out and "new commits: 1" in out,
-   "default fetch shows no commit subjects (agent text, review 2 F5): branch, commit, new commits", out)
-rc, out2 = run(SH, "fetch", "--subjects", "-C", A)
-ok(rc == 0 and "evil ?[31m subject" in out2, "fetch --subjects shows them, filtered (S6)", out2)
+# review 2 F5: plain fetch (the host agent's form) shows only counted values; the report is a file
+rc, out2 = run(SH, "fetch", "-C", A)
+rep = glob.glob(os.path.join(A, "sandbox-out", "fetch-*.txt"))
+data = open(sorted(rep)[-1], "rb").read() if rep else b""
+ok(rc == 0 and "evil" not in out2 and "dirty" not in out2 and "trojan" not in out2 and "branches: " in out2
+   and "!! findings" in out2 and "sandbox-out/fetch-" in out2,
+   "plain fetch: no agent text on the terminal (no branch names, subjects, paths), only counts and flags", out2)
+ok(b"evil ?[31m subject" in data and b"trojan.c:1:" in data and all(c == 10 or 32 <= c <= 126 for c in data),
+   "the report file has the agent text, printable ASCII only", repr(data[:300]))
+ok("evil ?[31m subject" in out, "fetch --print shows the report, filtered (S6)", out)
 rc, out2 = run(SH, "fetch", "--bogus", "-C", A)
-ok(rc != 0 and "usage: fetch [--subjects]" in out2, "unknown fetch option refused", out2)
+ok(rc != 0 and "usage: fetch [--print]" in out2, "unknown fetch option refused", out2)
 ok("review it before opening" in out and "engine repo" not in out, "X-8 reminder; no engine warning for a project repo", out)
 
 # Architecture review 2026-12-06 (4): a tree with a `.git` entry (CVE-2014-9390 class) is refused.
@@ -92,7 +99,7 @@ tree = subprocess.run(["git", "-C", CTR, "hash-object", "-w", "-t", "tree", "--l
                       check=True).stdout.decode().strip()
 bad = run("git", "-C", CTR, "commit-tree", tree, "-m", "evil")[1].strip()
 run("git", "-C", CTR, "branch", "evil", bad)
-rc, out = run(SH, "fetch", "-C", A)
+rc, out = run(SH, "fetch", "--print", "-C", A)
 refs = run("git", "-C", REPO, "for-each-ref", "--format=%(refname)", "refs/remotes/")[1].split()
 ok(rc != 0 and "refs/remotes/sandbox-alpha/evil" not in refs, "fetch refuses a malformed object (fsckObjects)", out)
 run("git", "-C", CTR, "branch", "-D", "evil")
@@ -103,7 +110,7 @@ ENG = os.path.join(T, "engine-clone")
 run("git", "init", "-q", "-b", "main", ENG)
 commit(ENG, "host/sudo-gate/agnt-snbx-sudo-gate", b"#!/bin/sh\n")
 B = sandbox("beta", ENG)
-rc, out = run(SH, "fetch", "-C", B)
+rc, out = run(SH, "fetch", "--print", "-C", B)
 ok(rc == 0 and "!! engine repo" in out, "engine repo at another path: extra warning (M-3)", out)
 ok("HOST CODE" not in out, "no host code changed: no HOST CODE line", out)
 ENGCTR = os.path.join(T, "engine-ctr")
@@ -114,8 +121,8 @@ commit(ENGCTR, "docs/x.md", b"doc\n")
 with open(os.path.join(STUB, "podman"), "w") as f:      # beta's container is the engine clone
     f.write('#!/bin/sh\n[ "$1" = exec ] || exit 1\nshift 5\n[ "$1" = git ] || exit 1\n'
             'case "$*" in *) d=%s;; esac\nexec git "$2" "$d"\n' % ENGCTR)
-rc, out = run(SH, "fetch", "-C", B)
-ok("HOST CODE (runs on the host after ./install.sh): host/task/task-hook" in out and "!! HOST CODE above" in out
+rc, out = run(SH, "fetch", "--print", "-C", B)
+ok("HOST CODE (runs on the host after ./install.sh): host/task/task-hook" in out and "!! HOST CODE: changed files" in out
    and "HOST CODE (runs on the host after ./install.sh): docs/x.md" not in out,
    "engine branch changing host code: HOST CODE line and warning (review item 1)", out)
 with open(os.path.join(STUB, "podman"), "w") as f:
@@ -123,12 +130,12 @@ with open(os.path.join(STUB, "podman"), "w") as f:
             'exec git "$2" "%s"\n' % CTR)
 run("git", "-C", ENG, "rm", "-q", "host/sudo-gate/agnt-snbx-sudo-gate")
 run("git", "-C", ENG, "commit", "-q", "-m", "agent deleted it")
-rc, out = run(SH, "fetch", "-C", B)
+rc, out = run(SH, "fetch", "--print", "-C", B)
 ok(rc == 0 and "!! engine repo" in out, "engine repo with a branch that deleted the marker checked out: still warned", out)
 # nothing new (every fetched branch already merged into a local branch): no engine warning
 for i, r in enumerate(run("git", "-C", ENG, "for-each-ref", "--format=%(refname)", "refs/remotes/sandbox-beta/")[1].split()):
     run("git", "-C", ENG, "branch", "-f", "merged%d" % i, r)
-rc, out = run(SH, "fetch", "-C", B)
+rc, out = run(SH, "fetch", "--print", "-C", B)
 ok(rc == 0 and "!! engine repo" not in out and "no new commits from the agents" in out,
    "engine repo, no new commits: no engine warning, says nothing new", out)
 ok(os.path.isfile(os.path.join(ROOT, "host", "sudo-gate", "agnt-snbx-sudo-gate")),
@@ -138,8 +145,8 @@ ok(os.path.isfile(os.path.join(ROOT, "host", "sudo-gate", "agnt-snbx-sudo-gate")
 with open(os.path.join(STUB, "git"), "w") as f:     # git diff fails inside check-text only
     f.write('#!/bin/sh\nfor a; do [ "$a" = diff ] && exit 128; done\nexec /usr/bin/git "$@"\n')
 os.chmod(os.path.join(STUB, "git"), 0o755)
-rc, out = run(SH, "fetch", "-C", A)
-ok("!! the check did NOT run" in out and "!! findings above" not in out, "a failing check is reported as not run", out)
+rc, out = run(SH, "fetch", "--print", "-C", A)
+ok("!! the check did NOT run" in out and "!! findings (" not in out, "a failing check is reported as not run", out)
 
 shutil.rmtree(T)
 print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")

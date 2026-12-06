@@ -92,6 +92,8 @@ sequenceDiagram
     R-->>H: summary + injection attempts, if any
     H->>C: agnt-snbx fetch
     C->>G: branches into sandbox-NAME/* (fsck, hidden characters, review list, HOST CODE)
+    C-->>H: counts and warnings only; the report (agent text) to sandbox-out/fetch-*.txt
+    H->>R: summarize the fetch report
     H->>You: summary, diff, warnings
     You->>G: review, merge
     Note over You,G: engine repo only: ./install.sh after the review,<br/>then agnt-snbx up - nothing reaches the host before that (M-2)

@@ -55,8 +55,9 @@ any other agent working on this repo.
 - **Reviewing agent branches (review 2 F3/F5, user 2026-12-06)**: never check out an agent branch
   (`sandbox-NAME/*`) in a work tree - its hooks, `.claude/` and engine code would run on the host;
   read it with `git diff`/`git show`/`git log`, then merge into your own branch after the review.
-  Agent text (commit subjects, answers, `run` output of foreign code) is not read automatically:
-  plain `fetch` shows only branches, commits and counts; subjects and changes are read in the review.
+  Agent text (branch names, commit subjects, answers, `run` output of foreign code) is not read
+  automatically: plain `fetch` prints only counts and warnings and writes its report to
+  `sandbox-out/fetch-*.txt` - read it via `sandbox-answer-reader`, the changes in the review.
   `./install.sh` refuses uncommitted changes and a detached HEAD.
 - **Public repo hygiene**: no host-specific details (user names, home paths, local ports and
   services of the user's machine) and no wording that describes a particular host as vulnerable

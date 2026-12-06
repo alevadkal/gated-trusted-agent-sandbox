@@ -295,53 +295,68 @@ cmd_push() {
 }
 
 # X-5: fetch - container -> host, into refs/remotes/sandbox-NAME/*, except host/*.
-cmd_fetch() {
-    local subj=0
-    case "${1:-}" in
-        "") ;;
-        --subjects) subj=1 ;;
-        *) die "usage: fetch [--subjects] (--env was removed, M-3)" ;;
-    esac
-    select_repo
-    ensure_remote
-    # S6: branch names come from the agent: no control characters to the terminal
+# Review 2 F5 (user 2026-12-06): the whole fetch report is agent text (branch names, commit
+# subjects, file paths), so it is not read automatically: `fetch` writes it to
+# sandbox-out/fetch-<time>.txt (printable ASCII) and prints only what this script counted (branches,
+# new commits, findings, HOST CODE) and the file name - the report is read in the review (the host
+# agent: via sandbox-answer-reader). `fetch --print` shows it on the terminal (for the user).
+F_BR=0 F_NEW=0 F_BAD=0 F_ERR=0 F_HOST=0 F_ENG=0 F_RC=0
+fetch_report() {
     # architecture review 2026-12-06 (4): objects from the agent are checked (malformed trees,
     # `.git` entries, bad names) before they enter REPO
     ggit -c transfer.fsckObjects=true fetch --no-recurse-submodules --prune "$REMOTE" \
-        "+refs/heads/*:refs/remotes/$REMOTE/*" '^refs/heads/host/*' 2>&1 | LC_ALL=C tr -c '\n -~' '?'
-    # Review 2 F5 (user 2026-12-06): agent text is not read automatically - by default only branch,
-    # commit and the number of new commits (the host agent runs plain `fetch`); the commit subjects
-    # (agent text) only with --subjects, for the user's review. S6: no control characters.
-    if (( subj )); then
-        git -C "$REPO" branch -r --list "$REMOTE/*" -v --no-abbrev | cut -c1-120 | LC_ALL=C tr -c '\n -~' '?'
-    else
-        git -C "$REPO" for-each-ref --format='%(refname) %(objectname:short=12)' "refs/remotes/$REMOTE/" \
-            | while read -r ref sha; do
-                echo "  ${ref#refs/remotes/} $sha new commits: $(git -C "$REPO" rev-list --count "$ref" --not --branches)"
-            done | cut -c1-160 | LC_ALL=C tr -c '\n -~' '?'
-        echo "(commit subjects are agent text: agnt-snbx fetch --subjects, or git log in your review)"
-    fi
+        "+refs/heads/*:refs/remotes/$REMOTE/*" '^refs/heads/host/*' 2>&1 || F_RC=$?
+    (( F_RC == 0 )) || { echo "!! git fetch failed (exit $F_RC): nothing new was taken"; return 0; }
+    git -C "$REPO" branch -r --list "$REMOTE/*" -v --no-abbrev | cut -c1-160
     # Hidden/deceptive characters in files the agents changed (Trojan Source etc.), and the
     # changed files host tools run or read as instructions (X-8); check-text.py --changes.
-    local ref bad=0 err=0 out rc eng=() host=0 new=0
-    engine_repo "$REPO" && eng=(--engine)     # M-3, architecture review 2026-12-06 item 1
+    local ref out rc eng=()
+    engine_repo "$REPO" && { eng=(--engine); F_ENG=1; }     # M-3, architecture review 2026-12-06 item 1
     for ref in $(git -C "$REPO" for-each-ref --format='%(refname)' "refs/remotes/$REMOTE/"); do
+        F_BR=$((F_BR + 1))
         # new = commits not yet in any local branch of REPO (otherwise nothing to review)
-        [[ -n "$(git -C "$REPO" rev-list -1 "$ref" --not --branches)" ]] && new=1
+        [[ -n "$(git -C "$REPO" rev-list -1 "$ref" --not --branches)" ]] && F_NEW=$((F_NEW + 1))
         rc=0; out=$("$ROOT/tools/check-text.py" --repo "$REPO" "${eng[@]}" --changes "$ref" 2>&1) || rc=$?
-        [[ "$out" == *"HOST CODE"* ]] && host=1
-        (( rc == 1 )) && bad=1
-        (( rc > 1 )) && err=1
-        [[ -n "$out" ]] && { echo "== ${ref#refs/remotes/}" | LC_ALL=C tr -c '\n -~' '?'; echo "$out"; }
+        [[ "$out" == *"HOST CODE"* ]] && F_HOST=1
+        (( rc == 1 )) && F_BAD=1
+        (( rc > 1 )) && F_ERR=1
+        [[ -n "$out" ]] && { echo "== ${ref#refs/remotes/}"; echo "$out"; }
     done
-    (( bad == 0 )) || echo "!! findings above (hidden/non-ASCII characters, binary or huge files) - inspect before merging"
-    (( err == 0 )) || echo "!! the check did NOT run on some branches (errors above) - do not merge them unchecked"
-    echo "Accepted code runs on the host without a sandbox: review it before opening or building (X-8)"
-    # M-3: the engine repo (any clone or path; the installed copy is not a repo) is recognized by content.
-    (( new == 1 )) || echo "no new commits from the agents (all branches are already in REPO's local branches)"
-    (( ${#eng[@]} == 0 || new == 0 )) || echo "!! engine repo: agent branches change the sandbox itself (Dockerfile, sudoers, netguard) - review with extra care"
-    (( host == 0 )) || echo "!! HOST CODE above: these files run on the host (hooks, gate, CLI) after ./install.sh - read every line before merging and installing"
     return 0
+}
+fetch_summary() {      # only values counted here, never agent text
+    (( F_RC == 0 )) || { echo "!! git fetch failed (exit $F_RC): nothing new was taken (the report says why)"; return; }
+    echo "branches: $F_BR, with new commits: $F_NEW"
+    (( F_NEW > 0 )) || echo "no new commits from the agents (all branches are already in REPO's local branches)"
+    (( F_BAD == 0 )) || echo "!! findings (hidden/non-ASCII characters, binary or huge files) - inspect before merging"
+    (( F_ERR == 0 )) || echo "!! the check did NOT run on some branches - do not merge them unchecked"
+    (( F_NEW == 0 )) || echo "Accepted code runs on the host without a sandbox: review it before opening or building (X-8)"
+    (( F_ENG == 0 || F_NEW == 0 )) || echo "!! engine repo: agent branches change the sandbox itself (Dockerfile, sudoers, netguard) - review with extra care"
+    (( F_HOST == 0 )) || echo "!! HOST CODE: changed files run on the host (hooks, gate, CLI) after ./install.sh - read every line before merging and installing"
+}
+cmd_fetch() {
+    local print=0 out
+    case "${1:-}" in
+        "") ;;
+        --print) print=1 ;;
+        *) die "usage: fetch [--print] (--env was removed, M-3)" ;;
+    esac
+    select_repo
+    ensure_remote
+    # the report goes to a file first (no pipeline: the counters stay in this shell)
+    mkdir -p "$SBX/sandbox-out"
+    out=$SBX/sandbox-out/fetch-$(date +%Y%m%d-%H%M%S).txt
+    fetch_report > "$out.raw" 2>&1
+    head -c 1000000 "$out.raw" | LC_ALL=C tr -c '\n -~' '?' > "$out"     # S6: printable ASCII only
+    rm -f -- "$out.raw"
+    if (( print )); then
+        cat -- "$out"
+        fetch_summary
+    else
+        fetch_summary
+        echo "report (agent text: branch names, commit subjects, paths; read it in the review): $out"
+    fi
+    return "$F_RC"
 }
 
 # D-7: agent run TOPIC TASK - the host agent (or you) gives TASK to the sandbox's agent (AGENT in
