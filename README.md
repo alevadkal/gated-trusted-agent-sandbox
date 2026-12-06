@@ -31,7 +31,7 @@ this repo (`agnt-snbx.conf` there); the project code, if any, is a separate repo
 | Agent sees and hears the game | agent in the dev container | `agnt-snbx-capture -s 1,2 -i input.txt -- ./game` | OB-* |
 | Files without git (builds, logs) | you | `pull-files` / `put-files` | X-6, X-11 |
 | Risky for the host: foreign code, archives, binaries, experiments | **host agent** in any project | `sandbox-task help` (skill `sandbox-task`) | "Host agent and task container"; D-8, D-9, X-12..X-14 |
-| Changes to the engine itself | agent in a sandbox whose `REPO` is the engine repo | `init/push/fetch` as for any project, review especially carefully | M-3 |
+| Changes to the engine itself | agent in a sandbox whose `REPO` is the engine repo | "Developing the engine in a sandbox" below; review especially carefully | M-3 |
 | Assign a change to the agent inside from the host | host agent | manually for now (`agnt-snbx shell`); a safe command is an open question | D-7, open.md |
 
 ## First run
@@ -130,16 +130,16 @@ agnt-snbx fetch                   # agent branches -> sandbox-NAME/* in $REPO
 **4. Review** (on the host, *before* building and opening in regular VS Code):
 ```bash
 cd "$REPO"
-git log --oneline main..sandbox/agent/sprites            # what was done
-git diff --stat main...sandbox/agent/sprites             # which files
-git diff main...sandbox/agent/sprites -- .vscode .devcontainer CMakeLists.txt \
+git log --oneline main..sandbox-ourgame/agent/sprites            # what was done
+git diff --stat main...sandbox-ourgame/agent/sprites             # which files
+git diff main...sandbox-ourgame/agent/sprites -- .vscode .devcontainer CMakeLists.txt \
     CMakePresets.json Makefile .envrc .gitmodules .gitattributes   # dangerous (see below)
-git diff main...sandbox/agent/sprites                    # everything else
+git diff main...sandbox-ourgame/agent/sprites                    # everything else
 ```
 
 **5. Accept and return to the agents**:
 ```bash
-git merge --no-ff sandbox/agent/sprites                  # or cherry-pick what is needed
+git merge --no-ff sandbox-ourgame/agent/sprites                  # or cherry-pick what is needed
 agnt-snbx push main -C ~/sandboxes/ourgame              # agents: git rebase host/main
 ```
 Push to the real remote (GitHub etc.) -- only from here, from the host, yourself.
@@ -148,6 +148,38 @@ Push to the real remote (GitHub etc.) -- only from here, from the host, yourself
 -> PNG frames, `audio.wav`, spectrogram, `log.txt` (see `agnt-snbx-capture --help`).
 
 **Files without git** (builds, screenshots, logs): `agnt-snbx pull-files main/build/game` -> `sandbox-out/` of the sandbox directory.
+
+## Developing the engine in a sandbox (M-3)
+
+The engine is an ordinary project of a sandbox (here `ourgame`): its `REPO` is the engine repo.
+The agent inside edits and runs the offline tests; everything that needs the host (Podman,
+systemd units, windows, `install.sh`, `tests/manual/*`) stays on the host, with you.
+
+**Once** (on the host): in `~/sandboxes/ourgame/agnt-snbx.conf` set `REPO=` to the absolute
+path of the engine repo (no `~`: the file is read as data), then in `~/sandboxes/ourgame`:
+```bash
+agnt-snbx up && agnt-snbx init          # /work/main gets host/master
+```
+
+**Work** (`agnt-snbx shell`, in the container's tmux):
+```bash
+cd /work/main && git switch -c agent/topic host/master
+claude                                  # first time: log in (kept in the sandbox's home volume, D-4)
+for t in tests/test-*.py; do python3 -I "$t" || echo "FAILED $t"; done   # offline tests work inside
+```
+The agent commits in `agent/topic`; it cannot run the live tests (no containers in the container).
+
+**Take the result** (on the host, in `~/sandboxes/ourgame`):
+```bash
+agnt-snbx fetch                         # prints "!! engine repo": review with extra care
+cd <engine repo>
+git diff master...sandbox-ourgame/agent/topic   # all of it; especially host/, container/, compose*, *.sh
+git merge --no-ff sandbox-ourgame/agent/topic   # after the review; then live tests from here if needed
+./install.sh                            # only now the change reaches the host (M-2), then agnt-snbx up
+agnt-snbx push master -C ~/sandboxes/ourgame    # the agent continues from the accepted code
+```
+Until `./install.sh`, the host runs the previous engine copy: nothing an agent commits reaches the
+host by itself. `agnt-snbx check` shows whether the copy matches the repo.
 
 ## Host agent and task container
 

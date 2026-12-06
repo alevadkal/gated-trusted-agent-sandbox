@@ -2,6 +2,7 @@
 
 Part of the environment requirements; general topics (goal, threat model, risks) - [README.md](README.md).
 
+- 2026-12-06, D-4: OpenCode V2 paths checked in the image (all under `/home/dev`, only tmp in `/tmp`); the offline tests pass inside the `dev` image (throwaway container, no network); README "Developing the engine in a sandbox" (M-3: how to run the agent on the engine in `ourgame` and take the result); stale `sandbox/...` remote names in README fixed.
 - 2026-12-06, M-3 done (priority 1): the `fetch` engine-repo warning never fired after M-2 (it compared `REPO` with the running engine, now the installed copy); the engine repo is recognized by content. New offline `tests/test-fetch.py` (podman stub serves a local repo as `/work/main`) covers the shell side of `fetch` (X-5, X-8).
 - 2026-12-06, M-2 (priority 1): `install.sh` copies the whole engine (tracked files) to `~/.agnt-snbx`, `agnt-snbx` runs the copy, `check` warns when it differs from its source repo; `./sandbox.sh` of the repo runs the repo engine, so live tests need no `install.sh` (answers the open question of 2026-12-06). M-22 C6 fixed.
 - 2026-12-06: cold review of the safe fetch (Claude Opus): type changes, symlinked directories, base from HEAD, raw branch names, short review list, errors as findings, no size cap - fixed (X-8). Dependency graph: node border by priority (user).
