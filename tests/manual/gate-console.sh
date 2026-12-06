@@ -68,6 +68,7 @@ port=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0))
 ./sandbox.sh new "$SBX" --name "$NAME" >"$OUT/new.log" 2>&1 || { echo "new failed"; cat "$OUT/new.log"; exit 1; }
 CREATED=1
 sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$port/" "$SBX/agnt-snbx.conf"
+sed -i "s/^MODE=.*/MODE=strict/" "$SBX/agnt-snbx.conf"     # the gate exists only in strict mode
 ./sandbox.sh up headless -C "$SBX" >"$OUT/up.log" 2>&1 || { echo "up failed"; tail -20 "$OUT/up.log"; exit 1; }
 podman exec -u dev "$DEV" sh -c 'ls -A ~/.claude ~/.local/share/opencode/auth.json 2>/dev/null' | grep -q . \
     && { echo "agent logins found in $DEV: refusing (M-20)"; exit 1; }

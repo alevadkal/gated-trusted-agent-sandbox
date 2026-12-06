@@ -43,6 +43,7 @@ for n in "$A" "$B"; do
 done
 sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$PA/" "$TOP/$A/agnt-snbx.conf"
 sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$PB/" "$TOP/$B/agnt-snbx.conf"
+sed -i "s/^MODE=.*/MODE=strict/" "$TOP/$A/agnt-snbx.conf" "$TOP/$B/agnt-snbx.conf"   # M-13 gate per sandbox: strict mode
 check_log "up-$A" sb "$A" up
 check_log "up-$B" sb "$B" up
 

@@ -119,7 +119,7 @@ decided, with the reason; "proposed" = not decided by the user yet):
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
 | [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-2..M-7, M-12..M-20, M-22 | `[ ]` M-1, M-4b, M-4c, M-4d, M-6b, M-6c, M-7b, M-8, M-9, M-10, M-11, M-12b, M-14b, M-17b, M-18b, M-19b, M-19c, M-21 |
-| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-1..G-17, G-19 | `[ ]` D-1b, G-1b, G-2b, G-4b, G-5b, G-6b, G-7b, G-18, G-20 |
+| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-1..G-17, G-19, G-21 | `[ ]` D-1b, G-1b, G-2b, G-4b, G-5b, G-6b, G-7b, G-18, G-20 |
 | [toolchain.md](toolchain.md) | Toolchain | T-1..T-10 | `[ ]` T-6b, T-7b, T-9b |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |

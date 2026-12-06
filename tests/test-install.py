@@ -6,6 +6,7 @@ so no real unit is touched. The engine under test is a scratch git repo made fro
 # req: M-2
 import json
 import os
+import re
 import shutil
 import subprocess
 import sys
@@ -118,6 +119,11 @@ ok("WARN installed engine differs" in out, "check: WARN for a changed mode", out
 os.chmod(os.path.join(INST, "README.md"), 0o644)
 
 # finding 1: a gate daemon of another engine (./sandbox.sh of a repo) is detected and replaced
+# (strict mode: the only mode with a gate, README section 0 "Two modes")
+with open(os.path.join(SB, "agnt-snbx.conf")) as f:
+    c = re.sub(r"(?m)^MODE=.*$", "MODE=strict", f.read())
+with open(os.path.join(SB, "agnt-snbx.conf"), "w") as f:
+    f.write(c)
 GATE = os.path.join(INST, "host", "sudo-gate", "agnt-snbx-sudo-gate")
 with open(EXEC, "w") as f:
     f.write(f"ExecStart={{ path={GATE} ; argv[]={GATE} ; }}\n")
@@ -127,7 +133,6 @@ with open(EXEC, "w") as f:
     f.write(f"ExecStart={{ path={REPO}/host/sudo-gate/agnt-snbx-sudo-gate ; }}\n")
 rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
 ok("FAIL gate daemon runs another engine's code" in out, "check: FAIL for a gate daemon of a repo engine", out)
-import re
 import socket
 with socket.socket() as so:                   # a free noVNC port: up checks it before the gate
     so.bind(("127.0.0.1", 0))
@@ -143,6 +148,28 @@ with open(LOG) as f:
 ok("runs another engine's code - restarting" in out and "systemctl --user stop agnt-snbx-alpha-sudo-gate.service" in calls
    and "systemd-run" in calls and GATE in calls.split("systemd-run", 1)[-1],
    "up: the foreign gate daemon is stopped, the installed one started", out + calls)
+
+# Two modes (user 2026-12-06): MODE=normal has no gate - no daemon, the gate-off overlay instead
+with open(os.path.join(SB, "agnt-snbx.conf")) as f:
+    c = re.sub(r"(?m)^MODE=.*$", "MODE=normal", f.read())
+with open(os.path.join(SB, "agnt-snbx.conf"), "w") as f:
+    f.write(c)
+os.remove(EXEC + ".stopped")
+open(LOG, "w").close()
+rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "up", cwd=SB)
+with open(LOG) as f:
+    calls = f.read()
+with open(os.path.join(SB, "compose.vars")) as f:
+    cv = f.read()
+ok("systemctl --user stop agnt-snbx-alpha-sudo-gate.service" in calls and GATE not in calls
+   and "compose.normal.yaml" in cv and "compose.strict.yaml" not in cv,
+   "MODE=normal: the gate daemon is stopped, not started; the gate-off overlay is used", out + calls + cv)
+rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
+ok("INFO MODE=normal: no sudo gate" in out and "FAIL a gate daemon runs" not in out, "check (normal): INFO, no gate FAIL", out)
+os.remove(EXEC + ".stopped")                  # the stub's gate unit is active again
+rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
+ok("FAIL a gate daemon runs in normal mode" in out,
+   "check (normal): a still running gate daemon is a FAIL", out)
 
 rc, out = run(os.path.join(INST, "install.sh"))
 ok(rc != 0 and "not from" in out, "install.sh of the copy refuses to install itself", out)

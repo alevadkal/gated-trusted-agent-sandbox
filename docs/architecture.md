@@ -68,7 +68,7 @@ What protects what (details: threat model, `boundary.md`):
 | Copy instead of mount (push/fetch/put/pull) | the host files and REPO | an agent changing what you later run |
 | netguard (iptables in its own container) | the host and the LAN | an agent reaching host services or the network |
 | rootless container, no engine socket, no host secrets | the host user | root inside the container |
-| gate (today in every sandbox; decided 2026-12-06: strict mode only) | root inside the container | an unapproved privileged command |
+| gate (`MODE=strict` only, G-21) | root inside the container | an unapproved privileged command |
 | review of returned code (`fetch` checks, `HOST CODE`) | the host, after merge | harmful code coming back |
 | hooks of the host agent | your attention | accidental host commands (speed bumps, not a boundary) |
 

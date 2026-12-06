@@ -19,7 +19,8 @@ Diagrams (components, trust boundaries, the delegation cycle): [docs/architectur
 - Agents work in the sandbox's dev container `agnt-snbx-NAME-dev` (`NAME` in `agnt-snbx.conf`, M-5) with a **copy** of the project repo (`/work/main`).
   The original on the host is not mounted. Only you push outward, from the host.
 - Network: the internet is open, the host and the local network are closed (container `agnt-snbx-netguard`).
-- `sudo` in the container needs no password, but **you approve each call** on the host, in a
+- `sudo` in the container: `MODE=normal` in `agnt-snbx.conf` (default; your own code) - free, root inside a rootless
+  container gives nothing on the host; `MODE=strict` (foreign code) - **you approve each call** on the host, in a
   terminal (`agnt-snbx gate watch --all`), by typing the request's 4-letter code; until you decide, the container is paused.
 - Profiles: `headless` (screen via noVNC: http://127.0.0.1:6080/vnc.html) and
   `display` (game windows in a nested Weston on the host, GPU, sound).

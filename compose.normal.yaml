@@ -1,0 +1,12 @@
+# Overlay for MODE=normal (README section 0 "Two modes", user 2026-12-06): no sudo gate. A
+# read-only bind of this marker tells the gate plugin that sudo is free in this sandbox. Only a
+# mount counts (the plugin reads /proc/self/mountinfo), and /etc/agnt-snbx is root-owned, so the
+# agent cannot turn strict mode into normal from inside.
+services:
+  dev:
+    volumes:
+      - type: bind
+        source: ./container/gate-off
+        target: /etc/agnt-snbx/gate-off
+        read_only: true
+        bind: {create_host_path: false}

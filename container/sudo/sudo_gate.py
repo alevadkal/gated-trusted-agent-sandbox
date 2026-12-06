@@ -8,6 +8,7 @@ import time
 
 import sudo
 
+GATE_OFF = "/etc/agnt-snbx/gate-off"  # mounted by the host only in MODE=normal (compose.normal.yaml)
 REQ_DIR = "/run/sudo-gate/requests"   # rw: requests are written here (bind from host)
 ANS_DIR = "/run/sudo-gate/answers"    # ro: the host daemon puts answers here
 MAX_LEN = 1024                        # SUDO_GATE_MAX_LEN
@@ -48,6 +49,16 @@ def _writable_by_nonroot(path):
 
 def _clean(s):
     return "".join(c if _printable(c) else "?" for c in s)
+
+
+def _gate_off():
+    """MODE=normal: the host mounted the marker. A file the agent created does not count: only a
+    mount point listed in /proc/self/mountinfo (mounting needs privileges dev does not have)."""
+    try:
+        with open("/proc/self/mountinfo", encoding="ascii", errors="replace") as f:
+            return any(l.split()[4] == GATE_OFF for l in f if len(l.split()) > 4)
+    except OSError:
+        return False
 
 
 def _chain(pid):
@@ -116,6 +127,8 @@ class SudoGate(sudo.Plugin):
 
     def check(self, command_info, run_argv, run_env):
         try:
+            if _gate_off():
+                return 1                      # MODE=normal: no gate (user 2026-12-06)
             # P-6: in a container without the gate directories (agnt-snbx-task) the image's empty
             # mount points remain: deny at once instead of waiting for a timeout.
             if not (os.path.ismount(REQ_DIR) and os.path.ismount(ANS_DIR)):

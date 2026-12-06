@@ -63,6 +63,7 @@ port=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0))
 ./sandbox.sh new "$SBX" --name "$NAME" >"$LOG/new.log" 2>&1 || { echo "new failed"; cat "$LOG/new.log"; exit 1; }
 CREATED=1
 sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$port/" "$CONF"
+sed -i "s/^MODE=.*/MODE=strict/" "$CONF"     # the gate checks need strict mode (README "Two modes")
 OTHERS0=$(systemctl --user list-units --state=active --plain --no-legend 'agnt-snbx-*-weston.service' | awk '{print $1}')
 
 step "1. Build and start (N-4 rebuilt reference, T-8 two images, L-5 lifecycle)"
@@ -175,6 +176,15 @@ systemctl --user stop "$GATE_UNIT"
 check_log up-after-gate-stop sb up
 systemctl --user is-active -q "$GATE_UNIT" && ok "H-2 up started the gate unit again" || bad "H-2 gate unit not running after up"
 check_log check-final sb check
+
+step "11b. MODE=normal (README section 0 \"Two modes\"): no gate, sudo free, check passes"
+sed -i "s/^MODE=.*/MODE=normal/" "$CONF"
+check_log up-normal sb up
+systemctl --user is-active -q "$GATE_UNIT" && bad "normal mode: the gate unit still runs" || ok "normal mode: up stopped the gate unit"
+podman exec -u dev "agnt-snbx-$NAME-dev" timeout 20 sudo -n true && ok "normal mode: sudo works without a confirmation" \
+    || bad "normal mode: sudo failed"
+check_log check-normal sb check
+sed -i "s/^MODE=.*/MODE=strict/" "$CONF"
 
 if [[ "${1:-}" == --display ]]; then
     step "12. Profile display (A-3 sound restrictions, P-* Weston); a Weston window opens"

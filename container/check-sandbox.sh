@@ -131,6 +131,14 @@ if (( task )); then
     [[ -n "$mnts" && "$mnts" == "$expected" ]] \
         && ok "only expected mounts: no gate directories, no host binds" \
         || bad "unexpected mount set: $(echo $mnts)"
+elif [[ "${CHECK_MODE:-strict}" == normal ]]; then
+    # README section 0 "Two modes": MODE=normal has no gate, sudo is free; the marker is a mount
+    awk '$5 == "/etc/agnt-snbx/gate-off" {f=1} END {exit !f}' /proc/self/mountinfo \
+        && ok "MODE=normal: the gate-off marker is mounted by the host" || bad "MODE=normal but no gate-off mount"
+    out=$(timeout 20 sudo -n true </dev/null 2>&1) && ok "MODE=normal: sudo works without a confirmation" \
+        || bad "MODE=normal: sudo true failed: $out"
+    awk '$5 ~ /^\/run\/sudo-gate\// {f=1} END {exit f}' /proc/self/mountinfo \
+        && ok "MODE=normal: no gate directories mounted" || bad "MODE=normal: gate directories are mounted"
 else
 out=$(sudo -s </dev/null 2>&1)
 [[ $out == *"sudo-gate: denied: sudo options are not allowed"* && $out == *"declined automatically by the gate rules"* ]] \
@@ -158,8 +166,10 @@ echo "== Mounts from host /run/user/1000"
 # Gate directories (both profiles) live on the host tmpfs /run/user/1000: everything mounted
 # from that device must come only from this sandbox's directories, each at its own target
 # (S-3, P-4, M-14: another sandbox's gate directory would not pass).
-dev_id=$(awk '$5 == "/run/sudo-gate/requests" {print $3}' /proc/self/mountinfo)
-if [[ -z "$dev_id" ]]; then
+dev_id=$(awk '$5 == "/run/sudo-gate/requests" || $5 == "/run/agnt-snbx-display" {print $3; exit}' /proc/self/mountinfo)
+if [[ -z "$dev_id" && "${CHECK_MODE:-strict}" == normal ]]; then
+    ok "no directories from host tmpfs (MODE=normal, headless)"
+elif [[ -z "$dev_id" ]]; then
     bad "gate requests directory is not mounted"
 else
     # Rootless Podman keeps each container's own resolv.conf/hosts/hostname/.containerenv in

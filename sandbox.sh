@@ -29,13 +29,14 @@ ENV_REPO=${REPO:-}
 # (need_name, list, check, compose.vars): each line is empty, a `# comment` or KEY=value; known
 # keys only, each once; values from a fixed character set per key (no quotes, `$`, backslashes:
 # compose --env-file then reads compose.vars the same way). A bad line stops with its number.
-CONF_KEYS="NAME PROFILE REPO DNS_SERVER ALLOW_HOST PIDS_LIMIT RENDER_GID VNC_WEB_PORT"
+CONF_KEYS="NAME PROFILE MODE REPO DNS_SERVER ALLOW_HOST PIDS_LIMIT RENDER_GID VNC_WEB_PORT"
 TASK_KEYS="DNS_SERVER TASK_PIDS_LIMIT"
 IP4='[0-9]{1,3}(\.[0-9]{1,3}){3}'
 conf_hint() {
     case "$1" in
         NAME) echo "[a-z][a-z0-9]{0,15}, not one of:$RESERVED" ;;
         PROFILE) echo "headless or display" ;;
+        MODE) echo "normal or strict" ;;
         REPO) echo "an absolute path of [A-Za-z0-9_./+@-] (no spaces: use a symlink)" ;;
         DNS_SERVER) echo "an IPv4 address" ;;
         ALLOW_HOST) echo "ip:port, space separated" ;;
@@ -49,6 +50,7 @@ conf_value_ok() {      # conf_value_ok KEY VALUE; empty = the default
     case "$1" in
         NAME) valid_name "$v" ;;
         PROFILE) [[ "$v" == headless || "$v" == display ]] ;;
+        MODE) [[ "$v" == normal || "$v" == strict ]] ;;
         REPO) [[ "$v" =~ ^/[A-Za-z0-9_./+@-]*$ ]] ;;
         DNS_SERVER) [[ "$v" =~ ^$IP4$ ]] ;;
         ALLOW_HOST) [[ "$v" =~ ^$IP4:[0-9]{1,5}( $IP4:[0-9]{1,5})*$ ]] ;;
@@ -189,8 +191,11 @@ check_reg() {
 compose_files() {
     local f="$ROOT/compose.yaml"
     [[ "${PROFILE:-headless}" == display ]] && f+=":$ROOT/compose.display.yaml"
+    # Two modes (user 2026-12-06): normal = no sudo gate, strict = the gate (foreign code)
+    if strict; then f+=":$ROOT/compose.strict.yaml"; else f+=":$ROOT/compose.normal.yaml"; fi
     echo "$f"
 }
+strict() { [[ "${MODE:-normal}" == strict ]]; }
 # Engine: rootless Podman (open.md, decision 2026-12-03). Compose = docker-compose as the
 # provider of `podman compose`, talking to the user podman.socket (started on demand, H-2).
 pcompose() {
@@ -611,7 +616,7 @@ stopped() { podman container exists "$1" && ! podman inspect -f '{{.State.Runnin
 
 dev_stale() {
     podman inspect -f '{{.State.Running}}' "$DEV" 2>/dev/null | grep -q true || return 1
-    gate_inode_mismatch && return 0
+    strict && gate_inode_mismatch && return 0
     local ng mode
     ng=$(podman inspect -f '{{.Id}}' "$NETGUARD" 2>/dev/null)
     mode=$(podman inspect -f '{{.HostConfig.NetworkMode}}' "$DEV" 2>/dev/null)
@@ -695,7 +700,13 @@ cmd_up() {
     write_vars
     # M-12: own units; leaving display (up headless) closes this sandbox's window
     [[ "$PROFILE" == display ]] || stop_display
-    start_gate
+    if strict; then
+        start_gate
+    else
+        need_install
+        # normal mode: no gate daemon (one left from strict mode is stopped: nothing to approve)
+        systemctl --user stop "$GATE_UNIT" 2>/dev/null || true
+    fi
     [[ "$PROFILE" == display ]] && start_display
     build_base
     stopped "$DEV" && { echo "sandbox: dev is stopped - removing the stopped containers (volumes stay)"; compose down --remove-orphans; }
@@ -752,7 +763,7 @@ cmd_check() {
     other_sandboxes
     local rc=0
     podman exec -i -u dev -e HOST_IPS="$(host_ips)" -e HOST_PORTS="$(host_ports)" -e DNS_SERVER="${DNS_SERVER:-192.168.0.1}" -e CHECK_PROFILE=dev \
-        -e CHECK_NAME="$NAME" -e OTHER_IPS="$OTHER_IPS" -e OTHER_PORTS="$OTHER_PORTS" \
+        -e CHECK_MODE="${MODE:-normal}" -e CHECK_NAME="$NAME" -e OTHER_IPS="$OTHER_IPS" -e OTHER_PORTS="$OTHER_PORTS" \
         -e PULSE_RAW_TEST="$(cat "$ROOT/container/pulse-raw-record.py")" "$DEV" \
         bash -s < "$ROOT/container/check-sandbox.sh" || rc=1
     podman exec -i -u 0 "$DEV" bash -s < "$ROOT/container/check-root.sh" || rc=1
@@ -763,12 +774,17 @@ cmd_check() {
             || { echo "  FAIL noVNC does not respond on 127.0.0.1:${VNC_WEB_PORT:-6080}"; rc=1; }
     fi
     echo "== Host: gate (G-8)"
-    if gate_inode_mismatch; then
+    if ! strict; then
+        echo "  INFO MODE=normal: no sudo gate (sudo inside is free; strict mode: MODE=strict in agnt-snbx.conf, then agnt-snbx up)"
+        systemctl --user is-active -q "$GATE_UNIT" && { echo "  FAIL a gate daemon runs in normal mode: agnt-snbx up"; rc=1; }
+    elif gate_inode_mismatch; then
         echo "  FAIL dev points to an orphaned gate directory: ./sandbox.sh up"; rc=1
     else
         echo "  OK   gate directory in dev = daemon directory on the host"
     fi
-    if ! systemctl --user is-active -q "$GATE_UNIT"; then
+    if ! strict; then
+        :
+    elif ! systemctl --user is-active -q "$GATE_UNIT"; then
         echo "  FAIL gate daemon is not running: agnt-snbx up"; rc=1
     elif gate_binary_ok; then
         echo "  OK   gate daemon is running ($HOST)"

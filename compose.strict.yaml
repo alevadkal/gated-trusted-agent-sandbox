@@ -1,0 +1,14 @@
+# Overlay for MODE=strict (README section 0 "Two modes", G-*): the sudo gate.
+# requests rw, answers ro; the directories are created by the host gate daemon (G-8).
+services:
+  dev:
+    volumes:
+      - type: bind
+        source: "${GATE_DIR:?run via ./sandbox.sh up}/requests"
+        target: /run/sudo-gate/requests
+        bind: {create_host_path: false}
+      - type: bind
+        source: "${GATE_DIR:?run via ./sandbox.sh up}/answers"
+        target: /run/sudo-gate/answers
+        read_only: true
+        bind: {create_host_path: false}
