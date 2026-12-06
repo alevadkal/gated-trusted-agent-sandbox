@@ -1011,9 +1011,10 @@ cmd_rm() {
     for obj in "$DEV" "$NETGUARD"; do    # dev first: netguard cannot go while dev depends on it
         podman rm -f -i "$obj" >/dev/null || gone container "$obj" || failed+=("container $obj")
     done
-    if ! podman volume rm -f "$VOL_WORK" "$VOL_HOME" >/dev/null 2>&1; then
-        for obj in "$VOL_WORK" "$VOL_HOME"; do gone volume "$obj" || failed+=("volume $obj"); done
-    fi
+    # one call per volume: podman stops at a missing name and would never remove the other one
+    for obj in "$VOL_WORK" "$VOL_HOME"; do
+        podman volume rm -f "$obj" >/dev/null 2>&1 || gone volume "$obj" || failed+=("volume $obj")
+    done
     podman network rm -f "agnt-snbx-$NAME" >/dev/null 2>&1 || true
     systemctl --user stop "$GATE_UNIT" 2>/dev/null || true
     stop_display

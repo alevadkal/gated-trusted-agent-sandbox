@@ -28,13 +28,13 @@ case "$1 $2" in
         [[ -e "$S/fail-$4" ]] && { echo "Error: cannot remove $4" >&2; exit 1; }
         rm -f "$S/$4"; exit 0 ;;
     "volume rm")
-        shift 3; rc=0
+        shift 3   # strict like real podman: stops at the first bad name, later names are untouched
         for v in "$@"; do
-            if [[ -e "$S/fail-$v" ]]; then echo "Error: volume $v in use" >&2; rc=1
+            if [[ -e "$S/fail-$v" ]]; then echo "Error: volume $v in use" >&2; exit 1
             elif [[ -e "$S/$v" ]]; then rm -f "$S/$v"
-            else echo "Error: no such volume $v" >&2; rc=1; fi
+            else echo "Error: no such volume $v" >&2; exit 1; fi
         done
-        exit $rc ;;
+        exit 0 ;;
     "container exists"|"volume exists")
         [[ -e "$S/broken" ]] && exit 125
         [[ -e "$S/$3" ]] && exit 0; exit 1 ;;
