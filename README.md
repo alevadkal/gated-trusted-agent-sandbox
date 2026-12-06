@@ -61,7 +61,7 @@ Nothing is installed into the host system (no root): `./install.sh` copies the w
 files tracked by git) to `~/.agnt-snbx` (the installed engine: edits and branch switches in the
 repo do not affect it until the next `./install.sh`; it refuses uncommitted changes and a detached
 HEAD, so an agent branch is never installed unseen), links `~/.local/bin/agnt-snbx` to its `sandbox.sh`,
-`~/.local/bin/sandbox-task` and `~/.claude/skills/sandbox-task` into its `host/` and adds two hooks to
+`~/.local/bin/sandbox-task` and `~/.claude/skills/sandbox-task` into its `host/` and adds three hooks to
 `~/.claude/settings.json` (backup: `settings.json.agnt-snbx.bak`). `agnt-snbx check` warns when
 the copy differs from the repo it was made from. `./sandbox.sh` run in the repo uses the repo's
 engine (tests). The sudo gate daemon, the nested Weston and the separate
@@ -200,10 +200,12 @@ sandbox-task pull [--force] [--all] PATH [NAME]         # /work/PATH -> ./sandbo
 
 `./install.sh` also installs the skill (D-9: the host agent remembers `sandbox-task` on its own;
 only its description, 1-2 lines, is permanently in the session context, the help is loaded on
-invocation) and two PreToolUse hooks in `~/.claude/settings.json`: `~/.agnt-snbx/host/task/task-hook`
+invocation) and three PreToolUse hooks in `~/.claude/settings.json`: `~/.agnt-snbx/host/task/task-hook`
 (Bash, X-13: Claude Code on the host does not ask every time) and `~/.agnt-snbx/host/task/edit-scope-hook`
 (Edit|Write|..., H-4: edits outside the project through the Edit/Write tools ask, in any mode; shell
-commands such as `sed -i` are not seen - the hooks guard against accidents, they are not a boundary). Restart
+commands such as `sed -i` are not seen - the hooks guard against accidents, they are not a boundary) and
+`~/.agnt-snbx/host/task/answer-read-hook` (Read|Grep|Glob, D-7: answers and fetch reports of sandbox
+agents are read only by the `sandbox-answer-reader` subagent; `task-hook` denies Bash naming them). Restart
 Claude Code sessions after installing. Add by hand the rules `"ask": ["Edit(~/.*)", "Edit(~/.*/**)"]` for dot files in the home directory (they work without the hook too).
 
 And `ask` rules for docker/podman (H-5): `"Bash(docker:*)", "Bash(/usr/bin/docker:*)", "Bash(podman:*)", "Bash(/usr/bin/podman:*)", "Bash(./sandbox.sh root:*)",
