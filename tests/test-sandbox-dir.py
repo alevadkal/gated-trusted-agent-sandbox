@@ -262,14 +262,14 @@ RETRY = os.path.join(T, "retrybin")
 os.makedirs(RETRY)
 with open(os.path.join(RETRY, "podman"), "w") as f:
     f.write('#!/bin/sh\necho "podman $*" >> "%s"\n'
-            'case "$*" in "container exists"*) exit 0;; *" up -d --build"*) [ -e "%s/up1" ] && exit 0; touch "%s/up1"; exit 1;; '
+            'case "$*" in "ps -a"*) echo 0123abcd_agnt-snbx-echo-netguard; exit 0;; *" up -d --build"*) [ -e "%s/up1" ] && exit 0; touch "%s/up1"; exit 1;; '
             '"compose"*|build*|inspect*|image*) exit 0;; esac\nexit 1\n' % (LOG, T, T))
 os.chmod(os.path.join(RETRY, "podman"), 0o755)
 shutil.copy(os.path.join(OK, "systemctl"), RETRY)
 r, calls = calls_of("up", "headless", "-C", E, path=RETRY)
 ups = [l for l in calls.splitlines() if " up -d --build" in l]
 ok(len(ups) == 2 and " down --remove-orphans" in calls and calls.index(" down --remove-orphans") < calls.rindex(" up -d --build")
-   and "removing the containers (volumes stay)" in r.stdout + r.stderr and "--volumes" not in calls and " -v" not in calls,
+   and "removing them (volumes stay)" in r.stdout + r.stderr and "--volumes" not in calls and " -v" not in calls,
    "up: a failed compose up with dev present removes the containers (not volumes) and retries once", r.stdout + r.stderr + calls)
 r, calls = calls_of("stop-host")
 ok("'agnt-snbx-*-weston.service'" not in calls and "agnt-snbx-*-weston.service agnt-snbx-*-pulse.service" in calls,

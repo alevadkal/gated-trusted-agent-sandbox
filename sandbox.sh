@@ -711,8 +711,9 @@ cmd_up() {
     # Then the containers are removed (compose down: volumes stay - /work, logins; removing only dev
     # is not enough, compose has already renamed the old netguard, live 2026-12-06) and up retried once.
     if ! compose up -d --build --remove-orphans; then
-        podman container exists "$DEV" || die "compose up failed"
-        echo "sandbox: compose up failed with $DEV present - removing the containers (volumes stay) and retrying once"
+        # also a renamed leftover "<id>_agnt-snbx-NAME-netguard" of an earlier failed recreate
+        podman ps -a --format '{{.Names}}' | grep -qE "(^|_)agnt-snbx-$NAME-(dev|netguard)\$" || die "compose up failed"
+        echo "sandbox: compose up failed with containers of $NAME present - removing them (volumes stay) and retrying once"
         compose down --remove-orphans
         compose up -d --build --remove-orphans || die "compose up failed"
     fi
