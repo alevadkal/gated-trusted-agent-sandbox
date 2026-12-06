@@ -5,6 +5,8 @@ Part of the environment requirements; general topics (goal, threat model, risks)
 Only decisions (the user's, and design reversals) with the date and the reason (user 2026-12-06).
 Routine progress (steps done, live runs, renames) is in the git log; review findings go into the rows they concern.
 
+- 2026-12-06 (user): partially done rows are closed, not left open: a step ends with `[x]` or a split (done part closed, remainder a new row); among equal priorities the task closing a `[~]` row first (AGENTS_BRIEF "Close what is started").
+
 - 2026-12-06 (user, after the architecture review): two modes - normal (own code, no gate, `sudo` inside free) and strict (foreign code: gate and checks); Claude and OpenCode in different sandboxes (`engine` for Claude on this repo, `opencode` for OpenCode); the internet stays open (an allowlist only as a strict-mode option); `history.md` keeps only decisions; the progress graph stays. Reasons: README "Two modes" and "Architecture review 2026-12-06".
 
 - 2026-12-06, D-7 done (user: priority 1, then two streams - host work and parallel work in the container): `agnt-snbx agent run TOPIC TASK`, hook allows it and `fetch`; the answer file is read only by `sandbox-answer-reader` (Read only). First live run in `ourgame`: the inner Claude ran the offline tests, all passed.

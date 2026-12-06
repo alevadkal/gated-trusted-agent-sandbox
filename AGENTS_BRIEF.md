@@ -80,6 +80,10 @@ any other agent working on this repo.
   date and the reason; routine progress (steps, live runs, renames) is not recorded there - the git
   log has it (user 2026-12-06).
 
+- **Close what is started** (user 2026-12-06: 49 of 66 open rows were `[~]`, so the progress graph
+  showed "almost done" everywhere): a step ends with the rows it touched `[x]`, or the done part
+  closed and the remainder split into a new row with its own `Left:` and priority; no new `[~]`
+  from a step. Among tasks of the same priority, take the one that closes a `[~]` row first.
 - **No lost requirements (N-7).** Every row that is not `[x]` has `Left:` (what is missing, or
   `deferred (open.md)`) and, if it waits for others, `After: ID, ...`. After editing requirements:
   `tools/req-status.py --write-index` (the index table is generated) and `--check` must pass.
