@@ -158,6 +158,25 @@ with tempfile.TemporaryDirectory() as root:
     expect("deny", "agnt-snbx agent run t1 'see sandbox-out/agent-old.txt'", mode="plan", **c)  # not decided above
     expect(None, "ls sandbox-out", mode="auto", **c)
     expect(None, "ls -la sandbox-out/", mode="auto", **c)
+    # review F4: any mention of sandbox-out is denied, except agnt-snbx (decided) and a plain ls
+    for cmd in ("cat sandbox-out/./agent-x.txt", "cat 'sandbox-out'/agent-x.txt", 'cat "sandbox-out"/agent-x.txt',
+                "cat sandbox-out/ag*", "cd sandbox-out && cat agent-x.txt", "cd sandbox-out; cat agent-x.txt",
+                "cp -r sandbox-out /tmp/so", "cp -r ~/sandboxes/x/sandbox-out /tmp/so", "tar c sandbox-out",
+                "ls sandbox-out; cat sandbox-out/agent-x.txt", "ls sandbox-out | xargs cat",
+                "ls sandbox-out/ag*", "ls $HOME/sb/sandbox-out", "ls `pwd`/sandbox-out",
+                "ls sandbox-out > /tmp/l", "ls 'sandbox-out'", "ls sandbox-out other",
+                "grep -n sandbox-out README.md", "agnt-snbx root sandbox-out"):
+        expect("deny", cmd, mode="auto", **c)
+    expect("deny", "cat agent-x.txt", mode="auto", cwd=os.path.join(proj, "sandbox-out"))
+    expect("deny", "cat ../x", mode="auto", cwd=os.path.join(proj, "sandbox-out", "sub"))
+    expect(None, "ls -la", mode="auto", cwd=os.path.join(proj, "sandbox-out"))
+    expect(None, "ls -t ~/sandboxes/x/sandbox-out", mode="auto", **c)
+    expect(None, "ls -l -t --color=never /home/u/sb/sandbox-out/", mode="auto", **c)
+    expect(None, "ls sandbox-out/agent-x.txt", mode="auto", **c)
+    expect("allow", "agnt-snbx fetch", mode="auto", cwd=os.path.join(proj, "sandbox-out"))
+    expect("allow", "agnt-snbx fetch -C /home/u/sandboxes/x/sandbox-out/..", mode="auto", **c)
+    expect("deny", "agnt-snbx fetch -C ~/sandboxes/x/sandbox-out/..", mode="auto", **c)   # ~: not decided
+    expect(None, "cat agent-x.txt", mode="auto", cwd=os.path.join(proj, "my-sandbox-out"))
     # other tools / garbage
     expect(None, "ls -la", **c)
     expect(None, "sandbox-task", **c)

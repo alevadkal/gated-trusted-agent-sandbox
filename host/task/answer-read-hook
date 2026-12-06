@@ -10,11 +10,17 @@
 # */sandbox-out/(agent|fetch)-*.txt, any copy or unregistered sandbox.
 #   Read of such a file: "allow" inside the subagent sandbox-answer-reader (agent_type and
 #     agent_id are set only when the hook fires in a subagent), "deny" for everyone else.
-#   Grep/Glob with a path or file pattern into those files: "deny" for everyone (the reader has
-#     only Read).
+#   Grep/Glob: "deny" for everyone (the reader has only Read) when the path (default: cwd) is a
+#     sandbox-out dir (by name or registered), inside one, or contains a registered one (the
+#     sandbox dir, its parent, ~, /), or when the file pattern (Glob pattern, Grep glob) contains
+#     "sandbox-out" or names the files (last component with agent|fetch that can end in .txt:
+#     **/agent-*.txt, {agent,fetch}-*, agent*).
 #   Anything else: no decision. Malformed input: no decision, except a Read of a matching path
 #   (then "deny").
-# Bash access (cat sandbox-out/agent-...) is denied by task-hook.
+# Path and text matching only. Known residual gap: a copy of the files under another directory
+# name and another file name (cp -r made before, by a tool these hooks do not see) is not
+# recognized; a Grep/Glob over an unregistered sandbox's parent with a pattern like *.txt also
+# passes. Bash access is denied by task-hook.
 import json
 import os
 import re
@@ -28,6 +34,7 @@ REASON = "untrusted sandbox agent text: read it via the sandbox-answer-reader su
 
 UNTRUSTED = re.compile(r"(?:^|/)sandbox-out/(?:agent|fetch)-[^/]*\.txt$")
 NAME = re.compile(r"(?:agent|fetch)-[^/]*\.txt")
+PATTERN = re.compile(r"(?:agent|fetch)[^/]*(?:\.txt|[*?\]}])$")
 
 
 def real(path):
@@ -72,13 +79,21 @@ def untrusted_file(path, cwd):
 
 
 def untrusted_dir(path, cwd):
-    """A sandbox-out directory (by name or registered), a path inside one, or a registered
-    sandbox directory (a recursive Grep there reaches sandbox-out)."""
+    """A sandbox-out directory (by name or registered), a path inside one, or any directory
+    containing a registered sandbox-out (the sandbox dir, its parent, ~, /: a recursive Grep there
+    reaches the files)."""
     fs = forms(path, cwd)
     if any("sandbox-out" in p.split("/") for p in fs):
         return True
     outs = sandbox_outs()
-    return any(p in (o, os.path.dirname(o)) or p.startswith(o + "/") for p in fs for o in outs)
+    return any(p == o or p.startswith(o + "/") or o.startswith(p.rstrip("/") + "/")
+               for p in fs for o in outs)
+
+
+def untrusted_pattern(pat):
+    """A Glob pattern / Grep glob naming the files: the sandbox-out name, or a last component
+    with agent/fetch that can end in .txt (agent-*.txt, {agent,fetch}-*, agent*)."""
+    return "sandbox-out" in pat or bool(PATTERN.search(pat))
 
 
 def decide(data):
@@ -103,7 +118,7 @@ def decide(data):
             return "deny", REASON
         # file patterns (Glob pattern, Grep glob); a Grep pattern is a regex over contents
         pat = ti.get("pattern") if tool == "Glob" else ti.get("glob")
-        if isinstance(pat, str) and "sandbox-out" in pat:
+        if isinstance(pat, str) and untrusted_pattern(pat):
             return "deny", REASON
     return None
 
