@@ -978,14 +978,25 @@ cmd_rm() {
     echo "  network agnt-snbx-$NAME, unit $GATE_UNIT, $VSC_DIR, registry entry"
     read -r -p "Delete sandbox '$NAME'? Type yes: " ans
     [[ "$ans" == yes ]] || die "cancelled"
-    podman rm -f -i "$DEV" >/dev/null || true     # dev first: netguard cannot go while dev depends on it
-    podman rm -f -i "$NETGUARD" >/dev/null || true
-    podman volume rm -f "$VOL_WORK" "$VOL_HOME" >/dev/null 2>&1 || true
+    # M-6b: a container or volume still there after its removal keeps the registry entry (missing
+    # objects are fine). `podman ... exists` exits 1 only for "does not exist", other codes are errors.
+    local obj failed=()
+    gone() { local st=0; podman "$1" exists "$2" 2>/dev/null || st=$?; [[ $st -eq 1 ]]; }
+    for obj in "$DEV" "$NETGUARD"; do    # dev first: netguard cannot go while dev depends on it
+        podman rm -f -i "$obj" >/dev/null || gone container "$obj" || failed+=("container $obj")
+    done
+    if ! podman volume rm -f "$VOL_WORK" "$VOL_HOME" >/dev/null 2>&1; then
+        for obj in "$VOL_WORK" "$VOL_HOME"; do gone volume "$obj" || failed+=("volume $obj"); done
+    fi
     podman network rm -f "agnt-snbx-$NAME" >/dev/null 2>&1 || true
     systemctl --user stop "$GATE_UNIT" 2>/dev/null || true
     stop_display
     rm -f -- "$PULSE_DIR/pipewire-pulse-agnt-snbx.conf"
     [[ -d "$VSC_DIR" ]] && rm -r -- "$VSC_DIR"
+    if (( ${#failed[@]} )); then
+        echo "sandbox: could not remove: ${failed[*]}" >&2
+        die "registry entry of '$NAME' kept; find the cause (podman ps -a, podman volume ls), then run again: agnt-snbx rm $NAME"
+    fi
     rm -f -- "$REG/$NAME"
     echo "removed; left: the directory, and the git remote $REMOTE in its REPO (git remote remove $REMOTE)"
 }
