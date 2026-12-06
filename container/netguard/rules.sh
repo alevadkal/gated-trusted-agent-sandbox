@@ -13,7 +13,8 @@ GATEWAY=$(ip -4 route show default | awk '{print $3; exit}')
 [[ -n "$GATEWAY" ]] || { echo "netguard: no default route" >&2; exit 1; }
 
 BLOCK_V4=(10.0.0.0/8 172.16.0.0/12 192.168.0.0/16 169.254.0.0/16
-          100.64.0.0/10 224.0.0.0/4 240.0.0.0/4)
+          100.64.0.0/10 224.0.0.0/4 240.0.0.0/4
+          0.0.0.0/8 192.0.0.0/24 198.18.0.0/15)     # review 2 F10: special-use ranges too
 
 # Only the filter table; nat is left alone (it holds the DNAT for Docker's built-in DNS).
 $IPT -F OUTPUT

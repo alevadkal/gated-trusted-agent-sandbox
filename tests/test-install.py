@@ -137,6 +137,9 @@ with open(LOG) as f:
 ok("runs another engine's code - restarting" in out and "systemctl --user stop agnt-snbx-alpha-sudo-gate.service" in calls
    and "systemd-run" in calls and GATE in calls.split("systemd-run", 1)[-1],
    "up: the foreign gate daemon is stopped, the installed one started", out + calls)
+gl = [l for l in calls.splitlines() if "systemd-run" in l and GATE in l]
+ok(gl and "DISPLAY=" not in gl[0] and "XAUTHORITY=" not in gl[0],
+   "the gate unit gets no host DISPLAY/XAUTHORITY (review 2 F15)", "\n".join(gl))
 
 # Two modes (user 2026-12-06): MODE=normal has no gate - no daemon, the gate-off overlay instead
 with open(os.path.join(SB, "agnt-snbx.conf")) as f:

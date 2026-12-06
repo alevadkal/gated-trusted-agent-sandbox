@@ -587,8 +587,7 @@ run_unit() {
     local unit=$1; shift
     systemctl --user is-active -q "$unit" && return 0
     systemctl --user reset-failed "$unit" 2>/dev/null || true
-    systemd-run --user -q --collect --unit="$unit" -p Restart=on-failure -p RestartSec=2 \
-        --setenv=DISPLAY="${DISPLAY:-}" --setenv=XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" "$@" \
+    systemd-run --user -q --collect --unit="$unit" -p Restart=on-failure -p RestartSec=2 "$@" \
         || die "cannot start $unit"
 }
 gate_binary_ok() {
@@ -627,7 +626,9 @@ start_display() {
         || die "cannot set the pulse D-Bus name in $PULSE_DIR (host/pulse/pipewire-pulse-agnt-snbx.conf changed?)"
     mv "$PULSE_DIR/pipewire-pulse-agnt-snbx.conf.tmp" "$PULSE_DIR/pipewire-pulse-agnt-snbx.conf"
     # No --debug (debug/screenshot protocols), kiosk: clients fill the whole window.
+    # only Weston gets the host X display (review 2 F15: not the gate daemon or pulse)
     run_unit "$WESTON_UNIT" --setenv=XDG_RUNTIME_DIR="$DISPLAY_DIR" \
+        --setenv=DISPLAY="${DISPLAY:-}" --setenv=XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" \
         /usr/bin/weston --backend=x11 --renderer=gl --shell=kiosk --socket=agnt-snbx-wayland \
         --width=1920 --height=1080 --no-config
     # A-1: separate pipewire-pulse, no modules, no recording.

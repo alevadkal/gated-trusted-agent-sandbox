@@ -64,6 +64,15 @@ OpenCode in different sandboxes, D-10).
   Kernel exploits stay outside the threat model: the gate only reduces that surface, it is not
   counted on. The gate does not protect the host: what reaches the host (returned code, git,
   files) the agent controls without root too.
+- **Channels, not the inside** (user 2026-12-06, review 2 F6): the host meets a sandbox only
+  through narrow channels - git (`init`/`push`/`fetch`), `agent run` answers, `put-files`/
+  `pull-files`, the terminal of `shell`/`root`, gate requests (strict mode), the Weston and pulse
+  sockets (`display`), and `podman exec` itself (`shell`, `root`, `code`; user 2026-12-06: not used
+  in agent mode; VS Code attaches through it - with VS Code the security is the user's
+  responsibility, S-11). The host's safety rests on keeping them few and fully controlled on the host
+  side (fsck, reports to files, filters, review); what happens inside the container is not
+  trusted, so a `check` run inside is informational in normal mode (root inside can fake it), and
+  no outside-in self-check is built.
 - **The internet** (user 2026-12-06: "the paranoia is understood, but only partly"): it cannot be
   switched off - the agent reaches its model over it. Its two risks are code leaving (nothing to
   lose: this repo is public; a closed project should get a strict sandbox) and an injection from a
@@ -108,16 +117,16 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | F3 | High (engine development): `install.sh --link` makes a checked-out agent branch run on the host; `core.hooksPath .githooks` and `.claude/settings.json` of an agent branch run on commit / session start | **Done 2026-12-06** (user: fix): `--link` removed (refused with a hint; `check` WARNs on an old link install); `install.sh` refuses uncommitted changes and a detached HEAD (also review 1 item 1b); rule in AGENTS_BRIEF and README: agent branches only with `git diff`/`show`/`log`, merged after review, never checked out (`tests/test-install.py`). |
 | F4 | Medium-high: strict differs from normal only by the gate; the "extra pull checks" did not exist; the gate does not narrow what reaches the host | **Decided 2026-12-06** (user): the gate stays in strict mode for integrity of the guardrails inside, a log of needs (one-off approve vs into the image) and a smaller kernel surface (kernel exploits not counted on); the non-existent pull checks removed from the text (section 0 "Two modes"). |
 | F5 | Medium: agent text (commit subjects, paths, `run` output) reaches the host agent unfiltered; `sandbox-answer-reader` is only in the engine repo, `install.sh` does not install it | **Decided 2026-12-06** (user): a question of the review process - agent text is not read automatically, all changes are reviewed. Done (user's idea: take the fetch result under the hood and pass it to the review): `fetch` writes its whole report (branch names, commit subjects, findings - agent text) to `sandbox-out/fetch-*.txt` and prints only what the script counted (branches, new commits, findings, HOST CODE, engine) and the file name; `fetch --print` shows the report (for the user; the hook allows only plain `fetch`); `tests/test-fetch.py`; rule in AGENTS_BRIEF. |
-| F6 | Medium: `check` runs inside the box; in normal mode root inside can fake "All checks passed" | Proposed (= review 1 item 12): security checks from outside (`podman inspect`, netguard rules from outside, a probe container). |
-| F7 | Medium: host git/rsync parse agent-controlled streams; no rsync >= 3.4 check, no size cap | Proposed: version check (X-6c), `--max-size`; later a dead transfer (review 1 item 4). |
+| F6 | Medium: `check` runs inside the box; in normal mode root inside can fake "All checks passed" | **Decided 2026-12-06** (user): solved by a small, fully controlled attack surface - the host meets the sandbox only through the channels listed in "Channels, not the inside" above; `check` inside is informational in normal mode; no outside-in check (also review 1 item 12). |
+| F7 | Medium: host git/rsync parse agent-controlled streams; no rsync >= 3.4 check, no size cap | **Risk accepted 2026-12-06** (user): solved by timely package updates (openSUSE Tumbleweed packages are fresh; the host has rsync 3.5); security scanning of the engine: N-12, low priority. |
 | F8 | Medium: the X-8 review list misses self-running files (`.npmrc`, `conftest.py`, `setup.py`, `build.rs`, `.cargo/config`, husky, `.code-workspace`, ...) | **Decided 2026-12-06** (user): covered by a full review of all changes; the X-8 list is a review aid, not a barrier. |
-| F9 | Medium: docs claim more than the code (edit-scope-hook sees only Edit/Write, "LAN closed" is a denylist, check claims) | Proposed (= review 1 item 8): reword each claim. |
-| F10 | Low-medium: "LAN closed" misses some ranges (198.18/15, 0/8, 192.0.0/24, router public IP); addresses after `up` (= S-6c) | Proposed: add the ranges; document that egress carries the host's IP. |
+| F9 | Medium: docs claim more than the code (edit-scope-hook sees only Edit/Write, "LAN closed" is a denylist, check claims) | **Done 2026-12-06** (user: remove what is not implemented from the docs): README now says the edit hook sees only Edit/Write (a guard against accidents, not a boundary), which `agnt-snbx` commands the hook allows, and that the network block is a deny list of ranges plus the host's addresses at `up` (also review 1 item 8). |
+| F10 | Low-medium: "LAN closed" misses some ranges (198.18/15, 0/8, 192.0.0/24, router public IP); addresses after `up` (= S-6c) | **Done 2026-12-06** (user agreed): netguard also blocks `0.0.0.0/8`, `192.0.0.0/24`, `198.18.0.0/15`; README says it is a deny list. The router's public IP and addresses after `up` stay open (S-6c). |
 | F11 | Low-medium: the host terminal is under container control (OSC 52 clipboard, title) | Proposed: document a terminal profile without clipboard writes / passthrough. |
-| F12 | Low: `put-files` has no secret excludes | Proposed: the shared `PUT_EXCLUDE` list and `--all`. |
+| F12 | Low: `put-files` has no secret excludes | **Risk accepted 2026-12-06** (user): `put-files` is the user's own command on a directory they choose. |
 | F13 | Low: no storage quota; a shared render node can hang the GPU | Accepted for now (host resources are the user's, M-12). |
 | F14 | Low: agent commits carry the host user's identity | **Decided 2026-12-06** (user: "signing in the message is my decision"): a `Co-Authored-By` trailer as Claude Code does; for other harnesses (OpenCode) the common hints (`container/agents/AGENTS.md`) ask for it. |
-| F15 | Low: host units get `DISPLAY`/`XAUTHORITY` they do not need | Proposed: pass them only to the Weston unit. |
+| F15 | Low: host units get `DISPLAY`/`XAUTHORITY` they do not need | **Done 2026-12-06** (user agreed): only the Weston unit gets `DISPLAY`/`XAUTHORITY` (`tests/test-install.py`: the gate unit has none). |
 
 **Host change principle:** nothing is installed into the host system by the environment (user's decision 2026-12-05, H-1; until then RPM `agnt-snbx-host`). The host side runs from `~/.agnt-snbx` (a copy of `host/` made by `./install.sh`, or a link while debugging) as transient `systemd --user` units; dependencies are ordinary distro packages. Outside the repo the host has only: `~/.agnt-snbx` (H-1), the sandbox directories the user creates (M-4) and their registry `~/.config/agnt-snbx/sandboxes/NAME` (M-6), the optional `~/.config/agnt-snbx/task.conf`, `~/.config/agnt-snbx-vscode/sandboxes/NAME` (S-11), the `~/.local/bin/agnt-snbx`, `~/.local/bin/sandbox-task` and `~/.claude/skills/sandbox-task` links and two hooks in `~/.claude/settings.json` (H-3, all put and removed by `install.sh`), runtime directories in `$XDG_RUNTIME_DIR` (disappear by themselves), Podman images/volumes/networks `agnt-snbx*` (rootless, in the user's containers storage).
 
@@ -143,7 +152,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-5..D-10, D-12, O-1..O-4, O-6 | `[ ]` D-8c, D-9b, D-10b, D-11, O-1b, O-2b, O-3b, O-4b, O-5, O-6b, O-7, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-3 | `[ ]` A-3b, A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-12b, S-13b |
-| [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-9, N-11 | `[ ]` N-2c, N-3b, N-8b, N-8c, N-10, N-11b |
+| [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-9, N-11 | `[ ]` N-2c, N-3b, N-8b, N-8c, N-10, N-12, N-11b |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4..P-6 | `[ ]` P-2, P-3, P-5b, P-6b |
 | [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-1..X-15 | `[ ]` X-6c, X-9b, X-14b, X-15b, X-16 |
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
@@ -187,6 +196,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **N-8b** Non-cached rebuild run of the live pass ([checks.md](checks.md)). Left: `tests/manual/podman-live.sh` after a non-cached image rebuild; save the full run output in the log dir. Priority: 2.
 - `[ ]` **N-8c** `--display` run of the live pass ([checks.md](checks.md)). Left: `tests/manual/podman-live.sh --display` (N-3b, A-3b); save the full run output in the log dir. Priority: 2.
 - `[ ]` **N-10** Python linters ([checks.md](checks.md)). Left: the choice of linters and their config, the lint command and the pre-commit hook. After: D-7.
+- `[ ]` **N-12** Security scanning of the engine ([checks.md](checks.md)). Left: choose security linters/scanners for the shell and Python code (e.g. shellcheck already runs; bandit, semgrep or similar) and when they run; package freshness stays the main measure for host git/rsync.
 - `[ ]` **N-11b** Tag the remaining tests, then strict coverage ([checks.md](checks.md)). Left: tag the other tests and give the remaining rows `.
 - `[ ]` **P-2** [to verify]: Vulkan (RADV) and GL (EGL) in the container ren ([display.md](display.md)). Left: experiment: Vulkan/GL frames via Weston linux-dmabuf without CPU copies, frame rate/vsync vs native.
 - `[ ]` **P-3** X-only clients (if needed): rootful Xwayland inside the cont ([display.md](display.md)). Left: deferred (open.md): Xwayland inside the container if needed.

@@ -18,7 +18,8 @@ Diagrams (components, trust boundaries, the delegation cycle): [docs/architectur
 
 - Agents work in the sandbox's dev container `agnt-snbx-NAME-dev` (`NAME` in `agnt-snbx.conf`, M-5) with a **copy** of the project repo (`/work/main`).
   The original on the host is not mounted. Only you push outward, from the host.
-- Network: the internet is open, the host and the local network are closed (container `agnt-snbx-netguard`).
+- Network: the internet is open; the host's addresses (taken at `up`) and the private and special-use
+  ranges (LAN, link-local, CGNAT, multicast, ...) are closed by a deny list (container `agnt-snbx-netguard`).
 - `sudo` in the container: `MODE=normal` in `agnt-snbx.conf` (default; your own code) - free, root inside a rootless
   container gives nothing on the host; `MODE=strict` (foreign code) - **you approve each call** on the host, in a
   terminal (`agnt-snbx gate watch --all`), by typing the request's 4-letter code; until you decide, the container is paused.
@@ -201,11 +202,12 @@ sandbox-task pull [--force] [--all] PATH [NAME]         # /work/PATH -> ./sandbo
 only its description, 1-2 lines, is permanently in the session context, the help is loaded on
 invocation) and two PreToolUse hooks in `~/.claude/settings.json`: `~/.agnt-snbx/host/task/task-hook`
 (Bash, X-13: Claude Code on the host does not ask every time) and `~/.agnt-snbx/host/task/edit-scope-hook`
-(Edit|Write|..., H-4: **editing files outside the project always asks**, in any mode). Restart
+(Edit|Write|..., H-4: edits outside the project through the Edit/Write tools ask, in any mode; shell
+commands such as `sed -i` are not seen - the hooks guard against accidents, they are not a boundary). Restart
 Claude Code sessions after installing. Add by hand the rules `"ask": ["Edit(~/.*)", "Edit(~/.*/**)"]` for dot files in the home directory (they work without the hook too).
 
 And `ask` rules for docker/podman (H-5): `"Bash(docker:*)", "Bash(/usr/bin/docker:*)", "Bash(podman:*)", "Bash(/usr/bin/podman:*)", "Bash(./sandbox.sh root:*)",
-"Bash(agnt-snbx root:*)"` (the hook asks for any `agnt-snbx`/`sandbox.sh` command anyway) -- membership in the `docker` group is root on the host (documented Docker behavior); the sandbox does not need it (rootless Podman).
+"Bash(agnt-snbx root:*)"` (the hook asks for any `agnt-snbx`/`sandbox.sh` command, except `agent run` into a Claude sandbox and plain `fetch`) -- membership in the `docker` group is root on the host (documented Docker behavior); the sandbox does not need it (rootless Podman).
 
 Root on the host for the host agent (H-6, optional): `"ask": ["Bash(sudo:*)", "Bash(/usr/bin/sudo:*)"]`
 (not in `deny`), `"env": {"SUDO_ASKPASS": "/usr/libexec/ssh/gnome-ssh-askpass"}`. The agent runs
