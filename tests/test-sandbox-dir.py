@@ -206,7 +206,8 @@ rc, out = run("rm", "task", stdin="yes\n")
 ok(rc != 0 and "bad sandbox name" in out, "rm refuses a reserved name", out)
 
 # req: M-12
-# C2: down stops the shared Weston/pulse only for the sandbox in display.
+# Display host units per sandbox (user 2026-12-06): down, up headless and rm stop only this
+# sandbox's Weston/pulse; never the units of another sandbox or the old shared names.
 OK = os.path.join(T, "okbin")
 os.makedirs(OK)
 for tool in ("podman", "systemctl"):
@@ -215,16 +216,45 @@ for tool in ("podman", "systemctl"):
     os.chmod(os.path.join(OK, tool), 0o755)
 E = os.path.join(T, "sb", "e")
 run("new", E, "--name", "echo")
-for prof, stops in (("headless", False), ("display", True)):
+OWN = "stop agnt-snbx-echo-weston.service agnt-snbx-echo-pulse.service"
+
+
+def calls_of(*args, path=OK, stdin=""):
+    open(LOG, "w").close()
+    r = subprocess.run([SH, *args], env=dict(ENV, PATH=path + ":/usr/bin:/bin"), input=stdin, capture_output=True, text=True)
+    with open(LOG) as f:
+        return r, f.read()
+
+
+def foreign(calls):
+    return [l for l in calls.splitlines() if "weston" in l and l.strip() != "systemctl --user " + OWN]
+
+
+for prof in ("headless", "display"):
     c = re.sub(r"(?m)^PROFILE=.*$", "PROFILE=" + prof, conf(E))
     with open(os.path.join(E, "agnt-snbx.conf"), "w") as f:
         f.write(c)
-    open(LOG, "w").close()
-    r = subprocess.run([SH, "down", "-C", E], env=dict(ENV, PATH=OK + ":/usr/bin:/bin"), capture_output=True, text=True)
-    with open(LOG) as f:
-        calls = f.read()
-    ok(r.returncode == 0 and "compose" in calls and ("agnt-snbx-weston.service" in calls) == stops,
-       f"down in {prof}: Weston/pulse {'stopped' if stops else 'left to the display sandbox'}", r.stderr + calls)
+    r, calls = calls_of("down", "-C", E)
+    ok(r.returncode == 0 and "compose" in calls and OWN in calls and not foreign(calls),
+       f"down in {prof}: stops only its own Weston/pulse", r.stderr + calls)
+import socket
+with socket.socket() as so:
+    so.bind(("127.0.0.1", 0))
+    port = so.getsockname()[1]
+c = re.sub(r"(?m)^VNC_WEB_PORT=.*$", f"VNC_WEB_PORT={port}", conf(E))
+with open(os.path.join(E, "agnt-snbx.conf"), "w") as f:
+    f.write(c)
+r, calls = calls_of("up", "headless", "-C", E, path=STUB)
+ok(OWN in calls and not foreign(calls), "up headless stops its own Weston/pulse (leaving display)", r.stderr + calls)
+with open(os.path.join(E, "compose.vars")) as f:
+    v = f.read()
+ok(f"DISPLAY_DIR={T}/agnt-snbx-echo-display" in v and f"AUDIO_DIR={T}/agnt-snbx-echo-audio" in v,
+   "compose.vars: display and audio dirs of this sandbox", v)
+r, calls = calls_of("stop-host")
+ok("'agnt-snbx-*-weston.service'" not in calls and "agnt-snbx-*-weston.service agnt-snbx-*-pulse.service" in calls,
+   "stop-host stops the display units of all sandboxes", calls)
+r, calls = calls_of("rm", "echo", stdin="yes\n")
+ok(r.returncode == 0 and OWN in calls and not foreign(calls), "rm stops its own Weston/pulse only", r.stderr + calls)
 
 shutil.rmtree(T)
 print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")

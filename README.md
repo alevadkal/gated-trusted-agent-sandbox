@@ -61,7 +61,7 @@ Nothing is installed into the host system (no root): `./install.sh` copies `host
 the copy differs from the repo. The sudo gate daemon, the nested Weston and the separate
 sound instance run from `~/.agnt-snbx` as transient `systemd --user` units (`systemd-run`), started by
 `agnt-snbx up` on first use (one gate daemon per sandbox). The gate daemons stay until logout or `agnt-snbx stop-host`;
-`down` stops Weston and sound.
+`down` stops the Weston window and sound of its sandbox (each sandbox in `display` has its own).
 
 **Memory and CPU limits are not set by the sandbox** (your call, not ours): only the number of
 processes is limited (`pids_limit`), and container processes are the first OOM-killer victims
@@ -82,8 +82,8 @@ then log in again and add `mem_limit:`/`cpus:` to the `dev`/`task` services in a
 | Command | What it does |
 |---|---|
 | `new DIR --name NAME [--repo PATH]` / `list` / `rm [NAME]` | create a sandbox directory / list the sandboxes / remove a sandbox (asks; the directory stays) |
-| `up [headless\|display]` / `down` | start / stop the sandbox (and Weston/sound; the gate daemon stays) |
-| `stop-host` | stop the host units (gate daemons of all sandboxes, Weston, sound) |
+| `up [headless\|display]` / `down` | start / stop the sandbox (and its Weston/sound; the gate daemon stays) |
+| `stop-host` | stop the host units of all sandboxes (gate daemons, Weston, sound) |
 | `shell [--plain]` | tmux session `main` in the container as `dev` (survives closing the terminal); `--plain`: an ordinary bash without tmux |
 | `root` | root shell in the container **bypassing the gate** (for you only) |
 | `code` | a separate VS Code connected to the container |

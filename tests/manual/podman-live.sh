@@ -11,7 +11,7 @@ cd "$(dirname "$0")/../.." || exit 1
 NAME=t$((RANDOM % 9000 + 1000))n
 DEV=agnt-snbx-$NAME-dev
 GATE_UNIT=agnt-snbx-$NAME-sudo-gate.service
-WESTON=agnt-snbx-weston.service
+WESTON=agnt-snbx-$NAME-weston.service             # own Weston (M-12, per sandbox)
 TOP=$(mktemp -d)
 SBX=$TOP/$NAME
 CONF=$SBX/agnt-snbx.conf
@@ -56,9 +56,6 @@ step "0. A fresh throwaway sandbox $NAME (M-20: no working sandbox is touched)"
 # not install.sh: it stops the gate daemons of ALL sandboxes (working ones too)
 diff -rq --exclude=__pycache__ host "$HOME/.agnt-snbx" >/dev/null \
     || { echo "$HOME/.agnt-snbx differs from host/ of this repo: run ./install.sh, then agnt-snbx up in your sandboxes"; exit 1; }
-if [[ "${1:-}" == --display ]] && systemctl --user is-active -q "$WESTON"; then
-    echo "--display: Weston runs for another sandbox (one sandbox in display at a time, M-12): refusing"; exit 1
-fi
 [[ -e "$REG/$NAME" || -L "$REG/$NAME" ]] && { echo "sandbox $NAME is already registered: refusing (not ours)"; exit 1; }
 for v in "agnt-snbx-$NAME-work" "agnt-snbx-$NAME-home"; do
     podman volume exists "$v" && { echo "volume $v already exists: refusing (M-20 needs fresh volumes)"; exit 1; }
@@ -67,7 +64,7 @@ port=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0))
 ./sandbox.sh new "$SBX" --name "$NAME" >"$LOG/new.log" 2>&1 || { echo "new failed"; cat "$LOG/new.log"; exit 1; }
 CREATED=1
 sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$port/" "$CONF"
-WESTON0=$(systemctl --user is-active "$WESTON" 2>/dev/null)     # a working display sandbox's window
+OTHERS0=$(systemctl --user list-units --state=active --plain --no-legend 'agnt-snbx-*-weston.service' | awk '{print $1}')
 
 step "1. Build and start (N-4 rebuilt reference, T-8 two images, L-5 lifecycle)"
 check_log up sb up        # its time = T-9 cached rebuild time
@@ -155,11 +152,12 @@ step "9. Recreate containers: volumes survive, the rest does not (D-3/D-4 home a
 cx "echo $TAG >/work/$TAG.marker; echo $TAG >/home/dev/.$TAG.marker"
 podman exec -u 0 "$DEV" sh -c "echo $TAG >/etc/$TAG.marker"
 check_log down sb down
-if [[ "$WESTON0" == active ]]; then
-    systemctl --user is-active -q "$WESTON" && ok "M-12 down of a headless sandbox leaves the Weston of another sandbox (C2)" \
-        || bad "M-12 down stopped the Weston of another sandbox"
+if [[ -n "$OTHERS0" ]]; then
+    for u in $OTHERS0; do
+        systemctl --user is-active -q "$u" && ok "M-12 down leaves the Weston of another sandbox ($u)" || bad "M-12 down stopped $u"
+    done
 else
-    echo "  INFO no sandbox in display: the C2 check needs one (offline: tests/test-sandbox-dir.py)"
+    echo "  INFO no other sandbox in display: checked offline (tests/test-sandbox-dir.py)"
 fi
 check_log up-again sb up
 cx "test -f /work/$TAG.marker" && ok "D-3 /work survives recreation" || bad "D-3 /work marker lost"
@@ -184,7 +182,7 @@ if [[ "${1:-}" == --display ]]; then
     check_log up-display sb up display
     check_log check-display sb check
     check_log down-display sb down
-    systemctl --user is-active -q "$WESTON" && bad "M-12 down in display left Weston running" || ok "M-12 down in display stops Weston"
+    systemctl --user is-active -q "$WESTON" && bad "M-12 down left its Weston running" || ok "M-12 down stops its own Weston"
 else
     echo; echo "  INFO profile display skipped (A-3): run with --display at the desk"
 fi

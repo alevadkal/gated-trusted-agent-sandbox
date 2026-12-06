@@ -164,12 +164,12 @@ if [[ -z "$dev_id" ]]; then
 else
     # Rootless Podman keeps each container's own resolv.conf/hosts/hostname/.containerenv in
     # $XDG_RUNTIME_DIR/containers/overlay-containers/<id>/userdata/: allowed only at their fixed targets.
-    extra=$(awk -v d="$dev_id" -v g="/agnt-snbx-${CHECK_NAME:-?}-sudo-gate" '
+    extra=$(awk -v d="$dev_id" -v g="/agnt-snbx-${CHECK_NAME:-?}-sudo-gate" -v p="/agnt-snbx-${CHECK_NAME:-?}" '
         $3 != d { next }
         $4 == g "/requests" && $5 == "/run/sudo-gate/requests" { next }
         $4 == g "/answers" && $5 == "/run/sudo-gate/answers" { next }
-        $4 == "/agnt-snbx-display" && $5 == "/run/agnt-snbx-display" { next }
-        $4 == "/agnt-snbx-audio" && $5 == "/run/agnt-snbx-audio" { next }
+        $4 == p "-display" && $5 == "/run/agnt-snbx-display" { next }
+        $4 == p "-audio" && $5 == "/run/agnt-snbx-audio" { next }
         $4 ~ /^\/containers\/overlay-containers\/[0-9a-f]+\/userdata\/(resolv\.conf|hosts|hostname)$/ {
             f = $4; sub(/.*\//, "", f); if ($5 == "/etc/" f) next }
         $4 ~ /^\/containers\/overlay-containers\/[0-9a-f]+\/userdata\/\.containerenv$/ && $5 == "/run/.containerenv" { next }

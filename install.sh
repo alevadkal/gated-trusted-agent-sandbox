@@ -58,7 +58,8 @@ PY
 
 stop_host() {
     # gate units of all sandboxes (M-13) and the old single-sandbox unit name
-    systemctl --user stop 'agnt-snbx-*-sudo-gate.service' agnt-snbx-sudo-gate.service agnt-snbx-weston.service agnt-snbx-pulse.service \
+    systemctl --user stop 'agnt-snbx-*-sudo-gate.service' 'agnt-snbx-*-weston.service' 'agnt-snbx-*-pulse.service' \
+        agnt-snbx-sudo-gate.service agnt-snbx-weston.service agnt-snbx-pulse.service \
         2>/dev/null || true
 }
 

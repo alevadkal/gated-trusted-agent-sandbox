@@ -114,6 +114,7 @@ find_sbx() {
 
 # Set only for commands that work on one sandbox (need_name); engine-wide commands do not need it.
 DEV='' NETGUARD='' GATE_UNIT='' GATE_DIR='' VOL_WORK='' VOL_HOME='' REMOTE='' VSC_DIR=''
+WESTON_UNIT='' PULSE_UNIT='' DISPLAY_DIR='' AUDIO_DIR='' PULSE_DIR=''
 derive_names() {
     valid_name "$NAME" || die "bad sandbox name '$NAME': [a-z][a-z0-9]{0,15}, not one of:$RESERVED"
     DEV=agnt-snbx-$NAME-dev
@@ -124,6 +125,12 @@ derive_names() {
     VOL_HOME=agnt-snbx-$NAME-home
     REMOTE=sandbox-$NAME                  # git remote in the project repo (X-2/X-5)
     VSC_DIR="$HOME/.config/agnt-snbx-vscode/sandboxes/$NAME"
+    # M-12: display host units per sandbox (own Weston window and pulse instance)
+    WESTON_UNIT=agnt-snbx-$NAME-weston.service
+    PULSE_UNIT=agnt-snbx-$NAME-pulse.service
+    DISPLAY_DIR="$XDG_RUNTIME_DIR/agnt-snbx-$NAME-display"     # mounted ro: only the Weston socket
+    AUDIO_DIR="$XDG_RUNTIME_DIR/agnt-snbx-$NAME-audio"         # mounted ro: only the pulse socket and pid
+    PULSE_DIR="$XDG_RUNTIME_DIR/agnt-snbx-$NAME-pulse"         # host-only: the pulse config of this sandbox
     export NAME
 }
 need_name() {
@@ -460,24 +467,30 @@ start_gate() {
     die "gate daemon did not create $GATE_DIR (journalctl --user -u $GATE_UNIT)"
 }
 
-# Profile display: Weston and a separate pipewire-pulse on the host (section 6).
-DISPLAY_DIR="$XDG_RUNTIME_DIR/agnt-snbx-display"
-AUDIO_DIR="$XDG_RUNTIME_DIR/agnt-snbx-audio"
+# Profile display: Weston and a separate pipewire-pulse on the host (section 6), per sandbox (M-12).
 start_display() {
-    mkdir -p "$DISPLAY_DIR" "$AUDIO_DIR" && chmod 700 "$DISPLAY_DIR" "$AUDIO_DIR"   # also if they exist
+    mkdir -p "$DISPLAY_DIR" "$AUDIO_DIR" "$PULSE_DIR" && chmod 700 "$DISPLAY_DIR" "$AUDIO_DIR" "$PULSE_DIR"   # also if they exist
+    # A-1: own D-Bus name per sandbox (a second instance with a taken name does not start);
+    # same file name as the installed config (its drop-in directories stay the checked ones)
+    sed 's/^\( *server\.dbus-name = "org\.pulseaudio\.Server\.agnt-snbx\)"/\1.'"$NAME"'"/' \
+        "$HOST_HOME/pulse/pipewire-pulse-agnt-snbx.conf" >"$PULSE_DIR/pipewire-pulse-agnt-snbx.conf.tmp"
+    grep -q "^ *server.dbus-name = \"org.pulseaudio.Server.agnt-snbx.$NAME\"" "$PULSE_DIR/pipewire-pulse-agnt-snbx.conf.tmp" \
+        || die "cannot set the pulse D-Bus name in $PULSE_DIR (host/pulse/pipewire-pulse-agnt-snbx.conf changed?)"
+    mv "$PULSE_DIR/pipewire-pulse-agnt-snbx.conf.tmp" "$PULSE_DIR/pipewire-pulse-agnt-snbx.conf"
     # No --debug (debug/screenshot protocols), kiosk: clients fill the whole window.
-    run_unit agnt-snbx-weston.service --setenv=XDG_RUNTIME_DIR="$DISPLAY_DIR" \
+    run_unit "$WESTON_UNIT" --setenv=XDG_RUNTIME_DIR="$DISPLAY_DIR" \
         /usr/bin/weston --backend=x11 --renderer=gl --shell=kiosk --socket=agnt-snbx-wayland \
         --width=1920 --height=1080 --no-config
     # A-1: separate pipewire-pulse, no modules, no recording.
-    run_unit agnt-snbx-pulse.service --setenv=PULSE_RUNTIME_PATH="$AUDIO_DIR" \
-        /usr/bin/pipewire-pulse -c "$HOST_HOME/pulse/pipewire-pulse-agnt-snbx.conf"
+    run_unit "$PULSE_UNIT" --setenv=PULSE_RUNTIME_PATH="$AUDIO_DIR" \
+        /usr/bin/pipewire-pulse -c "$PULSE_DIR/pipewire-pulse-agnt-snbx.conf"
     for _ in {1..50}; do
         [[ -S "$DISPLAY_DIR/agnt-snbx-wayland" && -S "$AUDIO_DIR/native" ]] && return 0
         sleep 0.1
     done
-    die "no Weston/audio sockets (journalctl --user -u agnt-snbx-weston -u agnt-snbx-pulse)"
+    die "no Weston/audio sockets (journalctl --user -u $WESTON_UNIT -u $PULSE_UNIT)"
 }
+stop_display() { systemctl --user stop "$WESTON_UNIT" "$PULSE_UNIT" 2>/dev/null || true; }
 
 # L-5/G-8: dev is stale if its gate directory bind points to a deleted directory
 # (logout wiped $XDG_RUNTIME_DIR) or its netns belongs to a previous netguard.
@@ -577,6 +590,8 @@ cmd_up() {
     check_port
     [[ -n "$profile" ]] && set_conf PROFILE "$profile"
     write_vars
+    # M-12: own units; leaving display (up headless) closes this sandbox's window
+    [[ "$PROFILE" == display ]] || stop_display
     start_gate
     [[ "$PROFILE" == display ]] && start_display
     build_base
@@ -592,16 +607,14 @@ cmd_up() {
 cmd_down() {
     load_env
     compose down
-    # The gate daemon stays (cheap, H-2). The Weston window and the audio instance are shared by
-    # all sandboxes and used by the one in display (M-12, C2): only its down stops them.
-    if [[ "$PROFILE" == display ]]; then
-        systemctl --user stop agnt-snbx-weston.service agnt-snbx-pulse.service 2>/dev/null || true
-    fi
+    # The gate daemon stays (cheap, H-2); this sandbox's Weston window and audio instance go.
+    stop_display
 }
 
-# Stops the gate units of ALL sandboxes and the display units (M-12).
+# Stops the host units of ALL sandboxes: gate, Weston, pulse (M-12); the old shared names too.
 cmd_stop_host() {
-    systemctl --user stop 'agnt-snbx-*-sudo-gate.service' agnt-snbx-weston.service agnt-snbx-pulse.service 2>/dev/null || true
+    systemctl --user stop 'agnt-snbx-*-sudo-gate.service' 'agnt-snbx-*-weston.service' 'agnt-snbx-*-pulse.service' \
+        agnt-snbx-weston.service agnt-snbx-pulse.service 2>/dev/null || true
 }
 
 # umask: podman exec uses 0000, the tmux server would inherit it.
@@ -816,6 +829,8 @@ cmd_rm() {
     podman volume rm -f "$VOL_WORK" "$VOL_HOME" >/dev/null 2>&1 || true
     podman network rm -f "agnt-snbx-$NAME" >/dev/null 2>&1 || true
     systemctl --user stop "$GATE_UNIT" 2>/dev/null || true
+    stop_display
+    rm -f -- "$PULSE_DIR/pipewire-pulse-agnt-snbx.conf"
     [[ -d "$VSC_DIR" ]] && rm -r -- "$VSC_DIR"
     rm -f -- "$REG/$NAME"
     echo "removed; left: the directory, and the git remote $REMOTE in its REPO (git remote remove $REMOTE)"

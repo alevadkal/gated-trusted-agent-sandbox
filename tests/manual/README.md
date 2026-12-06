@@ -55,7 +55,7 @@ checked and stopped. **No gate request is approved** (only the auto-denied `sudo
 each step its total.
 
 **Needs:** the images buildable (internet), `~/.agnt-snbx` up to date (`./install.sh`). `--display`:
-a Weston window opens (run it at the desk); refused while another sandbox is in `display`. No
+a Weston window of the test sandbox opens (run it at the desk); other sandboxes in `display` keep theirs. No
 questions are asked; logs of every command go to `$TMPDIR/agnt-snbx-n8-<date>/` (default `/tmp`).
 
 | Step | Requirements (what) |
@@ -68,10 +68,10 @@ questions are asked; logs of every command go to `$TMPDIR/agnt-snbx-n8-<date>/` 
 | 6 round trip with a temporary repo | X-2 (git transport), X-9 (`init`, `fetch`), D-6 (agent commit author), L-4 (`/work/main` after `init`) |
 | 7 put/pull files | X-11 (owner dev, setuid stripped, symlink skipped, no overwrite without `--force`, bad name), X-6 (pull without symlinks/setuid, `..` and absolute paths rejected) |
 | 8 freeze/thaw | G-13 (manual pause), N-2 (subcommands) |
-| 9 recreate | D-3 (`/work` survives, changes outside volumes do not), D-4 (`/home/dev` survives), M-12 (C2: `down` leaves the Weston of another sandbox in `display`, if one runs) |
+| 9 recreate | D-3 (`/work` survives, changes outside volumes do not), D-4 (`/home/dev` survives), M-12 (`down` leaves the Weston of other sandboxes in `display`, if any run) |
 | 10 stopped dev | L-5 (`up` after a relogin removes stopped containers first) |
 | 11 own gate unit stopped, up, check | H-2 (`up` starts the host unit again); `stop-host` itself is not run (all sandboxes) |
-| 12 `--display` | A-3 (sound restrictions in `check`), P-* (Weston), M-12 (`down` in `display` stops Weston) |
+| 12 `--display` | A-3 (sound restrictions in `check`), P-* (Weston), M-12 (`down` stops its own Weston) |
 
 Not covered (stay `[~]` with their own `Left:`): G-1 extra plugin checks,
 D-1 `sudo -l` view, S-12 extra credential checks, S-1 interactive `shell`.
