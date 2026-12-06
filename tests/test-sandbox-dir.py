@@ -19,7 +19,9 @@ os.makedirs(HOME)
 os.makedirs(STUB)
 for tool in ("podman", "systemctl"):
     with open(os.path.join(STUB, tool), "w") as f:
-        f.write('#!/bin/sh\necho "%s $*" >> "%s"\nexit 1\n' % (tool, LOG))
+        f.write('#!/bin/sh\necho "%s $*" >> "%s"\n'
+                'if [ "$1 $2" = "volume exists" ] && grep -qx "$3" "%s/volumes" 2>/dev/null; then exit 0; fi\nexit 1\n'
+                % (tool, LOG, T))
     os.chmod(os.path.join(STUB, tool), 0o755)
 ENV = {"PATH": STUB + ":/usr/bin:/bin", "HOME": HOME, "XDG_RUNTIME_DIR": T, "LANG": "C"}
 fails = 0
@@ -80,6 +82,26 @@ ok(rc != 0 and "not a git repo" in out, "new refuses a --repo that is not a git 
 D = os.path.join(T, "sb", "d")
 rc, out = run("new", D, "--name", "delta", "--repo", REPO)
 ok(rc == 0 and f"REPO={REPO}\n" in conf(D), "new --repo writes REPO", out)
+
+# req: M-4
+# M-4c: a refusal after mkdir removes only what 'new' created; leftover volumes refuse.
+PRE = os.path.join(T, "pre-existing")
+os.makedirs(PRE)
+rc, out = run("new", PRE, "--name", "zeta", "--repo", PRE)
+ok(rc != 0 and os.path.isdir(PRE) and not os.path.exists(os.path.join(PRE, "sandbox-out")),
+   "refused new keeps a pre-existing empty DIR, removes sandbox-out", out)
+subprocess.run(["git", "init", "-q", PRE], check=True)
+shutil.rmtree(os.path.join(PRE, ".git"))
+rc, out = run("new", os.path.join(REPO, "sbx"), "--name", "zeta", "--repo", REPO)
+ok(rc != 0 and not os.path.exists(os.path.join(REPO, "sbx")), "refused new removes a DIR it created", out)
+with open(os.path.join(T, "volumes"), "w") as f:
+    f.write("agnt-snbx-theta-home\n")
+LV = os.path.join(T, "sb", "lv")
+rc, out = run("new", LV, "--name", "theta")
+ok(rc != 0 and "agnt-snbx-theta-home" in out and "podman volume rm" in out and "agnt-snbx rm theta" in out
+   and not os.path.exists(LV) and not os.path.lexists(os.path.join(REG, "theta")),
+   "new refuses leftover volumes of the same NAME, creates nothing", out)
+os.remove(os.path.join(T, "volumes"))
 
 # req: M-7 M-3
 # Lookup: walk-up and -C. `fetch` stops at "REPO is not set" after the lookup succeeded.

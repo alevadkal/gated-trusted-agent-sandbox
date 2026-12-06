@@ -939,9 +939,17 @@ cmd_new() {
     if [[ -L "$REG/$NAME" ]]; then
         die "sandbox '$NAME' already exists: $(readlink "$REG/$NAME"). Pick another name, or remove it first: agnt-snbx rm $NAME (all sandboxes: agnt-snbx list)"
     fi
+    local existed=0 v
     if [[ -e "$dir" ]]; then
         [[ -d "$dir" && -z "$(ls -A "$dir")" ]] || die "$dir exists and is not an empty directory"
+        existed=1
     fi
+    # M-4c: volumes of an earlier sandbox with this NAME would be reused silently (old logins, files)
+    for v in "$VOL_WORK" "$VOL_HOME"; do
+        if podman volume exists "$v" 2>/dev/null; then
+            die "podman volume $v of an earlier sandbox '$NAME' still exists. Pick another name, or remove the leftovers: podman volume ls; podman volume rm $VOL_WORK $VOL_HOME (or agnt-snbx rm $NAME if it is registered)"
+        fi
+    done
     if [[ -n "$repo" ]]; then
         repo=$(cd "$repo" 2>/dev/null && pwd -P) && git -C "$repo" rev-parse --git-dir >/dev/null 2>&1 \
             || die "--repo: not a git repo"
@@ -949,9 +957,11 @@ cmd_new() {
     fi
     mkdir -p "$dir/sandbox-out"
     SBX=$(cd "$dir" && pwd -P)
-    in_engine "$SBX" && { rmdir "$SBX/sandbox-out" "$SBX" 2>/dev/null; die "the sandbox directory must be outside the engine (repo or installed copy)"; }
+    # M-4c: on refusal remove only what 'new' created (DIR itself only if it did not exist before)
+    undo_new() { rmdir "$SBX/sandbox-out" 2>/dev/null; (( existed )) || rmdir "$SBX" 2>/dev/null || true; }
+    in_engine "$SBX" && { undo_new; die "the sandbox directory must be outside the engine (repo or installed copy)"; }
     if [[ -n "$repo" ]]; then
-        inside "$SBX" "$repo" && { rmdir "$SBX/sandbox-out" "$SBX" 2>/dev/null; die "the sandbox directory must be outside REPO $repo (M-4)"; }
+        inside "$SBX" "$repo" && { undo_new; die "the sandbox directory must be outside REPO $repo (M-4)"; }
     fi
     CONF=$SBX/agnt-snbx.conf
     cp "$ROOT/agnt-snbx.conf.example" "$CONF"
