@@ -1,4 +1,5 @@
 #!/usr/bin/python3 -I
+# req: X-13 H-5 D-7
 # Tests for host/task/task-hook (X-13). Run: python3 -I tests/test-task-hook.py
 import json, os, subprocess, sys, tempfile
 
@@ -103,6 +104,17 @@ with tempfile.TemporaryDirectory() as root:
     expect("ask", "cd /tmp && sandbox-task put x", mode="auto", **c)
     expect(None, "grep -n sandbox-task README.md", mode="auto", **c)
     expect("allow", "sandbox-task help", mode="default", **c)
+    # D-7: exactly `agnt-snbx agent run TOPIC TASK [-C DIR]` and `agnt-snbx fetch [-C DIR]`
+    expect("allow", "agnt-snbx agent run docs-fix 'fix the typo in README; run the tests'", mode="auto", **c)
+    expect("allow", 'agnt-snbx agent run t1 "do x" -C /home/u/sandboxes/ourgame', mode="default", **c)
+    expect("allow", "agnt-snbx fetch", mode="auto", **c)
+    expect("allow", "agnt-snbx fetch -C /home/u/sandboxes/ourgame", mode="auto", **c)
+    expect("ask", "agnt-snbx agent run t1 'x'", mode="plan", **c)
+    for cmd in ("agnt-snbx agent run Bad 'x'", "agnt-snbx agent run t1 \"$(id)\"", "agnt-snbx agent run t1 x; id",
+                "agnt-snbx agent run t1 a b", "agnt-snbx agent run t1 ''", "agnt-snbx agent run t1 -C",
+                "agnt-snbx agent run t1 x -C ~/s", "agnt-snbx fetch --env", "agnt-snbx root", "agnt-snbx up",
+                "agnt-snbx agent run t1 x | sh", "env agnt-snbx fetch", "agnt-snbx -C /x fetch"):
+        expect("ask", cmd, mode="auto", **c)
     expect(None, "sandbox-task help x", **c)
     # other tools / garbage
     expect(None, "ls -la", **c)

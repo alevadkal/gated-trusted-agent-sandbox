@@ -2,6 +2,7 @@
 
 Part of the environment requirements; general topics (goal, threat model, risks) - [README.md](README.md).
 
+- 2026-12-06, D-7 done (user: priority 1, then two streams - host work and parallel work in the container): `agnt-snbx agent run TOPIC TASK`, hook allows it and `fetch`; the answer file is read only by `sandbox-answer-reader` (Read only). First live run in `ourgame`: the inner Claude ran the offline tests, all passed.
 - 2026-12-06, D-4 done: Claude Code login in `ourgame` survives a container recreate (`down && up`). `./install.sh` run on the host (user's go-ahead): the engine copy is in use; `ourgame` got `REPO` = the engine repo, `init` + `push master`; the old `sandbox-ourgame` remote (`/work/env`, dropped `--env`) was repointed by hand to `/work/main` (no refs).
 - 2026-12-06: cold review of M-2/M-3 (de2c114, f9e9f15; Claude Opus): a repo-started gate daemon is replaced by `up` and FAILs `check`; images of the installed engine are `:latest`, of any other engine `:repo` (tests and agent branches no longer replace the sandboxes' images); sandbox directories refused in any engine work tree; old hook path kept as a link; `check` counts left-over files and modes; engine detection over all refs.
 - 2026-12-06, D-4: OpenCode V2 paths checked in the image (all under `/home/dev`, only tmp in `/tmp`); the offline tests pass inside the `dev` image (throwaway container, no network); README "Developing the engine in a sandbox" (M-3: how to run the agent on the engine in `ourgame` and take the result); stale `sandbox/...` remote names in README fixed.

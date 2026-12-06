@@ -62,7 +62,7 @@ What we protect, by priority:
 | File | Subsystem | Done `[x]` | Open (each listed) |
 |---|---|---|---|
 | [agent-observability.md](agent-observability.md) | Observability for the agent: picture and sound | OB-1..OB-3, OB-5..OB-9, OB-11 | `[~]` OB-4, OB-10 |
-| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-5..D-6 | `[~]` D-7, D-8, D-9, D-10, O-1, O-2, O-3, O-4, O-6; `[ ]` D-11, O-5, O-7, O-8 |
+| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-5..D-7 | `[~]` D-8, D-9, D-10, O-1, O-2, O-3, O-4, O-6; `[ ]` D-11, O-5, O-7, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-2 | `[~]` A-3; `[ ]` A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-2..S-4, S-11 | `[~]` S-1, S-5, S-12, S-13 |
 | [checks.md](checks.md) | Non-functional requirements and checks | N-1, N-4..N-7, N-9 | `[~]` N-2, N-3, N-8, N-11; `[ ]` N-10 |
@@ -89,7 +89,6 @@ What we protect, by priority:
 
 - `[~]` **OB-4** Frame-by-frame debugging without code changes ([agent-observability.md](agent-observability.md)). Left: renderdoc frame capture unsolved (no Vulkan-on-Wayland, no keyboard-less trigger); decide X11/Xvfb path or accept apitrace.
 - `[~]` **OB-10** Input for the agent ([agent-observability.md](agent-observability.md)). Left: record/replay in the game itself belongs to the game repo; environment side done.
-- `[~]` **D-7** Orchestration from the host ([agents.md](agents.md)). Left: no safe command yet (open.md "D-7 without bare docker exec"): fixed-target command for `claude -p` with a hook, injection review of the report; manual via `shell` until then; its tests use a stub script in place of the agent (writes a report, commits), not a real `claude`.
 - `[~]` **D-8** The sandbox as the host agent's workplace ([agents.md](agents.md)). Left: inner-agent half and end-to-end host -> sandbox -> result cycle under Podman. After: D-7, X-11, X-6.
 - `[~]` **D-9** A cheap path for an agent that only uses the sandbox tools ([agents.md](agents.md)). Left: repeat the fresh-session test with the renamed `sandbox-task` skill. Priority: 2.
 - `[~]` **D-10** Third-party AI providers -- legal risks for the user ([agents.md](agents.md)). Left: check the warning text is in the rebuilt image and loaded into the sessions. After: O-4. Priority: 2.

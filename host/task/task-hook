@@ -96,6 +96,24 @@ def options(args, flags, valued=()):
     return opts, args
 
 
+TOPIC = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
+
+
+def agnt_snbx(args, mode):
+    """D-7: `agnt-snbx agent run TOPIC TASK [-C DIR]` and `agnt-snbx fetch [-C DIR]`: a fixed
+    container and user, the result only as a branch and an untrusted file (never a bare podman exec)."""
+    if mode not in RUN_MODES:
+        return None
+    if len(args) >= 2 and args[-2] == "-C":
+        args = args[:-2]
+    if args == ["fetch"]:
+        return "allow", "agnt-snbx fetch: agent branches into sandbox-NAME/* with the X-8 checks (D-7)"
+    if len(args) == 4 and args[:2] == ["agent", "run"] and TOPIC.fullmatch(args[2]) and args[3] \
+            and args[3] != "-C":
+        return "allow", "agnt-snbx agent run: the task goes to the sandbox agent, the answer to a file (D-7)"
+    return None
+
+
 def decide(data):
     """(decision, reason) or None for no decision."""
     if data.get("tool_name") != "Bash":
@@ -107,6 +125,8 @@ def decide(data):
     if not all(0x20 <= ord(c) <= 0x7E for c in cmd):
         return None
     w = words(cmd)
+    if w and w[0] == "agnt-snbx":
+        return agnt_snbx(w[1:], mode)
     if not w or len(w) < 2 or w[0] not in PROGRAMS:
         return None
     sub, args = w[1], w[2:]

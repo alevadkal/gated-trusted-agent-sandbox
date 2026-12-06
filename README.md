@@ -32,7 +32,7 @@ this repo (`agnt-snbx.conf` there); the project code, if any, is a separate repo
 | Files without git (builds, logs) | you | `pull-files` / `put-files` | X-6, X-11 |
 | Risky for the host: foreign code, archives, binaries, experiments | **host agent** in any project | `sandbox-task help` (skill `sandbox-task`) | "Host agent and task container"; D-8, D-9, X-12..X-14 |
 | Changes to the engine itself | agent in a sandbox whose `REPO` is the engine repo | "Developing the engine in a sandbox" below; review especially carefully | M-3 |
-| Assign a change to the agent inside from the host | host agent | manually for now (`agnt-snbx shell`); a safe command is an open question | D-7, open.md |
+| Assign a change to the agent inside from the host | host agent or you | `agnt-snbx agent run TOPIC 'TASK'` -> `fetch` -> review | D-7 |
 
 ## First run
 
@@ -91,6 +91,7 @@ then log in again and add `mem_limit:`/`cpus:` to the `dev`/`task` services in a
 | `code` | a separate VS Code connected to the container |
 | `init` / `push [branch]` | send a branch of `REPO` to the container as `host/<branch>` |
 | `fetch` | pull agent branches into `sandbox-NAME/*` of `REPO` |
+| `agent run TOPIC TASK` | give TASK to Claude Code in the sandbox: worktree `/work/trees/TOPIC`, branch `agent/TOPIC` from `host/<REPO's branch>` (again on the same TOPIC: the conversation continues); its answer goes to `sandbox-out/agent-TOPIC-*.txt` (untrusted), the terminal shows only the exit code and the number of commits; the result comes back by `fetch` (D-7) |
 | `pull-files [--task] [--all] <path>` | copy files from `/work/<path>` to `sandbox-out/` of the sandbox directory (`--task`: of the current directory); without the exec bit and, unless `--all`, without what host tools run or read as instructions (`.git`, `.claude`, `CLAUDE.md`, `.vscode`, ...: `host/task/pull-exclude`) |
 | `put-files [--task] [--force] <dir> [name]` | copy a host directory to `/work/inbox/<name>` (without symlinks and setuid) |
 | `task up\|down\|shell\|check\|reset [--all]` | **task container** `agnt-snbx-task` (one for all sandboxes; optional settings `~/.config/agnt-snbx/task.conf`: `DNS_SERVER`, `TASK_PIDS_LIMIT`): analysis of foreign code, archives, experiments. No GPU/display/sound, `sudo` always denied, its own `/work` and `$HOME`, its own network with the same rules. Thrown away as a whole |

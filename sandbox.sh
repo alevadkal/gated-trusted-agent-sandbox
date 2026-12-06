@@ -314,6 +314,61 @@ cmd_fetch() {
     return 0
 }
 
+# D-7: agent run TOPIC TASK - the host agent (or you) gives TASK to Claude Code in this sandbox.
+# It works in the worktree /work/trees/TOPIC on branch agent/TOPIC (new: from host/<REPO's current
+# branch>; existing: the conversation continues, claude -c). TASK goes as one argv word, never
+# through a shell. The agent's answer is untrusted: it goes to a file in sandbox-out/ (printable
+# ASCII), the terminal gets only the exit code, the file name and the number of commits; the
+# code comes back only as a branch via fetch. Fixed container and user (dev), so the host
+# agent's hook may allow exactly this command (H-5), never a bare `podman exec`.
+# shellcheck disable=SC2016  # expanded by bash in the container, from its arguments
+AGENT_SCRIPT='set -eu
+work=$1 topic=$2 base=$3 task=$4
+main=$work/main tree=$work/trees/$topic
+mkdir -p "$work/trees"
+exec 9>"$work/trees/.$topic.lock"
+flock -n 9 || { echo "an agent is already running on $topic" >&2; exit 2; }
+cont=-c
+if [ ! -d "$tree" ]; then
+    cont=
+    if git -C "$main" rev-parse -q --verify "refs/heads/agent/$topic" >/dev/null; then
+        git -C "$main" worktree add -q "$tree" "agent/$topic" >&2
+    else
+        git -C "$main" worktree add -q -b "agent/$topic" "$tree" "$base" >&2
+    fi
+fi
+cd "$tree"
+pre="You work in $tree on branch agent/$topic (sandbox; the host takes the result only as this branch). Commit your work there; do not switch branches, do not push. End with a short plain-text report: what was done, which tests ran, open questions. If blocked, write STOP: and the reason."
+claude $cont -p "$pre
+
+Task: $task"
+echo
+echo "commits: $(git rev-list --count "$base..agent/$topic")"'
+cmd_agent() {
+    [[ "${1:-}" == run && $# -eq 3 && -n "$3" ]] || die "usage: agent run TOPIC TASK (TOPIC: [a-z0-9-], TASK: one argument)"
+    local topic=$2 task=$3 base out rc
+    [[ "$topic" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] || die "TOPIC: a-z, 0-9 and -, up to 40 characters"
+    select_repo
+    running "$DEV" || die "$DEV is not running: agnt-snbx up"
+    base=host/$(git -C "$REPO" symbolic-ref --short HEAD) || die "REPO $REPO: no current branch"
+    # preconditions checked here, so their messages are ours (the agent's output goes to a file)
+    podman exec -u dev "$DEV" test -d /work/main/.git || die "no /work/main in $DEV: agnt-snbx init"
+    podman exec -u dev "$DEV" git -C /work/main rev-parse -q --verify "refs/heads/$base" >/dev/null \
+        || die "no branch $base in /work/main: agnt-snbx push"
+    out=$SBX/sandbox-out/agent-$topic-$(date +%Y%m%d-%H%M%S).txt
+    mkdir -p "$SBX/sandbox-out"
+    echo "agent $topic: running in $DEV (base $base) ..."
+    rc=0
+    podman exec -i -u dev -w /work "$DEV" bash -c "$AGENT_SCRIPT" agent /work "$topic" "$base" "$task" </dev/null 2>&1 \
+        | head -c 1000000 | LC_ALL=C tr -c '\n -~' '?' > "$out" || rc=$?
+    # the last line is ours (commits: N); everything else is the agent's text
+    local commits
+    commits=$(tail -1 "$out" | sed -n 's/^commits: \([0-9]\{1,6\}\)$/\1/p')
+    echo "agent $topic: exit $rc, commits ${commits:-?}; its answer (untrusted, read via a review without tools): $out"
+    echo "next: agnt-snbx fetch, then review sandbox-$NAME/agent/$topic"
+    return $rc
+}
+
 # Target container of put-files/pull-files: the sandbox's dev, or agnt-snbx-task with --task (P-6).
 running() { podman inspect -f '{{.State.Running}}' "$1" 2>/dev/null | grep -q true; }
 TARGET=
@@ -896,6 +951,7 @@ case "$CMD" in
     init)     cmd_init "$@" ;;
     push)     cmd_push "$@" ;;
     fetch)    cmd_fetch "$@" ;;
+    agent)    cmd_agent "$@" ;;
     pull-files) cmd_pull_files "$@" ;;
     put-files)  cmd_put_files "$@" ;;
     task)     cmd_task "$@" ;;
@@ -915,6 +971,7 @@ usage: agnt-snbx SUBCOMMAND [args] [-C DIR]   (DIR: sandbox directory; default: 
   sandboxes:   new DIR --name NAME [--repo PATH] | list | rm [NAME]
   a sandbox:   up [headless|display] | down | shell [--plain] | root | code | check
                init | push [branch] | fetch | pull-files [--all] <path> | put-files [--force] <dir> [name]
+               agent run TOPIC TASK   (Claude Code in /work/trees/TOPIC, branch agent/TOPIC; D-7)
                freeze | thaw | reset [--all]
                gate [list | show N [--json] | allow N CODE | deny|stop N | watch [--all]]
   engine-wide: task {up|down|shell|check|reset [--all]} | pull-files --task [--all] <path>
