@@ -708,11 +708,12 @@ cmd_up() {
     stopped "$DEV" && { echo "sandbox: dev is stopped - removing the stopped containers (volumes stay)"; compose down --remove-orphans; }
     # netguard owns dev's network namespace: when its config changed (e.g. the published port went
     # away, 2026-12-06), compose must recreate it, which podman refuses while dev depends on it.
-    # Then dev is removed (volumes stay: /work, logins) and up is tried once more.
+    # Then the containers are removed (compose down: volumes stay - /work, logins; removing only dev
+    # is not enough, compose has already renamed the old netguard, live 2026-12-06) and up retried once.
     if ! compose up -d --build --remove-orphans; then
         podman container exists "$DEV" || die "compose up failed"
-        echo "sandbox: compose up failed with $DEV present - removing dev (volumes stay) and retrying once"
-        compose rm -s -f dev
+        echo "sandbox: compose up failed with $DEV present - removing the containers (volumes stay) and retrying once"
+        compose down --remove-orphans
         compose up -d --build --remove-orphans || die "compose up failed"
     fi
     sync_git_identity

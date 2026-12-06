@@ -268,9 +268,9 @@ os.chmod(os.path.join(RETRY, "podman"), 0o755)
 shutil.copy(os.path.join(OK, "systemctl"), RETRY)
 r, calls = calls_of("up", "headless", "-C", E, path=RETRY)
 ups = [l for l in calls.splitlines() if " up -d --build" in l]
-ok(len(ups) == 2 and " rm -s -f dev" in calls and calls.index(" rm -s -f dev") < calls.rindex(" up -d --build")
-   and "removing dev (volumes stay)" in r.stdout + r.stderr and "volume" not in calls.split(" rm -s -f dev")[1].split("\n")[0],
-   "up: a failed compose up with dev present removes dev and retries once", r.stdout + r.stderr + calls)
+ok(len(ups) == 2 and " down --remove-orphans" in calls and calls.index(" down --remove-orphans") < calls.rindex(" up -d --build")
+   and "removing the containers (volumes stay)" in r.stdout + r.stderr and "--volumes" not in calls and " -v" not in calls,
+   "up: a failed compose up with dev present removes the containers (not volumes) and retries once", r.stdout + r.stderr + calls)
 r, calls = calls_of("stop-host")
 ok("'agnt-snbx-*-weston.service'" not in calls and "agnt-snbx-*-weston.service agnt-snbx-*-pulse.service" in calls,
    "stop-host stops the display units of all sandboxes", calls)
