@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # PreToolUse hook for Claude Code on the host: Edit-level permissions for sandbox-task (X-13).
-# Installed by install.sh as ~/.agnt-snbx/task/<name> and enabled in ~/.claude/settings.json.
+# Installed by install.sh as ~/.agnt-snbx/host/task/<name> and enabled in ~/.claude/settings.json.
 #
 # Returns "allow" only for a single simple `sandbox-task ...` command that the host shell
 # cannot expand (no $, `, ~, globs, redirections, separators outside single quotes).

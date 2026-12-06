@@ -47,19 +47,21 @@ agnt-snbx shell            # tmux in the container; there: claude (log in once)
 agnt-snbx check            # sandbox self-check
 ```
 
-`agnt-snbx` (a link to `sandbox.sh` of this repo) finds the sandbox by walking up from the current
+`agnt-snbx` (a link to `sandbox.sh` of the installed engine) finds the sandbox by walking up from the current
 directory to `agnt-snbx.conf`; from elsewhere add `-C DIR` after the subcommand
 (`agnt-snbx check -C ~/sandboxes/ourgame`). `agnt-snbx list` shows all sandboxes, `agnt-snbx rm NAME`
 removes one (containers, volumes, gate unit; the directory stays). The sandbox directory may be
 kept in git; it must not lie inside the engine repo or inside its `REPO`.
 
-Nothing is installed into the host system (no root): `./install.sh` copies `host/` to
-`~/.agnt-snbx` (the running copy: edits in the repo do not affect it until the next `./install.sh`;
-`./install.sh --link` links it to the repo instead, for debugging), links
-`~/.local/bin/agnt-snbx` to `sandbox.sh`, `~/.local/bin/sandbox-task` and `~/.claude/skills/sandbox-task` to it and adds two hooks to
+Nothing is installed into the host system (no root): `./install.sh` copies the whole engine (the
+files tracked by git) to `~/.agnt-snbx` (the installed engine: edits and branch switches in the
+repo do not affect it until the next `./install.sh`; `./install.sh --link` links it to the repo
+instead, for debugging), links `~/.local/bin/agnt-snbx` to its `sandbox.sh`,
+`~/.local/bin/sandbox-task` and `~/.claude/skills/sandbox-task` into its `host/` and adds two hooks to
 `~/.claude/settings.json` (backup: `settings.json.agnt-snbx.bak`). `agnt-snbx check` warns when
-the copy differs from the repo. The sudo gate daemon, the nested Weston and the separate
-sound instance run from `~/.agnt-snbx` as transient `systemd --user` units (`systemd-run`), started by
+the copy differs from the repo it was made from. `./sandbox.sh` run in the repo uses the repo's
+engine (tests). The sudo gate daemon, the nested Weston and the separate
+sound instance run from the engine's `host/` as transient `systemd --user` units (`systemd-run`), started by
 `agnt-snbx up` on first use (one gate daemon per sandbox). The gate daemons stay until logout or `agnt-snbx stop-host`;
 `down` stops the Weston window and sound of its sandbox (each sandbox in `display` has its own).
 
@@ -161,8 +163,8 @@ sandbox-task pull [--force] [--all] PATH [NAME]         # /work/PATH -> ./sandbo
 
 `./install.sh` also installs the skill (D-9: the host agent remembers `sandbox-task` on its own;
 only its description, 1-2 lines, is permanently in the session context, the help is loaded on
-invocation) and two PreToolUse hooks in `~/.claude/settings.json`: `~/.agnt-snbx/task/task-hook`
-(Bash, X-13: Claude Code on the host does not ask every time) and `~/.agnt-snbx/task/edit-scope-hook`
+invocation) and two PreToolUse hooks in `~/.claude/settings.json`: `~/.agnt-snbx/host/task/task-hook`
+(Bash, X-13: Claude Code on the host does not ask every time) and `~/.agnt-snbx/host/task/edit-scope-hook`
 (Edit|Write|..., H-4: **editing files outside the project always asks**, in any mode). Restart
 Claude Code sessions after installing. Add by hand the rules `"ask": ["Edit(~/.*)", "Edit(~/.*/**)"]` for dot files in the home directory (they work without the hook too).
 

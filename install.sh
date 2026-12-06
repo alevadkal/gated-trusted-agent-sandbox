@@ -1,18 +1,20 @@
 #!/bin/bash
 # Install the host components into the user's environment (H-1..H-3). No root, no package.
-#   ./install.sh            copy host/ to ~/.agnt-snbx (the running copy; repo edits do not affect it)
-#   ./install.sh --link     ~/.agnt-snbx -> host/ in this repo (debugging: edits take effect at once)
+#   ./install.sh            copy the whole engine (files tracked by git) to ~/.agnt-snbx (M-2: the
+#                           installed engine; repo edits and branch switches do not affect it)
+#   ./install.sh --link     ~/.agnt-snbx -> this repo (debugging: edits take effect at once)
 #   ./install.sh --uninstall
 # Besides ~/.agnt-snbx it creates three links and adds two hooks; nothing else is touched:
-#   ~/.local/bin/agnt-snbx          -> sandbox.sh in this repo (the engine, M-7)
-#   ~/.local/bin/sandbox-task       -> ~/.agnt-snbx/task/sandbox-task
-#   ~/.claude/skills/sandbox-task   -> ~/.agnt-snbx/skills/sandbox-task
+#   ~/.local/bin/agnt-snbx          -> ~/.agnt-snbx/sandbox.sh (the installed engine, M-7)
+#   ~/.local/bin/sandbox-task       -> ~/.agnt-snbx/host/task/sandbox-task
+#   ~/.claude/skills/sandbox-task   -> ~/.agnt-snbx/host/skills/sandbox-task
 #   ~/.claude/settings.json         PreToolUse hooks task-hook (Bash) and edit-scope-hook (Edit|Write|...)
 # Host services are stopped; the next `./sandbox.sh up` starts them from the new copy.
 set -euo pipefail
 
 ROOT=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)
 HOST_HOME="$HOME/.agnt-snbx"
+SOURCE="$HOST_HOME/.agnt-snbx-source"     # M-2: the repo path and commit the copy was made from
 BIN_LINK="$HOME/.local/bin/sandbox-task"
 CLI_LINK="$HOME/.local/bin/agnt-snbx"
 REG="$HOME/.config/agnt-snbx/sandboxes"      # M-6 registry (written by sandbox.sh)
@@ -34,7 +36,7 @@ hooks() {
     mkdir -p "$(dirname "$SETTINGS")"
     [[ -e "$SETTINGS" ]] || echo '{}' > "$SETTINGS"
     cp -p "$SETTINGS" "$SETTINGS.agnt-snbx.bak"
-    python3 -I - "$1" "$SETTINGS" "$HOST_HOME/task" <<'PY'
+    python3 -I - "$1" "$SETTINGS" "$HOST_HOME/host/task" <<'PY'
 import json, os, sys
 mode, path, task = sys.argv[1:]
 with open(path) as f:
@@ -65,22 +67,34 @@ stop_host() {
 
 case "${1:-}" in
     ""|--link)
+        # the installed copy cannot install itself (rsync --delete onto its own source)
+        [[ -L "$HOST_HOME" || "$ROOT" != "$(readlink -f "$HOST_HOME" 2>/dev/null)" ]] \
+            || die "run install.sh from the engine repo, not from $HOST_HOME"
+        git -C "$ROOT" rev-parse --is-inside-work-tree >/dev/null 2>&1 || die "$ROOT is not a git repo (the copy is made of tracked files)"
         stop_host
         if [[ "${1:-}" == --link ]]; then
             # ~/.agnt-snbx is ours: a copy made by this script may be replaced.
             [[ -d "$HOST_HOME" && ! -L "$HOST_HOME" ]] && rm -r -- "$HOME/.agnt-snbx"
-            link "$ROOT/host" "$HOST_HOME"
+            link "$ROOT" "$HOST_HOME"
         else
             [[ -L "$HOST_HOME" ]] && rm -- "$HOST_HOME"
+            # M-2: the files tracked by git as they are in the working tree (no .git, no
+            # untracked or ignored files), staged first so --delete sees the whole new set
+            rm -rf -- "$HOME/.agnt-snbx.stage"
+            mkdir -m 700 "$HOME/.agnt-snbx.stage"
+            git -C "$ROOT" ls-files -z | rsync -a --from0 --ignore-missing-args --files-from=- "$ROOT/" "$HOME/.agnt-snbx.stage/"
+            printf '%s\n%s\n' "$ROOT" "$(git -C "$ROOT" describe --always --dirty)" > "$HOME/.agnt-snbx.stage/.agnt-snbx-source"
             mkdir -p "$HOST_HOME"
-            rsync -a --delete "$ROOT/host/" "$HOST_HOME/"
+            rsync -a --delete "$HOME/.agnt-snbx.stage/" "$HOST_HOME/"
+            rm -rf -- "$HOME/.agnt-snbx.stage"
         fi
-        link "$ROOT/sandbox.sh" "$CLI_LINK"
-        link "$HOST_HOME/task/sandbox-task" "$BIN_LINK"
-        link "$HOST_HOME/skills/sandbox-task" "$SKILL_LINK"
+        link "$HOST_HOME/sandbox.sh" "$CLI_LINK"
+        link "$HOST_HOME/host/task/sandbox-task" "$BIN_LINK"
+        link "$HOST_HOME/host/skills/sandbox-task" "$SKILL_LINK"
         hooks add
         if [[ -L "$HOST_HOME" ]]; then echo "installed: $HOST_HOME -> $(readlink -f "$HOST_HOME") (link)"
-        else echo "installed: $HOST_HOME (copy of $ROOT/host)"; fi
+        else echo "installed: $HOST_HOME (copy of the engine $(tail -1 "$SOURCE") from $ROOT)"; fi
+        echo "running sandboxes keep their gate daemons stopped until: agnt-snbx up (in each)"
         command -v sandbox-task >/dev/null || echo "note: ~/.local/bin is not on PATH (task-hook needs sandbox-task there)"
         echo "restart Claude Code sessions to pick up the hooks; then: agnt-snbx new DIR --name NAME, cd DIR, agnt-snbx up" ;;
     --uninstall)

@@ -53,9 +53,8 @@ cleanup() {
 trap cleanup EXIT
 
 step "0. A fresh throwaway sandbox $NAME (M-20: no working sandbox is touched)"
-# not install.sh: it stops the gate daemons of ALL sandboxes (working ones too)
-diff -rq --exclude=__pycache__ host "$HOME/.agnt-snbx" >/dev/null \
-    || { echo "$HOME/.agnt-snbx differs from host/ of this repo: run ./install.sh, then agnt-snbx up in your sandboxes"; exit 1; }
+# not install.sh (it stops the gate daemons of ALL sandboxes): ./sandbox.sh of this repo runs
+# the repo's engine, so the test sandbox gets the code under test (M-2)
 [[ -e "$REG/$NAME" || -L "$REG/$NAME" ]] && { echo "sandbox $NAME is already registered: refusing (not ours)"; exit 1; }
 for v in "agnt-snbx-$NAME-work" "agnt-snbx-$NAME-home"; do
     podman volume exists "$v" && { echo "volume $v already exists: refusing (M-20 needs fresh volumes)"; exit 1; }

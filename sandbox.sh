@@ -4,8 +4,10 @@ set -euo pipefail
 
 ROOT=$(cd "$(dirname "$(readlink -f "$0")")" && pwd)   # the engine: compose files, container/, tools/
 TASK=agnt-snbx-task
-# H-1: installed host components (copy of host/ made by install.sh, or a link to it while debugging).
-HOST_HOME="$HOME/.agnt-snbx"
+# M-2/H-1: host components of the engine that runs: the installed copy (~/.agnt-snbx, via the
+# agnt-snbx link) or, run as ./sandbox.sh in the engine repo, that repo (tests, debugging).
+HOST="$ROOT/host"
+INSTALLED="$HOME/.agnt-snbx"
 # M-6: registry NAME -> link to the sandbox directory. Not in ~/.agnt-snbx: install.sh replaces it.
 REG="$HOME/.config/agnt-snbx/sandboxes"
 
@@ -429,21 +431,27 @@ JSON
 
 
 need_install() {
-    [[ -x "$HOST_HOME/sudo-gate/agnt-snbx-sudo-gate" ]] || die "host components are not installed: ./install.sh"
+    [[ -x "$HOST/sudo-gate/agnt-snbx-sudo-gate" ]] || die "no host components in $HOST: ./install.sh in the engine repo"
 }
-# H-1: warning (not FAIL) when the installed copy differs from host/ in this repo.
+# M-2/H-1: which engine runs; WARN (not FAIL) when the installed copy differs from its source repo.
 check_install() {
-    echo "== Host: installed components (H-1)"
-    if [[ "$(readlink -f "$HOST_HOME")" == "$ROOT/host" ]]; then
-        echo "  OK   $HOST_HOME is a link to this repo (debugging)"
-    elif diff -rq "$ROOT/host" "$HOST_HOME" >/dev/null 2>&1; then
-        echo "  OK   $HOST_HOME matches host/ in this repo"
+    echo "== Engine (M-2)"
+    local src
+    if [[ "$ROOT" != "$(readlink -f "$INSTALLED" 2>/dev/null)" ]]; then
+        echo "  INFO running the engine from $ROOT, not the installed $INSTALLED"
+    elif [[ -L "$INSTALLED" ]]; then
+        echo "  OK   $INSTALLED is a link to the repo $ROOT (debugging: repo edits take effect at once)"
+    elif ! src=$(head -1 "$ROOT/.agnt-snbx-source" 2>/dev/null) || ! git -C "$src" rev-parse --git-dir >/dev/null 2>&1; then
+        echo "  WARN installed engine: source repo unknown or gone (${src:-?}): ./install.sh in the engine repo"
+    elif [[ "$(cd "$src" && git ls-files -z | xargs -0 -r sha256sum 2>/dev/null)" \
+            == "$(cd "$ROOT" && git -C "$src" ls-files -z | xargs -0 -r sha256sum 2>/dev/null)" ]]; then
+        echo "  OK   installed engine matches $src ($(tail -1 "$ROOT/.agnt-snbx-source"))"
     else
-        echo "  WARN $HOST_HOME differs from host/ in this repo: ./install.sh"
+        echo "  WARN installed engine differs from $src: ./install.sh there (after review), then agnt-snbx up"
     fi
 }
 
-# H-2: host services run from ~/.agnt-snbx as transient systemd --user units (no package,
+# H-2: host services run from the engine's host/ (installed: ~/.agnt-snbx/host) as transient systemd --user units (no package,
 # no unit files). Started on first use, they live until logout or `sandbox.sh stop-host`.
 # run_unit UNIT CMD... - start UNIT unless it is already active.
 run_unit() {
@@ -462,7 +470,7 @@ start_gate() {
         && systemctl --user show -p Environment "$GATE_UNIT" | grep -q "GATE_UI="; then
         systemctl --user stop "$GATE_UNIT"
     fi
-    run_unit "$GATE_UNIT" --setenv=AGNT_SNBX_NAME="$NAME" "$HOST_HOME/sudo-gate/agnt-snbx-sudo-gate"
+    run_unit "$GATE_UNIT" --setenv=AGNT_SNBX_NAME="$NAME" "$HOST/sudo-gate/agnt-snbx-sudo-gate"
     for _ in {1..50}; do
         [[ -d "$GATE_DIR/requests" && -d "$GATE_DIR/answers" ]] && return 0
         sleep 0.1
@@ -476,7 +484,7 @@ start_display() {
     # A-1: own D-Bus name per sandbox (a second instance with a taken name does not start);
     # same file name as the installed config (its drop-in directories stay the checked ones)
     sed 's/^\( *server\.dbus-name = "org\.pulseaudio\.Server\.agnt-snbx\)"/\1.'"$NAME"'"/' \
-        "$HOST_HOME/pulse/pipewire-pulse-agnt-snbx.conf" >"$PULSE_DIR/pipewire-pulse-agnt-snbx.conf.tmp"
+        "$HOST/pulse/pipewire-pulse-agnt-snbx.conf" >"$PULSE_DIR/pipewire-pulse-agnt-snbx.conf.tmp"
     grep -q "^ *server.dbus-name = \"org.pulseaudio.Server.agnt-snbx.$NAME\"" "$PULSE_DIR/pipewire-pulse-agnt-snbx.conf.tmp" \
         || die "cannot set the pulse D-Bus name in $PULSE_DIR (host/pulse/pipewire-pulse-agnt-snbx.conf changed?)"
     mv "$PULSE_DIR/pipewire-pulse-agnt-snbx.conf.tmp" "$PULSE_DIR/pipewire-pulse-agnt-snbx.conf"
@@ -864,7 +872,7 @@ case "$CMD" in
     freeze)   cmd_freeze ;;
     thaw)     cmd_thaw ;;
     check)    cmd_check ;;
-    gate)     need_install; AGNT_SNBX_NAME=$NAME exec "$HOST_HOME/sudo-gate/agnt-snbx-sudo-gate" "${@:-list}" ;;
+    gate)     need_install; AGNT_SNBX_NAME=$NAME exec "$HOST/sudo-gate/agnt-snbx-sudo-gate" "${@:-list}" ;;
     *) cat >&2 <<'USAGE'
 usage: agnt-snbx SUBCOMMAND [args] [-C DIR]   (DIR: sandbox directory; default: found upwards from .)
   sandboxes:   new DIR --name NAME [--repo PATH] | list | rm [NAME]

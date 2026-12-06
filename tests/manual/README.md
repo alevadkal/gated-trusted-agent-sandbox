@@ -16,8 +16,8 @@ Offline tests without a human are in `tests/` (`python3 -I tests/test-*.py`).
 **Changes your environment:** nothing of the working sandboxes (M-20): it creates a throwaway
 headless sandbox `t<random>g` in a temporary directory (fresh volumes, refuses if they exist or hold
 agent logins), with its own gate daemon and a free noVNC port, and removes it at the end (also on
-Ctrl-C). It does not run `./install.sh` (that stops the gate daemons of all sandboxes): it refuses
-if `~/.agnt-snbx` differs from `host/`.
+Ctrl-C). It does not run `./install.sh` (that stops the gate daemons of all sandboxes): it runs
+`./sandbox.sh` of the repo, so the test sandbox uses the repo's engine, gate daemon included (M-2).
 **The script plays the user** (user 2026-12-06: a test without model calls is an ordinary test,
 anyone may run it, an agent too): it reads each code with `gate show` and types it itself, only for
 its own requests (a unique marker of the run in the reason and the exact command); requests of
@@ -25,7 +25,7 @@ agents are never touched (G-18). Fully automatic, no questions. Step D answers t
 `watch --all` shows, so it fails if any other request is pending (a foreign one would get a wrong
 code = deny, never allow: codes are per request).
 
-**Needs:** the images built, `~/.agnt-snbx` up to date (`./install.sh`).
+**Needs:** the images buildable.
 
 | Step | The script does | The script checks |
 |---|---|---|
@@ -46,15 +46,15 @@ Different commands per step: a repeat of a denied argv+cwd within 10 s is auto-d
 headless sandbox `t<random>n` in a temporary directory (fresh volumes, refuses if they exist or hold
 agent logins; a free noVNC port) and removes it at the end (also on Ctrl-C). It rebuilds the shared
 images (cached; running containers keep theirs, the next `up` of a sandbox uses the new ones). It
-does not run `./install.sh` or `stop-host` (they stop the gate daemons of all sandboxes): it refuses
-if `~/.agnt-snbx` differs from `host/`, and step 11 stops only its own gate unit. The engine-wide
+does not run `./install.sh` or `stop-host` (they stop the gate daemons of all sandboxes): it runs
+the repo's `./sandbox.sh` (the engine under test, M-2), and step 11 stops only its own gate unit. The engine-wide
 task container (M-15, used by the host agent) is only checked if it runs; if not, it is started,
 checked and stopped. **No gate request is approved** (only the auto-denied `sudo` of `check`).
 
 **Who runs it:** anyone, an agent too (an ordinary test, N-6). Each command line shows its time,
 each step its total.
 
-**Needs:** the images buildable (internet), `~/.agnt-snbx` up to date (`./install.sh`). `--display`:
+**Needs:** the images buildable (internet). `--display`:
 a Weston window of the test sandbox opens (run it at the desk); other sandboxes in `display` keep theirs. No
 questions are asked; logs of every command go to `$TMPDIR/agnt-snbx-n8-<date>/` (default `/tmp`).
 

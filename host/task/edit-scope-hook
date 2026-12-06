@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # PreToolUse hook for Claude Code on the host: any file edit OUTSIDE the project directory asks
-# the human, in every permission mode (H-4). Installed by install.sh as ~/.agnt-snbx/task/edit-scope-hook
+# the human, in every permission mode (H-4). Installed by install.sh as ~/.agnt-snbx/host/task/edit-scope-hook
 # and enabled in ~/.claude/settings.json with matcher "Edit|Write|MultiEdit|NotebookEdit".
 #
 # Settings rules cannot express "outside the working directory" (no negation), a hook can.

@@ -1,6 +1,6 @@
 #!/usr/bin/python3 -I
 # sandbox-task: host command for the task container agnt-snbx-task (X-12, D-8).
-# Installed by install.sh as ~/.agnt-snbx/task/sandbox-task, linked into ~/.local/bin. Works only with an already running agnt-snbx-task (agnt-snbx task up).
+# Installed by install.sh as ~/.agnt-snbx/host/task/sandbox-task, linked into ~/.local/bin. Works only with an already running agnt-snbx-task (agnt-snbx task up).
 #
 #   sandbox-task run [--cwd DIR] [--timeout SEC] -- CMD...   run CMD in the container as dev
 #   sandbox-task put [--force] [--all] HOST_PATH [NAME]      copy into /work/inbox/NAME
