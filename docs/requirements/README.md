@@ -151,7 +151,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | File | Subsystem | Done `[x]` | Open (each listed) |
 |---|---|---|---|
 | [agent-observability.md](agent-observability.md) | Observability for the agent: picture and sound | OB-1..OB-11 | `[ ]` OB-4b |
-| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-5..D-10, D-12, O-1..O-4, O-6 | `[ ]` D-8c, D-9b, D-10b, O-1b, O-2b, O-3b, O-4b, O-5, O-6b, O-7, O-9; `[-]` D-11, O-8 |
+| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-5..D-10, D-12, O-1..O-4, O-6, O-9 | `[ ]` D-8c, D-9b, D-10b, O-1b, O-2b, O-3b, O-4b, O-5, O-6b, O-7; `[-]` D-11, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-3 | `[ ]` A-3b; `[-]` A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-15, S-12b, S-13b |
 | [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-9, N-11, N-13..N-14 | `[ ]` N-2c, N-3b, N-8b, N-8c, N-10, N-12, N-11b |
@@ -187,7 +187,6 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **O-5** OpenCode does not weaken the sudo gate ([agents.md](agents.md)). Left: OpenCode `sudo` goes through the gate; `check` scans OpenCode config/XDG dirs for sockets, tokens, bypass instructions. After: O-2, S-13b.
 - `[ ]` **O-6b** OpenCode checks: version pin, policy reference, credential s ([agents.md](agents.md)). Left: compare the version with the pin, deny/policy files with the image reference, scan XDG/OpenCode dirs for credentials.
 - `[ ]` **O-7** OpenCode documentation ([agents.md](agents.md)). Left: README section: running OpenCode, config/logs, updating the pin, differences from Claude Code. After: O-1, O-2, O-3.
-- `[ ]` **O-9** Context growth statistics and compact timing ([agents.md](agents.md)). Left: check the cache read price in the table (5% of input there); the compact summary request is not in the export (its size is a guess, the biggest factor); the user's experiments and the automatic recommendation.
 - `[ ]` **A-3b** `check` covers all A-3 audio cases ([audio.md](audio.md)). Left: `check-sandbox.sh` tests only `load-module` and `set-default-sink` (and recording): add `pactl kill-client` of another client and `paplay` of the allowed case; then a live `display` run. After: N-8c. Priority: 2.
 - `[ ]` **S-15** Sandbox volumes are readable by the host user ([boundary.md](boundary.md)). Left: the interim rule H-7 (install.sh); the decision in H-8. After: X-17.
 - `[ ]` **S-12b** More credential checks in `check`, with VS Code attached ([boundary.md](boundary.md)). Left: add to `check-sandbox.sh` (open.md Checks): `ssh-add -l` -> no agent, no host keys in `gpg -K`, `~/.docker/config.json` without `credsStore`/`credHelpers`/`auths`; run `check` live with VS Code attached.
