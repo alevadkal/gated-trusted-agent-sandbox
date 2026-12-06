@@ -157,7 +157,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-9, N-11, N-13 | `[ ]` N-2c, N-3b, N-8b, N-8c, N-10, N-12, N-11b |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4..P-6 | `[ ]` P-2, P-3, P-5b, P-6b |
 | [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-6c, X-1..X-15 | `[ ]` X-9b, X-14b, X-15b, X-16, X-17 |
-| [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
+| [host-package.md](host-package.md) | Host components | H-1..H-6 | `[ ]` H-7, H-8 |
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
 | [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4d, M-6b, M-14b, M-19c, M-2..M-7, M-12..M-20, M-22 | `[ ]` M-1, M-4b, M-4e, M-6c, M-7b, M-8, M-9, M-10, M-11, M-12b, M-17b, M-18b, M-19b, M-19d, M-21 |
@@ -191,7 +191,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **O-8** OpenCode writes its own requirements ([agents.md](agents.md)). Left: the run and the decision on the draft. After: M-12, D-10.
 - `[ ]` **A-3b** `check` covers all A-3 audio cases ([audio.md](audio.md)). Left: `check-sandbox.sh` tests only `load-module` and `set-default-sink` (and recording): add `pactl kill-client` of another client and `paplay` of the allowed case; then a live `display` run. After: N-8c. Priority: 2.
 - `[ ]` **A-4** Fallback options ([audio.md](audio.md)). Left: fallback only if A-3 fails; close as not needed once A-3b passes. After: A-3b.
-- `[ ]` **S-15** Sandbox volumes are readable by the host user ([boundary.md](boundary.md)). Left: the interim rule (where it lives: the user's settings or install.sh) with a live check; research options 1 and 2. After: X-17.
+- `[ ]` **S-15** Sandbox volumes are readable by the host user ([boundary.md](boundary.md)). Left: the interim rule H-7 (install.sh); the decision in H-8. After: X-17.
 - `[ ]` **S-12b** More credential checks in `check`, with VS Code attached ([boundary.md](boundary.md)). Left: add to `check-sandbox.sh` (open.md Checks): `ssh-add -l` -> no agent, no host keys in `gpg -K`, `~/.docker/config.json` without `credsStore`/`credHelpers`/`auths`; run `check` live with VS Code attached.
 - `[ ]` **S-13b** Token scan in `check` ([boundary.md](boundary.md)). Left: add a token scan to `check` (`~/.git-credentials`, `gh/hosts.yml`, `.npmrc`, `.pypirc`, `GH_TOKEN`/`GITHUB_TOKEN`...).
 - `[ ]` **N-2c** `code` live under Podman ([checks.md](checks.md)). Left: live `code` (`reset`: X-9b). Priority: 2.
@@ -210,6 +210,8 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **X-15b** `sandbox-task` help after Podman; system packages in task ([exchange.md](exchange.md)). Left: confirm `sandbox-task help`/skill text after Podman; decide on system dependencies in task (root in task / packages in the image / as is; `--allow-root`, open.md) -- user's decision. Priority: 2.
 - `[ ]` **X-16** Task container without network by default ([exchange.md](exchange.md)). Left: a `sandbox-task run` mode without network (e.g. a netguard rule set or `--network none` per run), the hook may then allow offline runs; downloads only with the user's yes.
 - `[ ]` **X-17** Untrusted agent text stays in podman, the OS denies the host ([exchange.md](exchange.md)). Left: design (where: dev's volume or a separate one; the reader's container and limits; what `agent run`/`fetch` print), implementation, offline tests, a live run. After: D-7.
+- `[ ]` **H-7** Curtain: the host agent is denied the sandbox volumes by a p ([host-package.md](host-package.md)). Left: implement in install.sh with an offline test (test-install: added once, idempotent, removed on uninstall, other entries kept); live check that Read/Grep of a volume file is denied.
+- `[ ]` **H-8** Target: an isolated host agent plus a broker ([host-package.md](host-package.md)). Left: design the broker API and the isolation of the host agent; decide.
 - `[ ]` **L-4b** A non-vacuous check of the `/work` layout ([layout.md](layout.md)). Left: a check that is not vacuous (`/work/trees` is created by `init` right before the test looks), owner `dev` on `/work`, `/work/main` after `init`.
 - `[ ]` **L-5b** Recovery cases live ([layout.md](layout.md)). Left: a real logout/reboot (stale gate dir: detected by `check`, G-8; fixed by `up` with `--force-recreate dev`), stopped task container, netguard crashed while dev stays. Priority: 2.
 - `[ ]` **S-6b** iptables backend and probes of the remaining ranges ([network.md](network.md)). Left: verify the backend next to netavark; probes of 100.64/10, 169.254/16, 224/4, 240/4. Priority: 2.
