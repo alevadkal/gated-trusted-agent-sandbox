@@ -15,11 +15,12 @@ Offline tests without a human are in `tests/` (`python3 -I tests/test-*.py`).
 
 **Changes your environment:** runs `./install.sh` (copies `host/` to `~/.agnt-snbx`) and
 `agnt-snbx up` with the profile from the sandbox's `agnt-snbx.conf` (restarts a gate daemon of the old code).
-**Approves its own test requests** (`sudo id -u`, `sudo id -G` with a test reason): it reads each
-code with `gate show` and types it itself, so run it yourself; an agent does not decide on gate
-requests (G-18). Fully automatic, no questions. Step D answers the first request `watch --all`
-shows: keep other sandboxes free of `sudo` requests during the run (another sandbox's request
-would get a wrong code = deny).
+**The script plays the user** (user 2026-12-06: a test without model calls is an ordinary test,
+anyone may run it, an agent too): it reads each code with `gate show` and types it itself, only for
+its own requests (a unique marker of the run in the reason and the exact command); requests of
+agents are never touched (G-18). Fully automatic, no questions. Step D answers the first request
+`watch --all` shows, so it fails if any other request is pending (a foreign one would get a wrong
+code = deny, never allow: codes are per request).
 
 **Needs:** the sandbox images built.
 
