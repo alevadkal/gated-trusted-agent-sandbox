@@ -2,6 +2,7 @@
 
 Part of the environment requirements; general topics (goal, threat model, risks) - [README.md](README.md).
 
+- 2026-12-06, M-3 done (priority 1): the `fetch` engine-repo warning never fired after M-2 (it compared `REPO` with the running engine, now the installed copy); the engine repo is recognized by content. New offline `tests/test-fetch.py` (podman stub serves a local repo as `/work/main`) covers the shell side of `fetch` (X-5, X-8).
 - 2026-12-06, M-2 (priority 1): `install.sh` copies the whole engine (tracked files) to `~/.agnt-snbx`, `agnt-snbx` runs the copy, `check` warns when it differs from its source repo; `./sandbox.sh` of the repo runs the repo engine, so live tests need no `install.sh` (answers the open question of 2026-12-06). M-22 C6 fixed.
 - 2026-12-06: cold review of the safe fetch (Claude Opus): type changes, symlinked directories, base from HEAD, raw branch names, short review list, errors as findings, no size cap - fixed (X-8). Dependency graph: node border by priority (user).
 - 2026-12-06 (user): requirement priorities - 1 very high: to run a single agent in a sandbox; 2 high: needs the host; others normal (N-7). Draft assignment by the agent: 1 = M-2, M-3, D-4; 2 = rows whose Left is a live run or host setup.

@@ -1,0 +1,100 @@
+#!/usr/bin/python3 -I
+"""Offline test of `fetch` (X-5, X-8, M-3) in sandbox.sh: the podman stub serves a local repo as
+the container's /work/main (ext:: transport), so the shell side runs as in a real sandbox:
+agent branches land in refs/remotes/sandbox-NAME/*, host/* is skipped, check-text findings and
+errors are reported, terminal output is printable, the engine repo gets the extra warning."""
+# req: X-5 X-8 M-3
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+SH = os.path.join(ROOT, "sandbox.sh")
+T = os.path.realpath(tempfile.mkdtemp(prefix="fetch-test-"))
+HOME, STUB, CTR = (os.path.join(T, x) for x in ("home", "bin", "ctr"))
+os.makedirs(HOME)
+os.makedirs(STUB)
+# podman exec -i -u dev DEV git upload-pack /work/main -> git upload-pack $CTR
+with open(os.path.join(STUB, "podman"), "w") as f:
+    f.write('#!/bin/sh\n[ "$1" = exec ] || exit 1\nshift 5\n[ "$1" = git ] || exit 1\n'
+            'exec git "$2" "%s"\n' % CTR)
+os.chmod(os.path.join(STUB, "podman"), 0o755)
+ENV = {"PATH": STUB + ":/usr/bin:/bin", "HOME": HOME, "XDG_RUNTIME_DIR": T, "LANG": "C",
+       "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
+       "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
+fails = 0
+
+
+def ok(cond, what, extra=""):
+    global fails
+    print(("  PASS " if cond else "  FAIL ") + what + ("" if cond else "\n       " + extra))
+    fails += 0 if cond else 1
+
+
+def run(*cmd, cwd=T):
+    r = subprocess.run(list(cmd), cwd=cwd, env=ENV, capture_output=True, text=True)
+    return r.returncode, r.stdout + r.stderr
+
+
+def commit(d, name, data, msg="x"):
+    path = os.path.join(d, name)
+    os.makedirs(os.path.dirname(path), exist_ok=True)
+    with open(path, "wb") as f:
+        f.write(data)
+    run("git", "-C", d, "add", "-A")
+    run("git", "-C", d, "commit", "-q", "-m", msg)
+
+
+def sandbox(name, repo):
+    d = os.path.join(T, "sb-" + name)
+    rc, out = run(SH, "new", d, "--name", name, "--repo", repo)
+    assert rc == 0, out
+    return d
+
+
+# The project repo on the host and the "container" clone the agent commits in.
+REPO = os.path.join(T, "repo")
+run("git", "init", "-q", "-b", "main", REPO)
+commit(REPO, "base.txt", b"ok\n")
+run("git", "clone", "-q", REPO, CTR)
+run("git", "-C", CTR, "switch", "-q", "-c", "clean")
+commit(CTR, "plain.c", b"int x;\n")
+run("git", "-C", CTR, "switch", "-q", "-c", "dirty", "main")
+commit(CTR, "trojan.c", "x = 1  # \u202e hidden\n".encode(), msg="evil \x1b[31m subject")
+run("git", "-C", CTR, "branch", "host/main", "main")
+
+A = sandbox("alpha", REPO)
+rc, out = run(SH, "fetch", "-C", A)
+ok(rc == 0, "fetch runs", out)
+refs = run("git", "-C", REPO, "for-each-ref", "--format=%(refname)", "refs/remotes/")[1].split()
+ok("refs/remotes/sandbox-alpha/clean" in refs and "refs/remotes/sandbox-alpha/dirty" in refs,
+   "agent branches land in refs/remotes/sandbox-alpha/*", str(refs))
+ok(not any("/host/" in r for r in refs), "host/* is not fetched", str(refs))
+ok("== sandbox-alpha/dirty" in out and "trojan.c:1:" in out and "!! findings above" in out,
+   "findings of check-text --changes are shown per branch", out)
+ok("== sandbox-alpha/clean" not in out, "a clean branch prints nothing", out)
+ok(all(c == "\n" or " " <= c <= "~" for c in out), "terminal output is printable ASCII (S6)", repr(out))
+ok("review it before opening" in out and "engine repo" not in out, "X-8 reminder; no engine warning for a project repo", out)
+
+# M-3: the engine repo is recognized by content, whatever its path (the installed copy runs, not the repo).
+ENG = os.path.join(T, "engine-clone")
+run("git", "init", "-q", "-b", "main", ENG)
+commit(ENG, "host/sudo-gate/agnt-snbx-sudo-gate", b"#!/bin/sh\n")
+B = sandbox("beta", ENG)
+rc, out = run(SH, "fetch", "-C", B)
+ok(rc == 0 and "!! engine repo" in out, "engine repo at another path: extra warning (M-3)", out)
+
+# A failing check is an error, not "clean" (review of a6d6094).
+os.chmod(os.path.join(ROOT, "tools", "check-text.py"), 0o755)
+ENV["PATH"] = STUB + ":/usr/bin:/bin"
+with open(os.path.join(STUB, "git"), "w") as f:     # git diff fails inside check-text only
+    f.write('#!/bin/sh\nfor a; do [ "$a" = diff ] && exit 128; done\nexec /usr/bin/git "$@"\n')
+os.chmod(os.path.join(STUB, "git"), 0o755)
+rc, out = run(SH, "fetch", "-C", A)
+ok("!! the check did NOT run" in out and "!! findings above" not in out, "a failing check is reported as not run", out)
+
+shutil.rmtree(T)
+print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")
+sys.exit(1 if fails else 0)

@@ -295,7 +295,10 @@ cmd_fetch() {
     (( bad == 0 )) || echo "!! findings above (hidden/non-ASCII characters, binary or huge files) - inspect before merging"
     (( err == 0 )) || echo "!! the check did NOT run on some branches (errors above) - do not merge them unchecked"
     echo "Accepted code runs on the host without a sandbox: review it before opening or building (X-8)"
-    [[ "$REPO" != "$ROOT" ]] || echo "!! engine repo: agent branches change the sandbox itself (Dockerfile, sudoers, netguard) - review with extra care"
+    # M-3: the engine repo (any clone or path; the installed copy is not a repo) is recognized by content.
+    git -C "$REPO" cat-file -e HEAD:host/sudo-gate/agnt-snbx-sudo-gate 2>/dev/null \
+        && echo "!! engine repo: agent branches change the sandbox itself (Dockerfile, sudoers, netguard) - review with extra care"
+    return 0
 }
 
 # Target container of put-files/pull-files: the sandbox's dev, or agnt-snbx-task with --task (P-6).
