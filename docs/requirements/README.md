@@ -198,7 +198,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **N-8c** `--display` run of the live pass ([checks.md](checks.md)). Left: `tests/manual/podman-live.sh --display` (N-3b, A-3b); save the full run output in the log dir. Priority: 2.
 - `[ ]` **N-10** Python linters ([checks.md](checks.md)). Left: the choice of linters and their config, the lint command and the pre-commit hook. After: D-7.
 - `[ ]` **N-12** Security scanning of the engine ([checks.md](checks.md)). Left: choose security linters/scanners for the shell and Python code (e.g. shellcheck already runs; bandit, semgrep or similar) and when they run; package freshness stays the main measure for host git/rsync.
-- `[ ]` **N-13** Tests clean up after themselves ([checks.md](checks.md)). Left: fix `test-sandbox-name.py`, `test-sudo-gate.py`, the `check_log` harness of `test-manual-check-log.py`; the litter test; remove the existing litter on the host (with the user's consent).
+- `[ ]` **N-13** Tests clean up after themselves ([checks.md](checks.md)). Left: remove the existing litter on the host (with the user's consent).
 - `[ ]` **N-11b** Tag the remaining tests, then strict coverage ([checks.md](checks.md)). Left: tag the other tests and give the remaining rows `.
 - `[ ]` **P-2** [to verify]: Vulkan (RADV) and GL (EGL) in the container ren ([display.md](display.md)). Left: experiment: Vulkan/GL frames via Weston linux-dmabuf without CPU copies, frame rate/vsync vs native.
 - `[ ]` **P-3** X-only clients (if needed): rootful Xwayland inside the cont ([display.md](display.md)). Left: deferred (open.md): Xwayland inside the container if needed.
