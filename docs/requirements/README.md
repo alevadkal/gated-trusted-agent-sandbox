@@ -151,7 +151,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | File | Subsystem | Done `[x]` | Open (each listed) |
 |---|---|---|---|
 | [agent-observability.md](agent-observability.md) | Observability for the agent: picture and sound | OB-1..OB-11 | `[ ]` OB-4b |
-| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-5..D-10, D-12, O-1..O-4, O-6, O-9 | `[ ]` D-8c, D-9b, D-10b, D-13, O-1b, O-2b, O-3b, O-4b, O-5, O-6b, O-7; `[-]` D-11, O-8 |
+| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-5..D-10, D-12..D-13, O-1..O-4, O-6, O-9 | `[ ]` D-8c, D-9b, D-10b, D-13b, D-13c, D-13d, O-1b, O-2b, O-3b, O-4b, O-5, O-6b, O-7; `[-]` D-11, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-3 | `[ ]` A-3b; `[-]` A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-15, S-12b, S-13b |
 | [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-9, N-11, N-13..N-14 | `[ ]` N-2c, N-3b, N-8b, N-8c, N-10, N-12, N-11b |
@@ -180,7 +180,9 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **D-8c** End-to-end cycle with files ([agents.md](agents.md)). Left: a result taken out as files (`pull-files`) and the task container leg under Podman. After: X-6c, P-6b.
 - `[ ]` **D-9b** Fresh-session test of the renamed `sandbox-task` skill ([agents.md](agents.md)). Left: repeat the fresh-session test with the renamed `sandbox-task` skill: it is picked up in a new session and invoked for a suitable task. Priority: 2.
 - `[ ]` **D-10b** Provider warning in the rebuilt image and sessions ([agents.md](agents.md)). Left: after the image rebuild, check the warning text is in managed memory/OpenCode instructions and loaded into the sessions. After: O-4b. Priority: 2.
-- `[ ]` **D-13** Claude logins for containers ([agents.md](agents.md)). Left: the user's decision (thinking, 2026-12-07).
+- `[ ]` **D-13b** Shared Claude login store ([agents.md](agents.md)). Left: implementation, offline tests. After: D-13.
+- `[ ]` **D-13c** Store watcher ([agents.md](agents.md)). Left: implementation, offline tests. After: D-13b.
+- `[ ]` **D-13d** Live check of the shared store ([agents.md](agents.md)). Left: one `/login`, 2-3 sandboxes with agents working through several access-token refreshes, nobody logged out; the watcher pauses the sandboxes on a planted file in an own test sandbox (an ordinary test, not a red team). After: D-13b, D-13c.
 - `[ ]` **O-1b** OpenCode pin: freshness, size and a non-cached build ([agents.md](agents.md)). Left: the version is current at the time of the next build; binary path; no optional runtime deps / size; a real non-cached `podman build` of the pin. After: N-8b. Priority: 2.
 - `[ ]` **O-2b** A project config cannot weaken the OpenCode system policies ([agents.md](agents.md)). Left: test that a project `opencode.json` in `/work` cannot weaken the system `policies` deny in the target execution mode (`opencode debug config`).
 - `[ ]` **O-3b** OpenCode push deny in a real session; bypasses recorded ([agents.md](agents.md)). Left: a real autonomous/non-interactive OpenCode session trying `git push` is blocked; record the bypasses (non-shell publish paths, direct API via an arbitrary script) covered by S-13 and the network boundaries. After: O-2b, S-13b.
