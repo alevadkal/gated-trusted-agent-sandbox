@@ -13,6 +13,8 @@ import tempfile
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SH = os.path.join(ROOT, "sandbox.sh")
 T = os.path.realpath(tempfile.mkdtemp(prefix="pull-files-test-"))
+import atexit
+atexit.register(shutil.rmtree, T, True)
 HOME, STUB, WD = (os.path.join(T, x) for x in ("home", "bin", "wd"))
 LOG = os.path.join(T, "rsync.log")
 for d in (HOME, STUB, WD):

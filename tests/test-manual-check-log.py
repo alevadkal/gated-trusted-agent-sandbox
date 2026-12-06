@@ -35,6 +35,7 @@ pass=0 fail=0
 ok()  { echo "  PASS $*"; pass=$((pass + 1)); }
 bad() { echo "  FAIL $*"; fail=$((fail + 1)); }
 LOG=$(mktemp -d)
+trap 'rm -rf "$LOG"' EXIT
 '''
 # (what, command, expected fail count) -- the colors are as in container/check-sandbox.sh
 CASES = [

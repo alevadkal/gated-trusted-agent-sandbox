@@ -14,6 +14,8 @@ import time
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 TMP = tempfile.mkdtemp(prefix="gate-daemon-test-")
+import atexit
+atexit.register(shutil.rmtree, TMP, True)
 os.environ["XDG_RUNTIME_DIR"] = TMP
 os.environ["AGNT_SNBX_NAME"] = "test"
 path = os.path.join(ROOT, "host", "sudo-gate", "agnt-snbx-sudo-gate")

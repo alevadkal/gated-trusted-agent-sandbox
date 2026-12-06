@@ -14,6 +14,8 @@ import tempfile
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 SH = os.path.join(ROOT, "sandbox.sh")
 T = os.path.realpath(tempfile.mkdtemp(prefix="fetch-test-"))
+import atexit
+atexit.register(shutil.rmtree, T, True)
 HOME, STUB, CTR = (os.path.join(T, x) for x in ("home", "bin", "ctr"))
 os.makedirs(HOME)
 os.makedirs(STUB)
