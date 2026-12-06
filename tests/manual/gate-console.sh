@@ -1,5 +1,6 @@
 #!/bin/bash
-# Manual test: gate decisions from the console and the window (G-15..G-17).
+# Manual test: gate decisions from the console with the confirmation code (G-15, G-16, G-17, G-19).
+# req: G-16 G-19
 # Description: tests/manual/README.md. Run by the user on the host: tests/manual/gate-console.sh SANDBOX_DIR
 set -u
 SBX=$(cd "${1:?usage: gate-console.sh SANDBOX_DIR}" && pwd -P) || exit 1
@@ -39,49 +40,63 @@ step "0. Install host components and (re)start the sandbox (current profile)"
 ./install.sh || { echo "install.sh failed"; exit 1; }
 ./sandbox.sh up -C "$SBX" || { echo "sandbox.sh up failed"; exit 1; }
 systemctl --user show -p Environment agnt-snbx-$NAME-sudo-gate.service | grep -q GATE_UI= \
-    && ok "gate daemon runs with GATE_UI" || bad "gate daemon has no GATE_UI (old daemon?)"
+    && bad "gate daemon runs with GATE_UI (old code with a window)" || ok "gate daemon of the new code (no GATE_UI)"
 
-step "A. Decision from the console (allow)"
-echo "  A window will appear too. Do NOT click it; answer here."
+step "A. allow N CODE (the code you read in show)"
 request A "live test A" "id -u"
 if n=$(wait_nonce); then
     "${GATE[@]}" show "$n"
-    if ask_yes "Allow this request from the console?"; then "${GATE[@]}" allow "$n"
-    else "${GATE[@]}" deny "$n"; fi
+    read -r -p "  Type the code shown above ('code to allow'): " code
+    "${GATE[@]}" allow "$n" "$code"
     finish A
     grep -qx 0 "$OUT/A" && ok "container got root (id -u = 0)" || { bad "container output:"; cat "$OUT/A"; }
-    ask_yes "Did the window close by itself?" && ok "window closed after the console decision" \
-        || bad "window stayed open"
 else
     bad "no pending request appeared"
 fi
 
-step "B. Decision from the window (deny), the console comes second"
-echo "  Click DENY in the window that appears now."
+step "B. A wrong code is a deny"
 request B "live test B" "id -un"
 if n=$(wait_nonce); then
+    real=$("${GATE[@]}" show "$n" | sed -n 's/^  code to allow *//p')
+    wrong=abcd; [[ "$real" == abcd ]] && wrong=abce
+    r=$("${GATE[@]}" allow "$n" "$wrong" 2>&1) && bad "wrong code accepted: $r" || ok "wrong code refused: $r"
     finish B
     grep -q "declined root" "$OUT/B" && ok "container got the human deny hint" \
         || { bad "container output:"; cat "$OUT/B"; }
-    r=$("${GATE[@]}" allow "$n" 2>&1) && bad "late console allow was accepted: $r" \
-        || ok "late console decision refused: $r"
+    journalctl --user -u agnt-snbx-$NAME-sudo-gate --since "-2min" | grep -q "decision deny" \
+        && ok "daemon log: deny" || bad "no 'decision deny' in the daemon log"
 else
     bad "no pending request appeared"
 fi
 
-step "C. JSON for programs; decision with --by"
-echo "  Do NOT click the window; the script answers deny itself."
+step "C. JSON for programs has no code; decision with --by"
 request C "live test C" "id -g"
 if n=$(wait_nonce); then
     "${GATE[@]}" show "${n:0:6}" --json >"$OUT/C.json"
     cat "$OUT/C.json"
     grep -q '"untrusted": {' "$OUT/C.json" && grep -q '"reason": "live test C"' "$OUT/C.json" \
         && ok "show --json puts the fields under untrusted" || bad "unexpected JSON"
+    real=$("${GATE[@]}" show "$n" | sed -n 's/^  code to allow *//p')
+    [[ -n "$real" ]] && ! grep -q "$real" "$OUT/C.json" && ok "no code in show --json" || bad "code in --json or no code"
     "${GATE[@]}" deny "${n:0:6}" --by live-test
     finish C
     grep -q "declined root" "$OUT/C" && ok "container got deny" || { bad "container output:"; cat "$OUT/C"; }
     journalctl --user -u agnt-snbx-$NAME-sudo-gate --since "-2min" | grep -q "decided by live-test" \
         && ok "daemon log shows by=live-test" || bad "no 'decided by live-test' in the daemon log"
+else
+    bad "no pending request appeared"
+fi
+
+step "D. watch --all in another terminal: layout re-ask, then the code"
+echo "  In another terminal run:  agnt-snbx gate watch --all"
+echo "  When the request appears: first type the code in the Cyrillic layout (or any 4 non-Latin"
+echo "  characters), Enter; then the code in the Latin layout, Enter. Then Ctrl-C there."
+request D "live test D" "id -G"
+if wait_nonce >/dev/null; then
+    finish D
+    grep -q "^0" "$OUT/D" && ok "container got root after the code in watch" || { bad "container output:"; cat "$OUT/D"; }
+    ask_yes "Did watch show the sandbox name '$NAME', echo your input (got '...'), and ask again after the non-Latin input?" \
+        && ok "watch --all: name, visible input, layout re-ask" || bad "watch did not behave as described"
 else
     bad "no pending request appeared"
 fi

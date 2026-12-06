@@ -25,7 +25,7 @@ def sh_valid(name):
 
 def gate_valid(name):
     env = {"PATH": "/usr/bin:/bin", "XDG_RUNTIME_DIR": tempfile.mkdtemp(prefix="name-test-"),
-           "AGNT_SNBX_NAME": name, "GATE_UI": "console"}
+           "AGNT_SNBX_NAME": name}
     r = subprocess.run([GATE, "list"], env=env, capture_output=True, text=True)
     return "bad or missing AGNT_SNBX_NAME" not in r.stderr
 

@@ -1,6 +1,6 @@
 # Manual tests (N-6)
 
-Tests that need a human: a click in a host window, a look at the screen, a password, or a
+Tests that need a human: a decision in the gate console, a look at the screen, a password, or a
 change of the user's home (`~/.agnt-snbx`, `~/.claude`). Everything else is automated in the
 script; the human only does what the script asks and answers its questions. Each script
 prints `PASS`/`FAIL` per check and `Result: N passed, M failed` at the end (exit code 0 only
@@ -8,32 +8,34 @@ if nothing failed). Run from anywhere; the scripts `cd` to the repo themselves.
 
 Offline tests without a human are in `tests/` (`python3 -I tests/test-*.py`).
 
-## gate-console.sh -- sudo gate decisions from the console and the window (G-15..G-17)
+## gate-console.sh -- sudo gate decisions from the console with the confirmation code (G-15, G-16, G-19)
+<!-- req: G-16 G-19 -->
 
 **Run:** `tests/manual/gate-console.sh SANDBOX_DIR`.
 
 **Changes your environment:** runs `./install.sh` (copies `host/` to `~/.agnt-snbx`) and
-`agnt-snbx up` with the profile from the sandbox's `agnt-snbx.conf` (restarts the gate daemon if its mode changed).
+`agnt-snbx up` with the profile from the sandbox's `agnt-snbx.conf` (restarts a gate daemon of the old code).
 
-**Needs:** a graphical session (the window), the sandbox images built.
+**Needs:** the sandbox images built; a second terminal for step D.
 
-**Steps** (the script sends three `sudo` requests from the dev container `agnt-snbx-NAME-dev`, each with
-`SUDO_GATE_REASON`, and says what to do):
+**Steps** (the script sends four `sudo` requests from the dev container `agnt-snbx-NAME-dev`, each with
+`SUDO_GATE_REASON`, and says what to do; **you** type every code):
 
 | Step | You do | The script checks |
 |---|---|---|
-| 0 | nothing | the gate daemon runs with `GATE_UI` (new code) |
-| A | ignore the window; answer `y` in the terminal; then confirm the window closed | container gets `id -u` = 0; window closed by itself (your answer) |
-| B | click **Deny** in the window | container gets the "declined root" hint; a late console `allow` is refused (first decision wins) |
-| C | nothing (do not click the window) | `show --json` has the fields under `untrusted` with the reason; `deny --by live-test` reaches the container; the daemon log has `decided by live-test` |
+| 0 | nothing | the gate daemon runs without `GATE_UI` (new code, no window) |
+| A | type the code from `show` | `gate allow N CODE`: container gets `id -u` = 0 |
+| B | nothing | `gate allow N` with a wrong code is refused, the container gets the "declined root" hint, daemon log `decision deny` |
+| C | nothing | `show --json` has the fields under `untrusted` and no code; `deny --by live-test` reaches the container; daemon log `decided by live-test` |
+| D | `agnt-snbx gate watch --all` in another terminal: the code in the Cyrillic layout, then in the Latin one | container gets root; you confirm: sandbox name shown, input echoed (`got '...'`), asked again after the non-Latin input |
 
-Different commands per step (`id -u`, `id -un`, `id -g`): a repeat of a denied argv+cwd within
-10 s is auto-denied (G-10).
+Different commands per step: a repeat of a denied argv+cwd within 10 s is auto-denied (G-10).
 
 ## gate-console-only.sh -- console-only gate mode, no window (G-17), fully automatic
 
 **Out of date since 2026-12-06:** it expects `agnt-snbx.conf` in the engine repo (single-sandbox
-layout); it is kept unchanged (approved at c998938) and moves to the test sandbox with M-20.
+layout), `GATE_UI` and `y` in `watch` (both gone: G-17, G-19); it is kept unchanged (approved at
+c998938) and is rewritten for the test sandbox with M-20. Do not run it.
 
 **Changes your environment:** runs `GATE_UI=console ./sandbox.sh up` (restarts the gate daemon in
 console mode; `agnt-snbx.conf` is not changed) and at the end, also on Ctrl-C, `./sandbox.sh up` to return
@@ -83,7 +85,7 @@ every command go to `SANDBOX_DIR/sandbox-out/n8-<date>/`.
 | 11 stop-host, up, check | N-2, H-2 (host units come back) |
 | 12 `--display` | A-3 (sound restrictions in `check`), P-* (Weston) |
 
-Not covered (stay `[~]` with their own `Left:`): G-1 extra plugin checks, G-11 window details,
+Not covered (stay `[~]` with their own `Left:`): G-1 extra plugin checks,
 D-1 `sudo -l` view, S-12 extra credential checks, S-1 interactive `shell`.
 
 ## multi-sandbox.sh -- several sandboxes at once (M-12, M-14, M-19), fully automatic

@@ -15,21 +15,20 @@ die() { echo "sandbox: $*" >&2; exit 1; }
 NAME_RE='^[a-z][a-z0-9]{0,15}$'
 RESERVED=" task env base netguard dev "
 valid_name() { [[ "$1" =~ $NAME_RE && "$RESERVED" != *" $1 "* ]]; }
-# REPO and GATE_UI from the environment take precedence over agnt-snbx.conf (handy for tests).
-ENV_REPO=${REPO:-} ENV_GATE_UI=${GATE_UI:-}
+# REPO from the environment takes precedence over agnt-snbx.conf (handy for tests).
+ENV_REPO=${REPO:-}
 
 # M-4 (review 2026-12-06, S2/C4): agnt-snbx.conf is data, never code. One parser for every reader
 # (need_name, list, check, compose.vars): each line is empty, a `# comment` or KEY=value; known
 # keys only, each once; values from a fixed character set per key (no quotes, `$`, backslashes:
 # compose --env-file then reads compose.vars the same way). A bad line stops with its number.
-CONF_KEYS="NAME PROFILE REPO DNS_SERVER ALLOW_HOST PIDS_LIMIT RENDER_GID VNC_WEB_PORT GATE_UI"
+CONF_KEYS="NAME PROFILE REPO DNS_SERVER ALLOW_HOST PIDS_LIMIT RENDER_GID VNC_WEB_PORT"
 TASK_KEYS="DNS_SERVER TASK_PIDS_LIMIT"
 IP4='[0-9]{1,3}(\.[0-9]{1,3}){3}'
 conf_hint() {
     case "$1" in
         NAME) echo "[a-z][a-z0-9]{0,15}, not one of:$RESERVED" ;;
         PROFILE) echo "headless or display" ;;
-        GATE_UI) echo "both or console" ;;
         REPO) echo "an absolute path of [A-Za-z0-9_./+@-] (no spaces: use a symlink)" ;;
         DNS_SERVER) echo "an IPv4 address" ;;
         ALLOW_HOST) echo "ip:port, space separated" ;;
@@ -43,7 +42,6 @@ conf_value_ok() {      # conf_value_ok KEY VALUE; empty = the default
     case "$1" in
         NAME) valid_name "$v" ;;
         PROFILE) [[ "$v" == headless || "$v" == display ]] ;;
-        GATE_UI) [[ "$v" == both || "$v" == console ]] ;;
         REPO) [[ "$v" =~ ^/[A-Za-z0-9_./+@-]*$ ]] ;;
         DNS_SERVER) [[ "$v" =~ ^$IP4$ ]] ;;
         ALLOW_HOST) [[ "$v" =~ ^$IP4:[0-9]{1,5}( $IP4:[0-9]{1,5})*$ ]] ;;
@@ -64,6 +62,7 @@ read_conf() {
         key=${BASH_REMATCH[1]} val=${BASH_REMATCH[2]}
         [[ "$val" == [\"\']* ]] && die "$file:$n: $key: no quotes, KEY=value as is (also for lists: ALLOW_HOST=1.2.3.4:80 5.6.7.8:443)"
         [[ "$key" == GAME_REPO ]] && die "$file:$n: the key GAME_REPO is now REPO (M-4), rename it"
+        [[ "$key" == GATE_UI ]] && die "$file:$n: GATE_UI is gone: the gate has no window, only the console (G-17): remove the line; approve in agnt-snbx gate watch --all"
         [[ "$keys" == *" $key "* ]] || die "$file:$n: unknown key $key (known:$keys)"
         [[ "$seen" != *" $key "* ]] || die "$file:$n: $key is set twice"
         conf_value_ok "$key" "$val" || die "$file:$n: bad value of $key: $(conf_hint "$key")"
@@ -200,8 +199,6 @@ set_conf() {
 # Settings of the sandbox: read by need_name (read_conf); here the environment overrides and REPO.
 load_env() {
     [[ -n "$ENV_REPO" ]] && REPO=$ENV_REPO
-    [[ -n "$ENV_GATE_UI" ]] && GATE_UI=$ENV_GATE_UI
-    conf_value_ok GATE_UI "${GATE_UI:-}" || die "GATE_UI: $(conf_hint GATE_UI)"
     PROFILE=${PROFILE:-headless}
     if [[ -n "${REPO:-}" ]]; then
         REPO=$(cd "$REPO" 2>/dev/null && pwd -P) || die "REPO in $CONF: no such directory"
@@ -449,14 +446,13 @@ run_unit() {
 }
 start_gate() {
     need_install
-    local ui=${GATE_UI:-both}
-    [[ "$ui" == both || "$ui" == console ]] || die "GATE_UI must be both or console (G-17), not '$ui'"
-    # G-17: a running daemon with another mode is restarted (it answers deny to nothing pending: G-13)
+    # G-17: a daemon of the old code (started with GATE_UI, may show a window) is restarted
+    # (it answers deny to nothing pending: G-13)
     if systemctl --user is-active -q "$GATE_UNIT" \
-        && ! systemctl --user show -p Environment "$GATE_UNIT" | grep -qw "GATE_UI=$ui"; then
+        && systemctl --user show -p Environment "$GATE_UNIT" | grep -q "GATE_UI="; then
         systemctl --user stop "$GATE_UNIT"
     fi
-    run_unit "$GATE_UNIT" --setenv=GATE_UI="$ui" --setenv=AGNT_SNBX_NAME="$NAME" "$HOST_HOME/sudo-gate/agnt-snbx-sudo-gate"
+    run_unit "$GATE_UNIT" --setenv=AGNT_SNBX_NAME="$NAME" "$HOST_HOME/sudo-gate/agnt-snbx-sudo-gate"
     for _ in {1..50}; do
         [[ -d "$GATE_DIR/requests" && -d "$GATE_DIR/answers" ]] && return 0
         sleep 0.1
@@ -824,6 +820,7 @@ cmd_rm() {
 
 case "$CMD" in
     new|list|rm|task|stop-host|pull-files|put-files|"") ;;
+    gate) [[ "$*" == "watch --all" ]] || need_name ;;     # G-16: all sandboxes, from anywhere
     *) need_name ;;
 esac
 case "$CMD" in
@@ -852,7 +849,8 @@ usage: agnt-snbx SUBCOMMAND [args] [-C DIR]   (DIR: sandbox directory; default: 
   sandboxes:   new DIR --name NAME [--repo PATH] | list | rm [NAME]
   a sandbox:   up [headless|display] | down | shell [--plain] | root | code | check
                init | push [branch] | fetch | pull-files [--all] <path> | put-files [--force] <dir> [name]
-               freeze | thaw | gate [list|show|allow|deny|stop|watch] | reset [--all]
+               freeze | thaw | reset [--all]
+               gate [list | show N [--json] | allow N CODE | deny|stop N | watch [--all]]
   engine-wide: task {up|down|shell|check|reset [--all]} | pull-files --task [--all] <path>
                put-files --task [--force] <dir> [name] | stop-host
 USAGE

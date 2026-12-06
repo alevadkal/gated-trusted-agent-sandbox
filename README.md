@@ -17,8 +17,8 @@ this repo (`agnt-snbx.conf` there); the project code, if any, is a separate repo
 - Agents work in the sandbox's dev container `agnt-snbx-NAME-dev` (`NAME` in `agnt-snbx.conf`, M-5) with a **copy** of the project repo (`/work/main`).
   The original on the host is not mounted. Only you push outward, from the host.
 - Network: the internet is open, the host and the local network are closed (container `agnt-snbx-netguard`).
-- `sudo` in the container needs no password, but **you approve each call** on the host, in a window
-  or in a terminal (`agnt-snbx gate watch`); until you decide, the container is paused.
+- `sudo` in the container needs no password, but **you approve each call** on the host, in a
+  terminal (`agnt-snbx gate watch --all`), by typing the request's 4-letter code; until you decide, the container is paused.
 - Profiles: `headless` (screen via noVNC: http://127.0.0.1:6080/vnc.html) and
   `display` (game windows in a nested Weston on the host, GPU, sound).
 
@@ -93,7 +93,7 @@ then log in again and add `mem_limit:`/`cpus:` to the `dev`/`task` services in a
 | `put-files [--task] [--force] <dir> [name]` | copy a host directory to `/work/inbox/<name>` (without symlinks and setuid) |
 | `task up\|down\|shell\|check\|reset [--all]` | **task container** `agnt-snbx-task` (one for all sandboxes; optional settings `~/.config/agnt-snbx/task.conf`: `DNS_SERVER`, `TASK_PIDS_LIMIT`): analysis of foreign code, archives, experiments. No GPU/display/sound, `sudo` always denied, its own `/work` and `$HOME`, its own network with the same rules. Thrown away as a whole |
 | `freeze` / `thaw` | pause / unpause the container manually |
-| `gate [list\|show N [--json]\|allow\|deny\|stop N\|watch]` | sudo requests from the console (G-16): `watch` in a spare terminal asks `allow? [y/N/s]` for each request; the window and the console race, the first decision wins. `GATE_UI=console` in `agnt-snbx.conf` turns the window off (then `up`) |
+| `gate [list\|show N [--json]\|allow N CODE\|deny\|stop N\|watch [--all]]` | sudo requests (G-16, G-19): `watch --all` in a spare terminal shows each request of every sandbox and asks for its 4-letter code (Enter = deny, `s` = stop) |
 | `reset [--all]` | recreate `/work` (with `--all` -- also `/home/dev` with the agents' logins) |
 | `check` | all sandbox checks |
 
@@ -191,22 +191,24 @@ opening the project in regular VS Code or building it on the host. Especially:
 `.vscode/`, `.devcontainer/`, `CMakeLists.txt`, `CMakePresets.json`, `Makefile`, `.envrc`,
 `.gitmodules` (`ext::`, `file://`), `.gitattributes` with filters.
 
-**Approving sudo from the console** (G-15..G-17). Each `sudo` in the container waits for you
-(the container is paused, 300 s, then deny). Two channels, the first decision wins:
-- the window (default);
-- `agnt-snbx gate watch` in a spare terminal: prints each request (who, where, command, the
-  agent's reason marked UNVERIFIED) and asks `allow? [y/N/s=stop container]`; Enter = deny.
-  One-off: `agnt-snbx gate` (list), `gate show N`, `gate allow|deny|stop N` (a nonce prefix is enough).
+**Approving sudo from the console** (G-15, G-16, G-19). Each `sudo` in the container waits for you
+(the container is paused, 300 s, then deny); a desktop notification says which sandbox waits.
+- `agnt-snbx gate watch --all` in a spare terminal (from any directory): prints each request of
+  every sandbox (sandbox name, who, where, command, the agent's reason marked UNVERIFIED, and a
+  random 4-letter **code**). To allow, type the code (case ignored; your input is echoed back,
+  so a wrong keyboard layout shows up and you are asked again). Enter or a wrong code = deny,
+  `s` = stop the container. `agnt-snbx gate watch` - only the current sandbox.
+- One-off: `agnt-snbx gate` (list), `gate show N`, `gate allow N CODE`, `gate deny|stop N`
+  (a nonce prefix is enough). The code is only in the console (not in the notification, not in `show --json`).
 
-Console only, no window: add `GATE_UI=console` to `agnt-snbx.conf` and run `agnt-snbx up` (the gate daemon
-restarts); a desktop notification tells that a request waits. Back to both: remove the line, `up`.
+There is no window any more; an old `GATE_UI` line in `agnt-snbx.conf` is refused: remove it.
 
-**Approving sudo** (window or `gate watch`):
+**Approving sudo**:
 - do not approve commands that read files writable by the agent (`Makefile`,
   scripts and rpms from `/work`): their content is not visible in the request and may change after approval;
 - interactive commands (`vi`, `less`, `man`, `git`, `systemctl`, `journalctl`) after
   approval are a root shell;
-- "Stop container" -- denial and `podman stop`, if the agent behaves strangely (the default button is "Deny");
+- `s` (stop) -- denial and `podman stop`, if the agent behaves strangely;
 - while the container is paused, agents' API requests may break off -- they will retry;
   a connected VS Code may ask to "Reload Window".
 

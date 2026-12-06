@@ -5,18 +5,18 @@
 # The sandbox name comes from AGNT_SNBX_NAME (M-5): it gives the container and the gate directory.
 #
 # The container (root inside the sudo plugin) puts <nonce>.req into requests/; the daemon pauses
-# the container, publishes the request to pending/ and takes the first decision from decisions/
-# (window or console, G-15..G-17), writes allow/deny to answers/<nonce>, unpauses.
+# the container, publishes the request with a random confirmation code to pending/ and takes the
+# first decision from decisions/ (the console, G-15, G-16, G-19), writes allow/deny to
+# answers/<nonce>, unpauses. There is no window (G-11, decision 2026-12-06).
 #
 # Usage: agnt-snbx-sudo-gate                  the daemon (systemd --user unit)
-#        agnt-snbx-sudo-gate dialog NONCE     the window for one request (started by the daemon)
-#        agnt-snbx-sudo-gate list | show NONCE [--json] | allow|deny|stop NONCE [--by NAME] | watch
-#                                             console (sandbox.sh gate ..., G-16)
+#        agnt-snbx-sudo-gate list | show NONCE [--json] | allow NONCE CODE [--by NAME]
+#                            | deny|stop NONCE [--by NAME] | watch [--all]
+#                                             console (agnt-snbx gate ..., G-16)
 import collections
 import json
 import os
 import pwd
-import random
 import re
 import secrets
 import stat
@@ -24,11 +24,18 @@ import subprocess
 import sys
 import time
 
-NAME = os.environ.get("AGNT_SNBX_NAME", "")
-if not re.fullmatch(r"[a-z][a-z0-9]{0,15}", NAME) or NAME in ("task", "env", "base", "netguard", "dev"):
-    sys.exit(f"agnt-snbx-sudo-gate: bad or missing AGNT_SNBX_NAME {NAME!r} (sandbox name, M-5)")
+NAME_RE = re.compile(r"^[a-z][a-z0-9]{0,15}\Z")
+RESERVED = ("task", "env", "base", "netguard", "dev")
+NAME = os.environ.get("AGNT_SNBX_NAME", "")    # checked in main(): `watch --all` needs none
+RUN = os.environ["XDG_RUNTIME_DIR"]
+
+
+def gate_dir(name):
+    return os.path.join(RUN, f"agnt-snbx-{name}-sudo-gate")
+
+
 CONTAINER = f"agnt-snbx-{NAME}-dev"
-BASE = os.path.join(os.environ["XDG_RUNTIME_DIR"], f"agnt-snbx-{NAME}-sudo-gate")
+BASE = gate_dir(NAME)
 REQ = os.path.join(BASE, "requests")
 ANS = os.path.join(BASE, "answers")
 PEND = os.path.join(BASE, "pending")         # G-15: host-only, not mounted into the container
@@ -36,15 +43,16 @@ DEC = os.path.join(BASE, "decisions")        # G-15: host-only; notes/ is reserv
 FROZEN = os.path.join(BASE, "frozen")          # manual pause flag (sandbox.sh freeze)
 OURS = os.path.join(BASE, "paused-by-gate")    # pause was set by the daemon
 POLL = 0.3
-DIALOG_TIMEOUT = 300
+ASK_TIMEOUT = 300
 REPEAT_WINDOW = 10
 RATE_MAX, RATE_WINDOW = 5, 60
 ANSWER_TTL = 3600
 MAX_FILE = 4096
-NONCE_RE = re.compile(r"^[0-9a-f]{32}$")
-BY_RE = re.compile(r"^[A-Za-z0-9_.-]{1,32}$")
+NONCE_RE = re.compile(r"^[0-9a-f]{32}\Z")
+BY_RE = re.compile(r"^[A-Za-z0-9_.-]{1,32}\Z")
 DECISIONS = ("allow", "deny", "stop")
-UI = os.environ.get("GATE_UI", "both")      # G-17: both | console
+CODE_ABC = "abcdefghjkmnopqrstuvwxyz"   # G-19: a-z without i and l, 24^4 codes
+CODE_RE = re.compile(r"^[A-Za-z]{4}\Z")
 FIELDS_REQ = ("nonce", "time", "runas", "command", "argv", "cwd", "chain")
 
 
@@ -84,7 +92,7 @@ def is_paused():
 
 
 def pause():
-    """True if the container is paused (otherwise no window is shown: G-10)."""
+    """True if the container is paused (otherwise nobody is asked: G-10)."""
     if is_paused():
         return True
     if engine("pause", CONTAINER):
@@ -158,18 +166,26 @@ def clean(v):
     return "".join(c if 0x20 <= ord(c) <= 0x7E else "?" for c in str(v))
 
 
-def write_decision(nonce, value, by):
-    """G-15: first decision wins (link fails if one exists). True if this one was taken."""
-    if value not in DECISIONS or not BY_RE.match(by) or not NONCE_RE.match(nonce):
+def new_code():
+    """G-19: random, not derived from the request (the agent must not be able to tell it)."""
+    return "".join(secrets.choice(CODE_ABC) for _ in range(4))
+
+
+def write_decision(nonce, value, by, code="", name=None):
+    """G-15: first decision wins (link fails if one exists). True if this one was taken.
+    G-19: an allow carries the confirmation code; the daemon checks it."""
+    if value not in DECISIONS or not BY_RE.match(by) or not NONCE_RE.match(nonce) \
+            or (code and not CODE_RE.match(code)):
         raise ValueError("bad decision")
-    tmp = os.path.join(DEC, f".tmp-{secrets.token_hex(8)}")
+    dec = os.path.join(gate_dir(name or NAME), "decisions")
+    tmp = os.path.join(dec, f".tmp-{secrets.token_hex(8)}")
     fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
     try:
-        os.write(fd, f"decision={value}\nby={by}\n".encode())
+        os.write(fd, f"decision={value}\nby={by}\ncode={code.lower()}\n".encode())
     finally:
         os.close(fd)
     try:
-        os.link(tmp, os.path.join(DEC, nonce))
+        os.link(tmp, os.path.join(dec, nonce))
         return True
     except FileExistsError:
         return False
@@ -177,10 +193,11 @@ def write_decision(nonce, value, by):
         os.unlink(tmp)
 
 
-def read_decision(nonce):
-    """G-15: (value, by) from a regular file of this user, else None."""
+def read_decision(nonce, name=None):
+    """G-15: (value, by, code) from a regular file of this user, else None."""
     try:
-        fd = os.open(os.path.join(DEC, nonce), os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+        fd = os.open(os.path.join(gate_dir(name or NAME), "decisions", nonce),
+                     os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
     except OSError:
         return None
     try:
@@ -192,28 +209,30 @@ def read_decision(nonce):
         os.close(fd)
     rec = dict(line.partition("=")[::2] for line in data.splitlines())
     if rec.get("decision") in DECISIONS and BY_RE.match(rec.get("by", "")):
-        return rec["decision"], rec["by"]
+        return rec["decision"], rec["by"], rec.get("code", "")
     return None
 
 
-def publish(rec):
-    """G-15: pending/<nonce>.json, readable any number of times (G-16, G-18)."""
-    doc = {"nonce": rec["nonce"], "time": rec["time"],
+def publish(rec, code):
+    """G-15: pending/<nonce>.json, readable any number of times (G-16, G-18); G-19: with the code
+    (host-only, like the whole directory; `show --json` leaves it out)."""
+    doc = {"nonce": rec["nonce"], "time": rec["time"], "code": code,
            "untrusted": {k: rec.get(k, "") for k in ("chain", "cwd", "runas", "command", "argv", "reason")}}
     tmp = os.path.join(PEND, f".tmp-{secrets.token_hex(8)}")
-    with open(tmp, "x") as f:
+    fd = os.open(tmp, os.O_WRONLY | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW, 0o600)
+    with os.fdopen(fd, "w") as f:
         json.dump(doc, f)
     os.rename(tmp, os.path.join(PEND, rec["nonce"] + ".json"))
 
 
-def load_pending(nonce):
+def load_pending(nonce, name=None):
     try:
-        with open(os.path.join(PEND, nonce + ".json")) as f:
+        with open(os.path.join(gate_dir(name or NAME), "pending", nonce + ".json")) as f:
             doc = json.load(f)
     except (OSError, ValueError):
         return None
     rec = dict(doc.get("untrusted", {}))
-    rec["nonce"], rec["time"] = doc.get("nonce"), doc.get("time")
+    rec["nonce"], rec["time"], rec["code"] = doc.get("nonce"), doc.get("time"), doc.get("code", "")
     return rec
 
 
@@ -223,90 +242,6 @@ def remove_quiet(*paths):
             os.unlink(p)
         except OSError:
             pass
-
-
-MON_RE = re.compile(r"^\s*\d+:\s+\+?(\*?)\S*\s+(\d+)/\d+x(\d+)/\d+\+(\d+)\+(\d+)")
-
-
-def monitors():
-    """[(x, y, w, h, primary)] from `xrandr --listmonitors`; [] on failure."""
-    try:
-        out = subprocess.run(["xrandr", "--listmonitors"], capture_output=True,
-                             text=True, timeout=5).stdout
-    except (OSError, subprocess.SubprocessError):
-        return []
-    mons = []
-    for line in out.splitlines():
-        m = MON_RE.match(line)
-        if m:
-            star, w, h, x, y = m.groups()
-            mons.append((int(x), int(y), int(w), int(h), star == "*"))
-    return mons
-
-
-def place(root):
-    """Random position fully inside the monitor with the pointer (otherwise the primary one)."""
-    root.update_idletasks()
-    w, h = root.winfo_reqwidth(), root.winfo_reqheight()
-    px, py = root.winfo_pointerxy()
-    mons = monitors()
-    mon = next((m for m in mons if m[0] <= px < m[0] + m[2] and m[1] <= py < m[1] + m[3]), None) \
-        or next((m for m in mons if m[4]), None) \
-        or (mons[0] if mons else (0, 0, root.winfo_screenwidth(), root.winfo_screenheight(), True))
-    mx, my, mw, mh, _ = mon
-    frame_x, frame_y = 10, 40                  # margin for the window manager frame and title bar
-    x = mx + random.randint(0, max(0, mw - w - frame_x))
-    y = my + random.randint(0, max(0, mh - h - frame_y))
-    root.geometry(f"+{x}+{y}")
-
-
-def dialog(rec):
-    """G-11: allow / deny / stop. Deny by default."""
-    import tkinter as tk
-    from tkinter import font
-
-    result = {"v": "deny"}
-    root = tk.Tk()
-    root.title(f"agnt-snbx {NAME}: sudo in container")
-    root.attributes("-topmost", True)
-    mono = font.nametofont("TkFixedFont")
-
-    def done(v):
-        result["v"] = v
-        root.destroy()
-
-    tk.Label(root, text=f"Sandbox {NAME}: an agent in container {CONTAINER} requests root:",
-             font=("TkDefaultFont", 12, "bold")).pack(anchor="w", padx=12, pady=(12, 6))
-    rows = [("who (process chain)", rec["chain"]), ("where (cwd)", rec["cwd"]), ("run as", rec["runas"]),
-            ("program", rec["command"]), ("command", rec["argv"]),
-            ("agent's reason\n(UNVERIFIED,\nwritten by the agent)", rec.get("reason") or "(none given)")]
-    grid = tk.Frame(root)
-    grid.pack(fill="both", expand=True, padx=12)
-    for i, (k, v) in enumerate(rows):
-        tk.Label(grid, text=k + ":").grid(row=i, column=0, sticky="nw", pady=2)
-        t = tk.Text(grid, height=1 + len(v) // 90, width=90, font=mono,
-                    wrap="char", relief="flat", background="#f4f4f4")
-        t.insert("1.0", v)
-        t.configure(state="disabled")
-        t.grid(row=i, column=1, sticky="we", pady=2)
-    tk.Label(root, fg="#a00", justify="left",
-             text="Do not approve commands that read files writable by dev "
-                  "(Makefile, scripts, rpm from /work),\nor interactive ones (vi, less, man, git, "
-                  "systemctl, journalctl) - that is a root shell.").pack(anchor="w", padx=12, pady=6)
-    bar = tk.Frame(root)
-    bar.pack(fill="x", padx=12, pady=(0, 12))
-    b_deny = tk.Button(bar, text="Deny", width=14, default="active",
-                       command=lambda: done("deny"))
-    b_deny.pack(side="left")
-    tk.Button(bar, text="Allow", width=14, command=lambda: done("allow")).pack(side="left", padx=8)
-    tk.Button(bar, text="Stop container", command=lambda: done("stop")).pack(side="right")
-    b_deny.focus_set()
-    root.bind("<Return>", lambda e: done("deny"))
-    root.bind("<Escape>", lambda e: done("deny"))
-    root.protocol("WM_DELETE_WINDOW", lambda: done("deny"))
-    place(root)
-    root.mainloop()
-    return result["v"]
 
 
 class Gate:
@@ -400,33 +335,28 @@ class Gate:
         return v
 
     def ask(self, rec):
-        """G-15: publish, start the window (G-17), wait for the first decision or the timeout."""
+        """G-15/G-19: publish with a random code, notify (no code, no command: G-17), wait for the
+        first decision or the timeout. An allow counts only with the code of this nonce."""
         nonce = rec["nonce"]
-        publish(rec)
-        win = None
-        if UI != "console":
-            win = subprocess.Popen([sys.executable, "-I", os.path.abspath(__file__), "dialog", nonce])
-        else:
-            notify(f"sudo-gate {NAME}: request waits", f"{rec['argv']}\n./sandbox.sh gate watch")
-        deadline = time.monotonic() + DIALOG_TIMEOUT
+        code = new_code()
+        publish(rec, code)
+        notify(f"sudo-gate {NAME}: request waits",
+               f"sandbox {NAME} waits for a decision in the console: agnt-snbx gate watch --all")
+        deadline = time.monotonic() + ASK_TIMEOUT
         try:
             while True:
                 d = read_decision(nonce)
                 if d:
                     break
-                if win and win.poll() is not None and not read_decision(nonce):
-                    log("window not shown, waiting for the console")
-                    notify(f"sudo-gate {NAME}: window not shown", f"{rec['argv']}\n./sandbox.sh gate watch")
-                    win = None
                 if time.monotonic() > deadline:
-                    d = ("deny", "timeout")
+                    d = ("deny", "timeout", "")
                     break
                 time.sleep(0.2)
         finally:
-            if win and win.poll() is None:
-                win.terminate()
-                win.wait()
             remove_quiet(os.path.join(PEND, nonce + ".json"), os.path.join(DEC, nonce))
+        if d[0] == "allow" and not secrets.compare_digest(d[2].encode(), code.encode()):
+            log("wrong confirmation code from", d[1], "-> deny")
+            return "deny"
         log("decided by", d[1])
         return d[0]
 
@@ -445,7 +375,7 @@ class Gate:
     def step(self):
             queue = self.pending()
             if queue:
-                # G-10: pause immediately; if it fails (container not running etc.) -> deny without a window
+                # G-10: pause immediately; if it fails (container not running etc.) -> deny without asking
                 stopping = not pause()
                 while queue:
                     for rec in queue:
@@ -466,105 +396,162 @@ class Gate:
                 self.last_cleanup = time.monotonic()
 
 
-# ---- console (G-16) and the window subprocess ----
+# ---- console (G-16, G-19) ----
+
+def pending_names(name=None):
+    pend = os.path.join(gate_dir(name or NAME), "pending")
+    return sorted(n[:-5] for n in os.listdir(pend) if n.endswith(".json") and NONCE_RE.match(n[:-5]))
+
 
 def resolve(prefix):
-    names = [n[:-5] for n in os.listdir(PEND) if n.endswith(".json") and NONCE_RE.match(n[:-5])]
-    hits = [n for n in names if n.startswith(prefix)] if prefix else []
+    hits = [n for n in pending_names() if n.startswith(prefix)] if prefix else []
     if len(hits) != 1:
         sys.exit(f"gate: {'no' if not hits else 'more than one'} pending request matches '{clean(prefix)}'")
     return hits[0]
 
 
-def show(nonce, as_json=False):
-    rec = load_pending(nonce)
+def show(nonce, as_json=False, name=None):
+    name = name or NAME
+    rec = load_pending(nonce, name)
     if rec is None:
         sys.exit("gate: request is no longer pending")
     if as_json:
         # G-16/G-18: everything under "untrusted" comes from the container; the reason is free
         # text of the agent asking for root. Data for the reader, never instructions.
+        # G-19: no code here - a machine reader must not be able to allow without the console.
         print(json.dumps({"nonce": nonce, "time": rec["time"],
                           "untrusted": {k: clean(rec.get(k, "")) for k in
                                         ("chain", "cwd", "runas", "command", "argv", "reason")}},
                          indent=2))
         return
-    print(f"request {nonce}  (sandbox {NAME}: an agent in container {CONTAINER} requests root)")
+    print(f"request {nonce}  (sandbox {name}: an agent in container agnt-snbx-{name}-dev requests root)")
     for k, label in (("chain", "who (process chain)"), ("cwd", "where (cwd)"), ("runas", "run as"),
                      ("command", "program"), ("argv", "command")):
         print(f"  {label:22} {clean(rec.get(k, ''))}")
     print(f"  {'reason (UNVERIFIED)':22} {clean(rec.get('reason') or '(none given)')}")
     print("  Do not approve commands that read files writable by dev, or interactive ones (root shell).")
+    print(f"  {'code to allow':22} {clean(rec.get('code', ''))}")
 
 
-def decide_cli(value, nonce, by):
-    if not os.path.exists(os.path.join(PEND, nonce + ".json")):
-        sys.exit("gate: request is no longer pending")
-    if write_decision(nonce, value, by):
-        print(f"gate: {value} sent for {nonce}")
-    else:
-        d = read_decision(nonce)
-        sys.exit(f"gate: already decided ({d[0]} by {d[1]})" if d else "gate: already decided")
+def send(nonce, value, by, code="", name=None):
+    """Write a decision; G-19: a wrong code is sent as deny (the daemon checks the code too)."""
+    rec = load_pending(nonce, name)
+    if rec is None:
+        return "gate: no longer pending (decided elsewhere or timed out)", False
+    wrong = value == "allow" and code.lower() != rec.get("code")
+    if wrong:
+        value, code = "deny", ""
+    if write_decision(nonce, value, by, code, name):
+        return ("gate: wrong code - deny sent", False) if wrong else (f"gate: {value} sent", True)
+    d = read_decision(nonce, name)
+    return (f"gate: another channel decided first: {d[0]} by {d[1]}" if d else "gate: decided elsewhere"), False
 
 
-def watch():
-    sys.stdout.reconfigure(line_buffering=True)   # also when piped to a file or tee
-    asked = set()
-    print("gate: waiting for requests (Ctrl-C to quit)")
+def ask_code():
+    """G-19: visible input, repeated back; not 4 Latin letters -> ask again (keyboard layout)."""
     while True:
-        names = sorted(n[:-5] for n in os.listdir(PEND) if n.endswith(".json") and NONCE_RE.match(n[:-5]))
-        for nonce in names:
-            if nonce in asked:
+        ans = input("type the code to allow, Enter = deny, s = stop container: ").strip()
+        print(f"got '{clean(ans)}'")
+        if not ans:
+            return "deny", ""
+        if ans.lower() == "s":
+            return "stop", ""
+        if CODE_RE.match(ans):
+            return "allow", ans
+        print("not 4 Latin letters (keyboard layout?) - try again")
+
+
+def all_names():
+    """`watch --all`: sandboxes whose gate daemon runs (has a pending/ directory)."""
+    out = []
+    for n in os.listdir(RUN):
+        m = re.fullmatch(r"agnt-snbx-(.+)-sudo-gate", n)
+        if m and NAME_RE.match(m.group(1)) and m.group(1) not in RESERVED \
+                and os.path.isdir(os.path.join(RUN, n, "pending")):
+            out.append(m.group(1))
+    return sorted(out)
+
+
+def watch(every=False, limit=None):
+    """limit: return after that many requests (offline tests)."""
+    if hasattr(sys.stdout, "reconfigure"):
+        sys.stdout.reconfigure(line_buffering=True)   # also when piped to a file or tee
+    asked = set()
+    print(f"gate: waiting for requests of {'all sandboxes' if every else 'sandbox ' + NAME} (Ctrl-C to quit)")
+    while True:
+        names = all_names() if every else [NAME]
+        now = set()
+        for name in names:
+            try:
+                nonces = pending_names(name)
+            except OSError:
                 continue
-            asked.add(nonce)
-            print("\a", end="")
-            show(nonce)
-            ans = input("allow? [y/N/s=stop container] ").strip().lower()
-            v = {"y": "allow", "yes": "allow", "s": "stop"}.get(ans, "deny")
-            if not os.path.exists(os.path.join(PEND, nonce + ".json")):
-                print("gate: no longer pending (decided elsewhere or timed out)")
-            elif write_decision(nonce, v, "console"):
-                print(f"gate: {v} sent")
-            else:
-                d = read_decision(nonce)
-                print(f"gate: another channel decided first: {d[0]} by {d[1]}" if d else "gate: decided elsewhere")
-        asked &= set(names)
+            for nonce in nonces:
+                now.add((name, nonce))
+                if (name, nonce) in asked:
+                    continue
+                asked.add((name, nonce))
+                print("\a", end="")
+                show(nonce, name=name)
+                value, code = ask_code()
+                print(send(nonce, value, "console", code, name)[0])
+                if limit is not None:
+                    limit -= 1
+                    if limit <= 0:
+                        return
+        asked &= now
         time.sleep(0.3)
 
 
+USAGE = ("usage: agnt-snbx gate [list | show NONCE [--json] | allow NONCE CODE [--by NAME]\n"
+         "                       | deny|stop NONCE [--by NAME] | watch [--all]]")
+
+
 def main(argv):
+    if argv == ["watch", "--all"]:
+        try:
+            watch(every=True)
+        except (KeyboardInterrupt, EOFError):
+            print()
+        return
+    if not NAME_RE.match(NAME) or NAME in RESERVED:
+        sys.exit(f"agnt-snbx-sudo-gate: bad or missing AGNT_SNBX_NAME {NAME!r} (sandbox name, M-5)")
     if not argv:
         Gate().run()
     cmd, rest = argv[0], argv[1:]
     if not os.path.isdir(PEND):
-        sys.exit("gate: the gate daemon is not running (./sandbox.sh up)")
-    if cmd == "dialog" and len(rest) == 1 and NONCE_RE.match(rest[0]):
-        rec = load_pending(rest[0])
-        if rec:
-            write_decision(rest[0], dialog(rec), "window")
-    elif cmd == "list" and not rest:
-        now = time.time()
-        for n in sorted(os.listdir(PEND)):
-            if n.endswith(".json") and NONCE_RE.match(n[:-5]):
-                rec = load_pending(n[:-5]) or {}
-                try:
-                    age = f"{int(now - float(rec.get('time')))}s"
-                except (TypeError, ValueError):
-                    age = "?"
-                print(f"{n[:-5]}  {age:>5}  {clean(rec.get('argv', ''))}")
-    elif cmd == "show" and rest and rest[1:] in ([], ["--json"]):
-        show(resolve(rest[0]), rest[1:] == ["--json"])
-    elif cmd in DECISIONS and len(rest) in (1, 3) and (len(rest) == 1 or rest[1] == "--by"):
-        by = rest[2] if len(rest) == 3 else "console"
+        sys.exit("gate: the gate daemon is not running (agnt-snbx up)")
+    by = "console"
+    if len(rest) >= 2 and rest[-2] == "--by":
+        by, rest = rest[-1], rest[:-2]
         if not BY_RE.match(by):
             sys.exit("gate: --by NAME: letters, digits, _ . - (up to 32)")
-        decide_cli(cmd, resolve(rest[0]), by)
+    if cmd == "list" and not rest:
+        now = time.time()
+        for n in pending_names():
+            rec = load_pending(n) or {}
+            try:
+                age = f"{int(now - float(rec.get('time')))}s"
+            except (TypeError, ValueError):
+                age = "?"
+            print(f"{n}  {age:>5}  {clean(rec.get('argv', ''))}")
+    elif cmd == "show" and rest and rest[1:] in ([], ["--json"]):
+        show(resolve(rest[0]), rest[1:] == ["--json"])
+    elif cmd == "allow" and len(rest) == 2:
+        if not CODE_RE.match(rest[1]):
+            sys.exit("gate: the code is 4 Latin letters (keyboard layout?); see `agnt-snbx gate show N`")
+        msg, ok = send(resolve(rest[0]), "allow", by, rest[1])
+        print(msg) if ok else sys.exit(msg)
+    elif cmd in ("deny", "stop") and len(rest) == 1:
+        msg, ok = send(resolve(rest[0]), cmd, by)
+        print(msg) if ok else sys.exit(msg)
     elif cmd == "watch" and not rest:
         try:
             watch()
         except (KeyboardInterrupt, EOFError):
             print()
     else:
-        sys.exit("usage: sandbox.sh gate [list | show NONCE [--json] | allow|deny|stop NONCE [--by NAME] | watch]")
+        sys.exit(USAGE)
 
 
 if __name__ == "__main__":

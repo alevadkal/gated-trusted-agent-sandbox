@@ -163,11 +163,17 @@ rc, out = run("up", f"$(touch {PWN})", "-C", C)
 ok(rc != 0 and "unknown profile" in out and conf(C) == before and not os.path.exists(os.path.join(C, "compose.vars"))
    and not os.path.exists(PWN), "up with a bad profile writes nothing (S8/C7)", out)
 
-ENV["GATE_UI"] = 'x"y'
+# req: G-17
+with open(os.path.join(C, "agnt-snbx.conf"), "a") as f:
+    f.write("GATE_UI=console\n")
 rc, out = run("up", "-C", C)
-del ENV["GATE_UI"]
-ok(rc != 0 and "GATE_UI:" in out and not os.path.exists(os.path.join(C, "compose.vars")),
-   "GATE_UI from the environment is checked before compose.vars is written", out)
+ok(rc != 0 and "GATE_UI is gone" in out and "gate watch --all" in out and not os.path.exists(os.path.join(C, "compose.vars")),
+   "old key GATE_UI refused with a hint (window removed)", out)
+with open(os.path.join(C, "agnt-snbx.conf")) as f:
+    text = f.read().replace("GATE_UI=console\n", "")
+with open(os.path.join(C, "agnt-snbx.conf"), "w") as f:
+    f.write(text)
+ok(conf(C) == before, "conf restored after the GATE_UI case")
 rc, out = run("fetch", "-C", "")
 ok(rc != 0 and "-C needs a directory" in out, "-C '' refused (no silent walk-up)", out)
 
