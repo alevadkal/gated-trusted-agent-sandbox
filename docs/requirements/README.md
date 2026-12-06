@@ -71,7 +71,7 @@ What we protect, by priority:
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
 | [layout.md](layout.md) | Composition and layout | L-1..L-3, L-6 | `[~]` L-4, L-5 |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-7..S-9 | `[~]` S-6, S-10 |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-2, M-5, M-13, M-15..M-16, M-20 | `[~]` M-3, M-4, M-6, M-7, M-12, M-14, M-18, M-19; `[ ]` M-1, M-8, M-9, M-10, M-11, M-17, M-21, M-22 |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-2..M-3, M-5, M-13, M-15..M-16, M-20 | `[~]` M-4, M-6, M-7, M-12, M-14, M-18, M-19; `[ ]` M-1, M-8, M-9, M-10, M-11, M-17, M-21, M-22 |
 | [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2..D-3, G-3, G-9..G-17, G-19 | `[~]` D-1, D-4, G-1, G-2, G-4, G-5, G-6, G-7, G-8; `[ ]` G-18 |
 | [toolchain.md](toolchain.md) | Toolchain | T-1..T-5, T-8, T-10 | `[~]` T-6, T-7, T-9 |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
@@ -81,7 +81,7 @@ What we protect, by priority:
 **Priorities** (user 2026-12-06; `Priority:` in the row, inherited through `After:`; work order:
 `tools/req-status.py`): 1 very high - to run a single agent in a sandbox; 2 high - needs the host.
 
-- 1 very high: D-4, M-3
+- 1 very high: D-4
 - 2 high: D-9, G-2, G-6, G-8, L-5, M-12, M-14, M-18, N-2, N-8, A-3, G-4, N-3, O-1, O-4 (via After), D-10, P-6, S-1, S-6, S-10, T-9, X-11, X-14, X-15, X-9
 
 **Open requirements** (ID, what it is, what is left; dependency order and graph:
@@ -127,7 +127,6 @@ What we protect, by priority:
 - `[~]` **S-6** iptables in the netguard netns, only the filter table (the n ([network.md](network.md)). Left: the row's `[to verify]` on the iptables backend next to netavark; probes of 100.64/10, 169.254/16, 224/4, 240/4; behaviour of the probed ranges verified by the N-8 run. Priority: 2.
 - `[~]` **S-10** "Host ip:port" exceptions -- a list in the netguard config, ([network.md](network.md)). Left: one live test: `ALLOW_HOST` opens only the given ip:port. After: S-6. Priority: 2.
 - `[ ]` **M-1** Terms ([sandboxes.md](sandboxes.md)). Left: terms used consistently in code and docs once the M-17 rewrites are done. After: M-17, M-21.
-- `[~]` **M-3** The engine is developed in an ordinary sandbox ([sandboxes.md](sandboxes.md)). Left: review 2026-12-06 (M-22): the engine-`REPO` `fetch` warning is not tested and compares only with this engine path. Priority: 1.
 - `[~]` **M-4** Sandbox directory, created by a script ([sandboxes.md](sandboxes.md)). Left: `RECIPE`/`--recipe` (M-21, M-8..M-10). (`GATE_UI` removed 2026-12-06, G-17: refused with a hint.). After: M-21, M-10.
 - `[~]` **M-6** Registry ([sandboxes.md](sandboxes.md)). Left: review 2026-12-06 (M-22): `rm` drops the entry even when removal failed (C3); refusals without what-to-do, silent EOF at the re-point prompt (C8).
 - `[~]` **M-7** git-style CLI ([sandboxes.md](sandboxes.md)). Left: the environment/recipe column of `list` (M-21). `gate watch --all` done 2026-12-06 (G-16: no sandbox directory needed). After: M-4.
@@ -143,7 +142,7 @@ What we protect, by priority:
 - `[ ]` **M-21** Terms and structure cleanup ([sandboxes.md](sandboxes.md)). Left: rename in requirements and code; split `sandbox.sh` when step 4 lands.
 - `[ ]` **M-22** Findings of the reviews 2026-12-06 ([sandboxes.md](sandboxes.md)). Left: C3 (entry kept on failure), C10, S9, C8, C5/C11, C12, S10, S11; live checks.
 - `[~]` **D-1** A single user dev (uid/gid 1000) for agents and VS Code. sud ([sudo-gate.md](sudo-gate.md)). Left: add checks for NOSETENV/empty env_keep (`sudo -l`) and a locked root password; setuid part already in `check`.
-- `[~]` **D-4** Agent login inside the container, stored in agnt-snbx-NAME-h ([sudo-gate.md](sudo-gate.md)). Left: OpenCode V2 XDG paths under `/home/dev`; a real Claude/OpenCode login surviving a rebuild (home volume survival verified by the N-8 run). Priority: 1.
+- `[~]` **D-4** Agent login inside the container, stored in agnt-snbx-NAME-h ([sudo-gate.md](sudo-gate.md)). Left: a real Claude/OpenCode login surviving `agnt-snbx up` (the user's login in a working sandbox; home volume survival verified by the N-8 run). Priority: 1.
 - `[~]` **G-1** The control point is a sudo approval plugin ([sudo-gate.md](sudo-gate.md)). Left: checks: caller's PYTHONPATH/PYTHONHOME ignored, `sudoedit` denied, `sudo -l`/`-v` do not reach the plugin; drop the pam_exec fallback text.
 - `[~]` **G-2** Data for the decision: argv, basename(argv[0]) (exactly sudo ([sudo-gate.md](sudo-gate.md)). Left: a live look at a real chain in the console (`gate show`); `_chain` and sudoedit denial verified offline by `tests/test-gate-plugin-rules.py`. After: M-20. Priority: 2.
 - `[~]` **G-4** The gate plugin (lists, limits, timeouts - constants at the ([sudo-gate.md](sudo-gate.md)). Left: live N-4 run on the rebuilt image showing plugin/sudoers/sudo.conf/managed settings unmodified; decide on the PAM config hash. After: N-8. Priority: 2.
