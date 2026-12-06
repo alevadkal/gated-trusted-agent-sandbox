@@ -25,8 +25,166 @@ FORBIDDEN = (
     "taskset unshare nsenter runuser su sudo sudoedit strace ltrace gdb lldb busybox "
     # run arbitrary files/commands or are interactive (= root shell):
     "make gmake cmake ninja meson npm* npx* pip* vi vim view less more man find "
-    "perf valgrind git"
+    "perf valgrind git "
+    # terminal multiplexers: `sudo tmux` = a root shell in a new window (G-20)
+    "tmux screen"
 ).split()
+
+
+# --- G-20: programs that run another command through one of their options ----------------
+# Checked on the arguments (run_argv[1:] and the submitted argv[2:]). Conservative: a form the
+# program might read as the option is denied (abbreviated GNU long options, short-option clusters).
+# Not a complete list either (G-3): the human is the last line.
+
+def _long_hit(arg, names, single_dash=False, exact=()):
+    """arg is a long option (--name or --name=value) naming one of names or an abbreviation of
+    one (getopt_long/argp accept unambiguous prefixes; at least 3 chars to not hit everything).
+    exact: harmless options of the program that are also a prefix of a bad one (an exact
+    match wins in getopt_long/argp)."""
+    if arg.startswith("--"):
+        body = arg[2:]
+    elif single_dash and arg.startswith("-") and len(arg) > 2:
+        body = arg[1:]               # popt (rpm) may take a long option after a single dash
+    else:
+        return None
+    key = body.split("=", 1)[0].lower()
+    if key in exact:
+        return None
+    for n in names:
+        if key == n or (len(key) >= 3 and n.startswith(key)):
+            return n
+    return None
+
+
+def _short_hit(arg, bad, takes_value):
+    """Short-option cluster '-abc': a letter in bad before any letter that takes a value
+    (the rest of the cluster is then that value)."""
+    if not arg.startswith("-") or arg.startswith("--") or len(arg) < 2:
+        return None
+    for c in arg[1:]:
+        if c in bad:
+            return c
+        if c in takes_value or not (c.isalnum() or c == "@"):
+            return None      # the rest is a value; a non-letter is no option (getopt errors out)
+    return None
+
+
+def _options(args):
+    """Arguments up to a bare `--` (after it everything is an operand)."""
+    out = []
+    for a in args:
+        if a == "--":
+            break
+        out.append(a)
+    return out
+
+
+def _exec_rsync(args):
+    # -e/--rsh COMMAND: the remote shell is run as root
+    for a in _options(args):
+        if _long_hit(a, ("rsh",)) or _short_hit(a, "e", "BfTM@"):
+            return "rsync -e/--rsh"
+    return None
+
+
+SSH_BAD_OPTS = ("proxycommand", "proxyusefdpass", "localcommand", "knownhostscommand",
+                "pkcs11provider", "securitykeyprovider")
+SSH_TAKES_VALUE = "bceilmopBDEFIJLOPQRSwW"   # from the ssh getopt string
+
+
+def _ssh_bad_value(value):
+    key = value.strip().replace("=", " ").replace("\t", " ").split(" ", 1)[0].lower()
+    return key in SSH_BAD_OPTS
+
+
+def _exec_ssh(args):
+    # -o ProxyCommand=.. (any case; -oX, -o X, -o 'X Y', inside a cluster like -vo X)
+    # ssh also parses options after the host, so all arguments are scanned.
+    args = _options(args)
+    for i, a in enumerate(args):
+        if not a.startswith("-") or a.startswith("--"):
+            continue
+        cluster = a[1:]
+        for j, c in enumerate(cluster):
+            if c in SSH_TAKES_VALUE:
+                value = cluster[j + 1:] or (args[i + 1] if i + 1 < len(args) else "")
+                if c == "o" and _ssh_bad_value(value):
+                    return "ssh -o " + value.strip().split("=", 1)[0].split(" ", 1)[0]
+                if c == "I":
+                    return "ssh -I (PKCS#11 library)"
+                break
+    return None
+
+
+def _exec_cc(args):
+    # -wrapper PROG: every compiler stage runs through PROG; -B DIR / -fplugin= / -specs= load
+    # programs, plugins or specs (which can run commands); @FILE reads more options from a file.
+    for a in args:
+        if a in ("-wrapper", "--wrapper") or a.startswith(("-wrapper=", "--wrapper=")):
+            return "gcc -wrapper"
+        if a.startswith(("-B", "-fplugin", "-specs", "--specs")):
+            return "gcc " + a.split("=", 1)[0][:8]
+        if a.startswith("@"):
+            return "gcc @file (options from a file)"
+    return None
+
+
+RPM_BAD_LONG = ("eval", "pipe", "define", "macros", "rcfile", "load")
+
+
+def _exec_rpm(args):
+    # --eval/-E EXPR: macros expand %(shell) and %{lua:}; --define/-D, --macros, --rcfile and
+    # --load can redefine macros rpm expands itself; --pipe CMD runs CMD through the shell.
+    for a in _options(args):
+        hit = _long_hit(a, RPM_BAD_LONG, single_dash=True)
+        if hit:
+            return "rpm --" + hit
+        c = _short_hit(a, "ED", "")
+        if c:
+            return "rpm -" + c
+    return None
+
+
+TAR_BAD_LONG = ("to-command", "use-compress-program", "checkpoint-action", "info-script",
+                "new-volume-script", "rsh-command", "rmt-command")
+TAR_TAKES_VALUE = "bCfFgHIKLNTVX"
+
+
+def _exec_tar(args):
+    # --to-command, -I/--use-compress-program, --checkpoint-action=exec=, -F/--info-script,
+    # --rsh-command/--rmt-command: all run a command.
+    opts = _options(args)
+    for i, a in enumerate(opts):
+        hit = _long_hit(a, TAR_BAD_LONG, exact=("checkpoint",))
+        if hit:
+            return "tar --" + hit
+        if i == 0 and a and not a.startswith("-"):
+            # traditional form `tar xIf a.tar gzip`: the first argument is all option letters
+            a = "-" + a
+        c = _short_hit(a, "IF", TAR_TAKES_VALUE)
+        if c:
+            return "tar -" + c
+    return None
+
+
+def _cc_name(name):
+    return (name in ("cc", "c++", "gcc", "g++") or name.startswith(("gcc-", "g++-"))
+            or name.endswith(("-gcc", "-g++", "-cc", "-c++")) or "-gcc-" in name or "-g++-" in name)
+
+
+def _exec_option(name, args):
+    """None, or a short description of the option that runs another command (G-20)."""
+    if name == "rsync":
+        return _exec_rsync(args)
+    if name == "ssh":
+        return _exec_ssh(args)
+    if _cc_name(name):
+        return _exec_cc(args)
+    if name == "rpm":
+        return _exec_rpm(args)
+    if name in ("tar", "gtar", "bsdtar"):
+        return _exec_tar(args)
+    return None
 
 
 def _forbidden(name):
@@ -172,10 +330,17 @@ class SudoGate(sudo.Plugin):
         if real != command:
             # sudo executes command, not realpath: a symlink/`..` could be swapped after approval.
             raise Reject("symlink-path", f"use the real path to the command: {real}")
-        for name in {os.path.basename(command), os.path.basename(real),
-                     os.path.basename(run_argv[0]) if run_argv else ""}:
+        names = {os.path.basename(command), os.path.basename(real),
+                 os.path.basename(run_argv[0]) if run_argv else ""}
+        for name in names:
             if _forbidden(name):
                 raise Reject("interpreter", f"shells, interpreters and wrappers under sudo are not allowed: {name}")
+        # G-20: options that make the program run another command (as root)
+        for name in names:
+            for args in (list(run_argv[1:]), list(argv[2:])):
+                hit = _exec_option(name, args)
+                if hit:
+                    raise Reject("exec-option", f"options that run another command are not allowed under sudo: {hit}")
         path = real
         while True:
             if _writable_by_nonroot(path):
