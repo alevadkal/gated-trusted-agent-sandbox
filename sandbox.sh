@@ -359,7 +359,7 @@ cmd_fetch() {
     return "$F_RC"
 }
 
-# D-7: agent run TOPIC TASK - the host agent (or you) gives TASK to the sandbox's agent (AGENT in
+# D-7: agent run [--model M] TOPIC TASK - the host agent (or you) gives TASK to the sandbox's agent (AGENT in
 # agnt-snbx.conf: claude, default, or opencode; D-12). It works in the worktree /work/trees/TOPIC on
 # branch agent/TOPIC (new: from host/<REPO's current branch>; existing: claude continues the
 # conversation with -c, opencode starts a new session). TASK goes as one argv word, never
@@ -367,9 +367,11 @@ cmd_fetch() {
 # ASCII), the terminal gets only the exit code, the file name and the number of commits; the
 # code comes back only as a branch via fetch. Fixed container and user (dev), so the host
 # agent's hook may allow exactly this command (H-5), never a bare `podman exec`.
+# --model M (user 2026-12-06): `claude --model M` for small tasks on a cheaper model; M is an alias
+# (sonnet, haiku, opus) or a full id, checked strictly; claude only (opencode names models differently).
 # shellcheck disable=SC2016  # expanded by bash in the container, from its arguments
 AGENT_SCRIPT='set -eu
-work=$1 agent=$2 topic=$3 base=$4 task=$5
+work=$1 agent=$2 topic=$3 base=$4 task=$5 model=${6:-}
 main=$work/main tree=$work/trees/$topic
 mkdir -p "$work/trees"
 exec 9>"$work/trees/.$topic.lock"
@@ -389,17 +391,31 @@ msg="$pre
 
 Task: $task"
 case $agent in
-    claude) claude $cont -p "$msg" ;;
-    opencode) opencode run --auto "$msg" ;;    # a new session per run: its -c is not per topic
+    claude) claude ${model:+--model "$model"} $cont -p "$msg" ;;
+    opencode) [ -z "$model" ] || { echo "--model: claude only" >&2; exit 2; }
+        opencode run --auto "$msg" ;;    # a new session per run: its -c is not per topic
     *) echo "unknown agent $agent" >&2; exit 2 ;;
 esac
 echo
 echo "commits: $(git rev-list --count "$base..agent/$topic")"'
 cmd_agent() {
-    [[ "${1:-}" == run && $# -eq 3 && -n "$3" ]] || die "usage: agent run TOPIC TASK (TOPIC: [a-z0-9-], TASK: one argument)"
-    local topic=$2 task=$3 base out rc
+    local usage="usage: agent run [--model M] TOPIC TASK (M: e.g. sonnet, haiku, claude-sonnet-5-5; TOPIC: [a-z0-9-], TASK: one argument)"
+    [[ "${1:-}" == run ]] || die "$usage"
+    shift
+    local model=
+    if [[ "${1:-}" == --model ]]; then
+        [[ $# -ge 2 ]] || die "$usage"
+        model=$2
+        shift 2
+        [[ "$model" =~ ^[a-z0-9][a-z0-9.-]{0,63}$ ]] \
+            || die "--model: a-z, 0-9, . and -, up to 64 characters (an alias like sonnet, haiku, opus or a full id like claude-sonnet-5-5)"
+    fi
+    [[ $# -eq 2 && -n "$2" ]] || die "$usage"
+    local topic=$1 task=$2 base out rc
     [[ "$topic" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] || die "TOPIC: a-z, 0-9 and -, up to 40 characters"
     select_repo
+    [[ -z "$model" || "${AGENT:-claude}" == claude ]] \
+        || die "--model works only with AGENT=claude (this sandbox: AGENT=$AGENT); run without --model"
     running "$DEV" || die "$DEV is not running: agnt-snbx up"
     base=host/$(git -C "$REPO" symbolic-ref --short HEAD) || die "REPO $REPO: no current branch"
     # preconditions checked here, so their messages are ours (the agent's output goes to a file)
@@ -408,9 +424,9 @@ cmd_agent() {
         || die "no branch $base in /work/main: agnt-snbx push"
     out=$SBX/sandbox-out/agent-$topic-$(date +%Y%m%d-%H%M%S).txt
     mkdir -p "$SBX/sandbox-out"
-    echo "agent $topic: ${AGENT:-claude} in $DEV (base $base) ..."
+    echo "agent $topic: ${AGENT:-claude}${model:+ (model $model)} in $DEV (base $base) ..."
     rc=0
-    podman exec -i -u dev -w /work "$DEV" bash -c "$AGENT_SCRIPT" agent /work "${AGENT:-claude}" "$topic" "$base" "$task" </dev/null 2>&1 \
+    podman exec -i -u dev -w /work "$DEV" bash -c "$AGENT_SCRIPT" agent /work "${AGENT:-claude}" "$topic" "$base" "$task" "$model" </dev/null 2>&1 \
         | head -c 1000000 | LC_ALL=C tr -c '\n -~' '?' > "$out" || rc=$?
     # the last line is ours (commits: N); everything else is the agent's text
     local commits
@@ -1033,7 +1049,7 @@ usage: agnt-snbx SUBCOMMAND [args] [-C DIR]   (DIR: sandbox directory; default: 
   sandboxes:   new DIR --name NAME [--repo PATH] | list | rm [NAME]
   a sandbox:   up [headless|display] | down | shell [--plain] | root | code | check
                init | push [branch] | fetch | pull-files [--all] <path> | put-files [--force] <dir> [name]
-               agent run TOPIC TASK   (Claude Code in /work/trees/TOPIC, branch agent/TOPIC; D-7)
+               agent run [--model M] TOPIC TASK   (Claude Code in /work/trees/TOPIC, branch agent/TOPIC; D-7)
                freeze | thaw | reset [--all]
                gate [list | show N [--json] | allow N CODE | deny|stop N | watch [--all]]
   engine-wide: task {up|down|shell|check|reset [--all]} | pull-files --task [--all] <path>

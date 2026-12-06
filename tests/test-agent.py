@@ -108,6 +108,24 @@ for bad in (["agent", "run", "Bad", "x"], ["agent", "run", "t1"], ["agent", "run
     rc, out = run(SH, *bad, "-C", SB)
     ok(rc != 0 and "usage" in out or "TOPIC" in out, f"refused: {bad}", out)
 
+# --model M (user 2026-12-06): `claude --model M`, no flag without it, M checked strictly
+for m in ("haiku", "claude-sonnet-5-5"):
+    rc, out = run(SH, "agent", "run", "--model", m, "m1", "small", "-C", SB)
+    args = open(LOG).read().splitlines()
+    ok(rc == 0 and args[-1].startswith("ARGS: [--model] [%s] [" % m) and args[-1].endswith("Task: small]")
+       and "model %s" % m in out, "--model %s: claude --model %s ..." % (m, m), out + str(args))
+ok(args[-1].startswith("ARGS: [--model] [claude-sonnet-5-5] [-c] [-p] ["), "--model with a continued topic (-c)", str(args))
+ok(all("--model" not in a for a in open(LOG).read().splitlines()[:3]), "no --model flag when absent")
+n = len(open(LOG).read().splitlines())
+for bad in (["Sonnet"], ["a b"], ["-p"], [""], ["x;id"], ["a" * 65], ["x/y"], [".x"]):
+    rc, out = run(SH, "agent", "run", "--model", *bad, "m1", "x", "-C", SB)
+    ok(rc != 0 and "--model" in out and "sonnet" in out, "invalid model refused with a hint: %r" % bad, out)
+for bad in (["agent", "run", "--model"], ["agent", "run", "--model", "haiku"], ["agent", "run", "--model", "haiku", "m1"],
+            ["agent", "run", "--model", "haiku", "m1", "x", "y"], ["agent", "run", "m1", "x", "--model"]):
+    rc, out = run(SH, *bad, "-C", SB)
+    ok(rc != 0 and "usage" in out and "--model M" in out, f"refused: {bad}", out)
+ok(len(open(LOG).read().splitlines()) == n, "refused runs never start claude")
+
 # D-12: AGENT=opencode in agnt-snbx.conf -> opencode run --auto, a new session every run
 CONFP = os.path.join(SB, "agnt-snbx.conf")
 base_conf = open(CONFP).read()
@@ -118,6 +136,9 @@ for i in (1, 2):
     ok(rc == 0 and len(oargs) == i and oargs[-1].startswith("ARGS: [run] [--auto] [")
        and oargs[-1].endswith("Task: task %d]" % i) and "opencode in" in out and ("commits %d" % i) in out,
        "AGENT=opencode: run %d is `opencode run --auto MSG` (no -c)" % i, out + str(oargs))
+rc, out = run(SH, "agent", "run", "--model", "sonnet", "oc", "x", "-C", SB)
+oargs = open(OLOG).read().splitlines()
+ok(rc != 0 and "AGENT=claude" in out and len(oargs) == 2, "AGENT=opencode with --model: refused, opencode not started", out)
 open(CONFP, "w").write(base_conf.replace("AGENT=claude", "AGENT=gpt"))
 rc, out = run(SH, "agent", "run", "oc", "x", "-C", SB)
 ok(rc != 0 and "claude or opencode" in out, "AGENT=gpt: refused with the allowed values", out)
