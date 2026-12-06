@@ -161,7 +161,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
 | [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4e, M-4d, M-6b, M-14b, M-19c, M-19d, M-2..M-7, M-12..M-20, M-22 | `[ ]` M-6c, M-8, M-12b, M-17b, M-18b, M-21; `[-]` M-1, M-4b, M-7b, M-9, M-10, M-11, M-19b |
-| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-5b, G-6b, G-7b, G-1..G-17, G-19, G-21 | `[~]` G-20; `[ ]` D-1b, G-1b, G-2b, G-4b; `[-]` G-18 |
+| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-5b, G-6b, G-7b, G-1..G-17, G-19..G-21 | `[ ]` D-1b, G-1b, G-2b, G-4b; `[-]` G-18 |
 | [toolchain.md](toolchain.md) | Toolchain | T-7b, T-1..T-10 | `[ ]` T-6b, T-7c, T-9b |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |
@@ -223,7 +223,6 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **G-1b** Checks of the gate plugin's environment and entry points ([sudo-gate.md](sudo-gate.md)). Left: checks: caller's PYTHONPATH/PYTHONHOME ignored, `sudo -l`/`-v` do not reach the plugin; drop the pam_exec fallback text.
 - `[ ]` **G-2b** A real parent chain in `gate show`, live ([sudo-gate.md](sudo-gate.md)). Left: a live look at a real chain in the console (`gate show`). Priority: 2.
 - `[ ]` **G-4b** N-4 on a rebuilt image; the PAM config hash ([sudo-gate.md](sudo-gate.md)). Left: live N-4 run on the rebuilt image showing plugin/sudoers/sudo.conf/managed settings unmodified; decide on the PAM config hash. After: N-8b. Priority: 2.
-- `[~]` **G-20** Root-capable programs in the image are auto-denied ([sudo-gate.md](sudo-gate.md)). Left: the code fix for (a) and (b) by a code agent; then all offline tests pass.
 - `[ ]` **T-6b** Shader-language extension for VS Code ([toolchain.md](toolchain.md)). Left: add a shader-language extension to the attached config (choose the extension ID).
 - `[ ]` **T-7c** Two interactive agents in tmux windows ([toolchain.md](toolchain.md)). Left: one recorded run of two agents started by hand in parallel worktrees and tmux windows (not `agent run`). After: T-7b, L-4b.
 - `[ ]` **T-9b** Build cache under Podman: reset command and timing ([toolchain.md](toolchain.md)). Left: the command to reset the buildah cache mounts (to verify); rebuild timing under Podman. After: N-8b. Priority: 2.
