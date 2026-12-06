@@ -55,7 +55,15 @@ OpenCode in different sandboxes, D-10).
   before it runs on the host. Root inside a rootless container gives nothing on the host, so in
   this mode `sudo` inside is free: **no gate**.
 - **Strict mode** - foreign code or untrusted sources (`sandbox-task`, a foreign repo, untrusted
-  mode): everything as above plus the gate, the integrity checks (N-4) and the extra pull checks.
+  mode): everything as above plus the gate and the integrity checks (N-4). Why the gate, although
+  root inside does not reach the host (user 2026-12-06, after review 2 F4): (1) the integrity of
+  the agent's own guardrails and of the checks inside (managed settings, hints, `check`, git) -
+  foreign code with free root could rewrite them unseen; (2) a log of what the agent needed and
+  why: a one-off need is approved at once (no image rebuild), a recurring one goes into the image;
+  (3) a smaller kernel attack surface (root in the user namespace reaches more kernel interfaces).
+  Kernel exploits stay outside the threat model: the gate only reduces that surface, it is not
+  counted on. The gate does not protect the host: what reaches the host (returned code, git,
+  files) the agent controls without root too.
 - **The internet** (user 2026-12-06: "the paranoia is understood, but only partly"): it cannot be
   switched off - the agent reaches its model over it. Its two risks are code leaving (nothing to
   lose: this repo is public; a closed project should get a strict sandbox) and an injection from a
