@@ -11,6 +11,8 @@ go back to the requirement rather than silently working around it.
 
 ## 0. Goal, threat model, principles
 
+Diagrams of the components, boundaries and the delegation cycle: [../architecture.md](../architecture.md) (a summary; these requirements are the source of truth).
+
 Agents (Claude Code in `bypassPermissions`, OpenCode in the sandbox autonomous mode, and any others
 they install for themselves) work inside the container almost without restrictions on C/C++/graphics/games.
 Security restrictions are enforced by the boundaries of the container/network/display/sudo gate and by root-owned

@@ -14,6 +14,8 @@ this repo (`agnt-snbx.conf` there); the project code, if any, is a separate repo
 
 ## How it works (in brief)
 
+Diagrams (components, trust boundaries, the delegation cycle): [docs/architecture.md](docs/architecture.md).
+
 - Agents work in the sandbox's dev container `agnt-snbx-NAME-dev` (`NAME` in `agnt-snbx.conf`, M-5) with a **copy** of the project repo (`/work/main`).
   The original on the host is not mounted. Only you push outward, from the host.
 - Network: the internet is open, the host and the local network are closed (container `agnt-snbx-netguard`).
