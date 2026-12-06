@@ -3,6 +3,10 @@
 # One fnmatch pattern per line, matched against every path component.
 # .git/config core.fsmonitor runs on any `git status`; CLAUDE.md etc. go into an agent's context;
 # agnt-snbx.conf/compose.vars would look like a sandbox directory.
+# HEAD: git takes any directory with HEAD, objects/, refs/ (under any name) for a repository and
+# reads its config (core.fsmonitor, core.pager, ...); without HEAD no pulled directory is one
+# (cold review 2026-12-06 of the S1 fix).
+HEAD
 .git
 .gitmodules
 .github
@@ -19,5 +23,14 @@ GEMINI.md
 .opencode
 .cursor
 .cursorrules
+.gemini
+.windsurf
+.clinerules
+.roo
+.continue
+.kiro
+.amazonq
+mise.toml
+.mise.toml
 agnt-snbx.conf
 compose.vars

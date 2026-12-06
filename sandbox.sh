@@ -34,7 +34,7 @@ conf_hint() {
         DNS_SERVER) echo "an IPv4 address" ;;
         ALLOW_HOST) echo "ip:port, space separated" ;;
         VNC_WEB_PORT) echo "a port 1024..65535" ;;
-        *) echo "a number" ;;
+        *) echo "a number 1..999999999" ;;
     esac
 }
 conf_value_ok() {      # conf_value_ok KEY VALUE; empty = the default
@@ -48,7 +48,7 @@ conf_value_ok() {      # conf_value_ok KEY VALUE; empty = the default
         DNS_SERVER) [[ "$v" =~ ^$IP4$ ]] ;;
         ALLOW_HOST) [[ "$v" =~ ^$IP4:[0-9]{1,5}( $IP4:[0-9]{1,5})*$ ]] ;;
         VNC_WEB_PORT) [[ "$v" =~ ^[0-9]{4,5}$ ]] && (( 10#$v >= 1024 && 10#$v <= 65535 )) ;;
-        *) [[ "$v" =~ ^[0-9]{1,9}$ ]] ;;
+        *) [[ "$v" =~ ^[1-9][0-9]{0,8}$ ]] ;;    # 0 would mean "no limit" for compose
     esac
 }
 # read_conf FILE KEYS: sets the keys found in FILE (the others are unset); dies on anything else.
@@ -62,6 +62,7 @@ read_conf() {
         [[ "$line" =~ ^[[:space:]]*(#.*)?$ ]] && continue
         [[ "$line" =~ ^([A-Z_][A-Z0-9_]*)=(.*)$ ]] || die "$file:$n: not KEY=value (the file is data, not a script)"
         key=${BASH_REMATCH[1]} val=${BASH_REMATCH[2]}
+        [[ "$val" == [\"\']* ]] && die "$file:$n: $key: no quotes, KEY=value as is (also for lists: ALLOW_HOST=1.2.3.4:80 5.6.7.8:443)"
         [[ "$key" == GAME_REPO ]] && die "$file:$n: the key GAME_REPO is now REPO (M-4), rename it"
         [[ "$keys" == *" $key "* ]] || die "$file:$n: unknown key $key (known:$keys)"
         [[ "$seen" != *" $key "* ]] || die "$file:$n: $key is set twice"
@@ -77,7 +78,7 @@ read_conf() {
 # walking up from the current directory.
 ARGS=() SBX_ARG='' SBX_HOW=walk
 if [[ "${1:-}" == -C ]]; then           # git order: agnt-snbx -C DIR SUBCOMMAND (C9)
-    (( $# >= 2 )) || die "-C needs a directory"
+    (( $# >= 2 )) && [[ -n "$2" ]] || die "-C needs a directory"
     SBX_ARG=$2; shift 2
 fi
 CMD=${1:-}; (( $# )) && shift
@@ -85,6 +86,7 @@ while (( $# )); do
     if [[ "$1" == -C ]]; then
         (( $# >= 2 )) || die "-C needs a directory"
         [[ -z "$SBX_ARG" ]] || die "-C given twice"
+        [[ -n "$2" ]] || die "-C needs a directory"
         SBX_ARG=$2; shift 2
     else
         ARGS+=("$1"); shift
@@ -190,13 +192,16 @@ set_conf() {
             if [[ "$line" == "$key="* ]]; then echo "$key=$val"; found=1; else printf '%s\n' "$line"; fi
         done < "$CONF"
         (( found )) || echo "$key=$val"
-    } > "$CONF.tmp" && mv "$CONF.tmp" "$CONF"
+    } > "$CONF.tmp"
+    cat "$CONF.tmp" > "$CONF"         # in place: keeps the mode and a symlinked conf
+    rm -f -- "$CONF.tmp"
 }
 
 # Settings of the sandbox: read by need_name (read_conf); here the environment overrides and REPO.
 load_env() {
     [[ -n "$ENV_REPO" ]] && REPO=$ENV_REPO
     [[ -n "$ENV_GATE_UI" ]] && GATE_UI=$ENV_GATE_UI
+    conf_value_ok GATE_UI "${GATE_UI:-}" || die "GATE_UI: $(conf_hint GATE_UI)"
     PROFILE=${PROFILE:-headless}
     if [[ -n "${REPO:-}" ]]; then
         REPO=$(cd "$REPO" 2>/dev/null && pwd -P) || die "REPO in $CONF: no such directory"
@@ -302,11 +307,13 @@ cmd_pull_files() {
     [[ "${1:-}" == --all ]] && { all=1; shift; }
     local path=${1:-}
     [[ -n "$path" && $# -eq 1 ]] || die "usage: pull-files [--task] [--all] <path inside /work>"
+    while [[ "$path" == */ ]]; do path=${path%/}; done   # foo/ would copy the contents into sandbox-out/
     [[ "$path" =~ ^[A-Za-z0-9._/@+-]+$ ]] || die "invalid characters in path"
     [[ "$path" != /* && "/$path/" != */../* ]] || die "path must be relative and without .."
     if [[ -z "$all" ]]; then
         IFS=/ read -ra comps <<< "$path"
         while IFS= read -r pat; do
+            pat=${pat//[[:space:]]/}       # like sandbox-task: no blanks, no CR
             [[ -z "$pat" || "$pat" == '#'* ]] && continue
             excl+=("--exclude=$pat")
             for comp in "${comps[@]}"; do
@@ -317,6 +324,7 @@ cmd_pull_files() {
     fi
     local out=$PWD/sandbox-out          # --task: like sandbox-task pull
     [[ -n "$SBX" ]] && out=$SBX/sandbox-out
+    [[ -L "$out" || ( -e "$out" && ! -d "$out" ) ]] && die "$out is a symlink or not a directory"
     mkdir -p "$out"
     rsync -rtp --no-links --chmod=ug-s,go-w,Fa-x --blocking-io --rsh="podman exec -i -u dev" \
         "${excl[@]}" "$TARGET:/work/$path" "$out/"
@@ -554,7 +562,9 @@ other_sandboxes() {
         n=${link##*/}
         [[ "$n" == "$NAME" ]] && continue
         OTHER_IPS+=" $(podman inspect -f '{{range .NetworkSettings.Networks}}{{.IPAddress}} {{end}}' "agnt-snbx-$n-netguard" 2>/dev/null || true)"
+        # the configured port and, if it runs, the published one (a broken conf still counts)
         port=$(conf_port "$(readlink "$link")/agnt-snbx.conf") && OTHER_PORTS+=" $port"
+        OTHER_PORTS+=" $(podman port "agnt-snbx-$n-netguard" 2>/dev/null | grep -o '[0-9]*$' | paste -sd' ' || true)"
     done
     read -ra ips <<< "$OTHER_IPS"; OTHER_IPS="${ips[*]}"     # one space between
     OTHER_PORTS=$(tr ' ' '\n' <<< "$OTHER_PORTS" | sort -un | paste -sd' ')

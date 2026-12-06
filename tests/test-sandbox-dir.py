@@ -127,7 +127,8 @@ for bad, what in ((f"NAME=evil\nX=$(touch {PWN})\n", "unknown key X"),
                   (f"NAME=evil\nREPO=$(touch {PWN})\n", "bad value of REPO"),
                   (f"NAME=evil\n`touch {PWN}`\n", "not KEY=value"),
                   ("NAME=evil\nNAME=evil\n", "NAME is set twice"),
-                  ("NAME=evil\nVNC_WEB_PORT=\"6081\"\n", "bad value of VNC_WEB_PORT")):
+                  ("NAME=evil\nVNC_WEB_PORT=\"6081\"\n", "no quotes"),
+                  ("NAME=evil\nPIDS_LIMIT=0\n", "bad value of PIDS_LIMIT")):
     write_conf(U, bad)
     rc, out = run("fetch", "-C", U)
     ok(rc != 0 and what in out and "agnt-snbx.conf:2:" in out and not os.path.exists(PWN),
@@ -157,6 +158,14 @@ before = conf(C)
 rc, out = run("up", f"$(touch {PWN})", "-C", C)
 ok(rc != 0 and "unknown profile" in out and conf(C) == before and not os.path.exists(os.path.join(C, "compose.vars"))
    and not os.path.exists(PWN), "up with a bad profile writes nothing (S8/C7)", out)
+
+ENV["GATE_UI"] = 'x"y'
+rc, out = run("up", "-C", C)
+del ENV["GATE_UI"]
+ok(rc != 0 and "GATE_UI:" in out and not os.path.exists(os.path.join(C, "compose.vars")),
+   "GATE_UI from the environment is checked before compose.vars is written", out)
+rc, out = run("fetch", "-C", "")
+ok(rc != 0 and "-C needs a directory" in out, "-C '' refused (no silent walk-up)", out)
 
 C2 = os.path.join(T, "copy2")
 shutil.copytree(C, C2)
