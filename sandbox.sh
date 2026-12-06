@@ -296,7 +296,12 @@ cmd_push() {
 
 # X-5: fetch - container -> host, into refs/remotes/sandbox-NAME/*, except host/*.
 cmd_fetch() {
-    [[ -z "${1:-}" ]] || die "usage: fetch (--env was removed, M-3)"
+    local subj=0
+    case "${1:-}" in
+        "") ;;
+        --subjects) subj=1 ;;
+        *) die "usage: fetch [--subjects] (--env was removed, M-3)" ;;
+    esac
     select_repo
     ensure_remote
     # S6: branch names come from the agent: no control characters to the terminal
@@ -304,8 +309,18 @@ cmd_fetch() {
     # `.git` entries, bad names) before they enter REPO
     ggit -c transfer.fsckObjects=true fetch --no-recurse-submodules --prune "$REMOTE" \
         "+refs/heads/*:refs/remotes/$REMOTE/*" '^refs/heads/host/*' 2>&1 | LC_ALL=C tr -c '\n -~' '?'
-    # S6: commit subjects come from the agent: no control characters to the terminal
-    git -C "$REPO" branch -r --list "$REMOTE/*" -v --no-abbrev | cut -c1-120 | LC_ALL=C tr -c '\n -~' '?'
+    # Review 2 F5 (user 2026-12-06): agent text is not read automatically - by default only branch,
+    # commit and the number of new commits (the host agent runs plain `fetch`); the commit subjects
+    # (agent text) only with --subjects, for the user's review. S6: no control characters.
+    if (( subj )); then
+        git -C "$REPO" branch -r --list "$REMOTE/*" -v --no-abbrev | cut -c1-120 | LC_ALL=C tr -c '\n -~' '?'
+    else
+        git -C "$REPO" for-each-ref --format='%(refname) %(objectname:short=12)' "refs/remotes/$REMOTE/" \
+            | while read -r ref sha; do
+                echo "  ${ref#refs/remotes/} $sha new commits: $(git -C "$REPO" rev-list --count "$ref" --not --branches)"
+            done | cut -c1-160 | LC_ALL=C tr -c '\n -~' '?'
+        echo "(commit subjects are agent text: agnt-snbx fetch --subjects, or git log in your review)"
+    fi
     # Hidden/deceptive characters in files the agents changed (Trojan Source etc.), and the
     # changed files host tools run or read as instructions (X-8); check-text.py --changes.
     local ref bad=0 err=0 out rc eng=() host=0 new=0
@@ -538,7 +553,7 @@ check_install() {
     if [[ "$ROOT" != "$(readlink -f "$INSTALLED" 2>/dev/null)" ]]; then
         echo "  INFO running the engine from $ROOT, not the installed $INSTALLED"
     elif [[ -L "$INSTALLED" ]]; then
-        echo "  OK   $INSTALLED is a link to the repo $ROOT (debugging: repo edits take effect at once)"
+        echo "  WARN $INSTALLED is a link to the repo $ROOT (old --link install: a checked-out branch runs on the host): ./install.sh"
     elif ! src=$(head -1 "$ROOT/.agnt-snbx-source" 2>/dev/null) || ! git -C "$src" rev-parse --git-dir >/dev/null 2>&1; then
         echo "  WARN installed engine: source repo unknown or gone (${src:-?}): ./install.sh in the engine repo"
     elif [[ "$(git -C "$src" ls-files -z | tree_sum "$src")" \

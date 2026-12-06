@@ -58,8 +58,8 @@ kept in git; it must not lie inside the engine repo or inside its `REPO`.
 
 Nothing is installed into the host system (no root): `./install.sh` copies the whole engine (the
 files tracked by git) to `~/.agnt-snbx` (the installed engine: edits and branch switches in the
-repo do not affect it until the next `./install.sh`; `./install.sh --link` links it to the repo
-instead, for debugging), links `~/.local/bin/agnt-snbx` to its `sandbox.sh`,
+repo do not affect it until the next `./install.sh`; it refuses uncommitted changes and a detached
+HEAD, so an agent branch is never installed unseen), links `~/.local/bin/agnt-snbx` to its `sandbox.sh`,
 `~/.local/bin/sandbox-task` and `~/.claude/skills/sandbox-task` into its `host/` and adds two hooks to
 `~/.claude/settings.json` (backup: `settings.json.agnt-snbx.bak`). `agnt-snbx check` warns when
 the copy differs from the repo it was made from. `./sandbox.sh` run in the repo uses the repo's
@@ -93,7 +93,7 @@ then log in again and add `mem_limit:`/`cpus:` to the `dev`/`task` services in a
 | `root` | root shell in the container **bypassing the gate** (for you only) |
 | `code` | a separate VS Code connected to the container |
 | `init` / `push [branch]` | send a branch of `REPO` to the container as `host/<branch>` |
-| `fetch` | pull agent branches into `sandbox-NAME/*` of `REPO` |
+| `fetch [--subjects]` | pull agent branches into `sandbox-NAME/*` of `REPO`; shows branch, commit and the number of new commits (commit subjects are agent text: only with `--subjects`); review with `git diff`/`git show`, never check an agent branch out |
 | `agent run TOPIC TASK` | give TASK to the sandbox's agent (`AGENT` in `agnt-snbx.conf`: `claude` or `opencode`; the host agent may do it only for `claude`, D-12): worktree `/work/trees/TOPIC`, branch `agent/TOPIC` from `host/<REPO's branch>` (again on the same TOPIC: the conversation continues); its answer goes to `sandbox-out/agent-TOPIC-*.txt` (untrusted), the terminal shows only the exit code and the number of commits; the result comes back by `fetch` (D-7) |
 | `pull-files [--task] [--all] <path>` | copy files from `/work/<path>` to `sandbox-out/` of the sandbox directory (`--task`: of the current directory); without the exec bit and, unless `--all`, without what host tools run or read as instructions (`.git`, `.claude`, `CLAUDE.md`, `.vscode`, ...: `host/task/pull-exclude`) |
 | `put-files [--task] [--force] <dir> [name]` | copy a host directory to `/work/inbox/<name>` (without symlinks and setuid) |

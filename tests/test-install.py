@@ -53,8 +53,6 @@ run("git", "-C", REPO, "add", "-A")
 run("git", "-C", REPO, "commit", "-q", "-m", "engine")
 with open(os.path.join(REPO, "untracked.txt"), "w") as f:
     f.write("not copied\n")
-with open(os.path.join(REPO, "README.md"), "a") as f:
-    f.write("uncommitted edit\n")
 
 # the old layout (before M-2: ~/.agnt-snbx/{task,sudo-gate}); running sessions call its hooks
 os.makedirs(os.path.join(INST, "task"))
@@ -70,11 +68,10 @@ ok(os.path.isfile(os.path.join(INST, "sandbox.sh")) and os.path.isfile(os.path.j
    and os.path.isfile(os.path.join(INST, "container", "check-sandbox.sh")), "the whole engine is copied, not only host/")
 ok(not os.path.exists(os.path.join(INST, ".git")) and not os.path.exists(os.path.join(INST, "untracked.txt")),
    "no .git and no untracked files in the copy")
-with open(os.path.join(INST, "README.md")) as f:
-    ok(f.read().endswith("uncommitted edit\n"), "tracked files as they are in the working tree")
+ok(os.path.isfile(os.path.join(INST, "README.md")), "tracked files are copied")
 with open(os.path.join(INST, ".agnt-snbx-source")) as f:
     src = f.read().split("\n")
-ok(src[0] == REPO and src[1].endswith("-dirty"), f"source repo and commit recorded ({src})")
+ok(src[0] == REPO and len(src[1]) >= 7 and not src[1].endswith("-dirty"), f"source repo and commit recorded ({src})")
 ok(os.readlink(os.path.join(HOME, ".local", "bin", "agnt-snbx")) == os.path.join(INST, "sandbox.sh"),
    "agnt-snbx -> the installed sandbox.sh (not the repo)")
 ok(os.readlink(os.path.join(HOME, ".local", "bin", "sandbox-task")) == os.path.join(INST, "host", "task", "sandbox-task")
@@ -166,12 +163,23 @@ ok("FAIL a gate daemon runs in normal mode" in out,
 rc, out = run(os.path.join(INST, "install.sh"))
 ok(rc != 0 and "not from" in out, "install.sh of the copy refuses to install itself", out)
 
+# review 2 F3: no --link; refuse a dirty tree and a detached HEAD
 rc, out = run(os.path.join(REPO, "install.sh"), "--link")
-ok(rc == 0 and os.readlink(INST) == REPO, "--link: ~/.agnt-snbx -> the repo", out)
+ok(rc != 0 and "--link was removed" in out, "--link is refused", out)
+shutil.rmtree(INST)
+os.symlink(REPO, INST)                        # an old --link install
 rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
-ok("is a link to the repo" in out, "check: OK link", out)
+ok("WARN" in out and "old --link install" in out, "check: an old link install is a WARN", out)
 rc, out = run(os.path.join(REPO, "install.sh"))
-ok(rc == 0 and not os.path.islink(INST) and os.path.isfile(os.path.join(INST, "sandbox.sh")), "copy replaces the link", out)
+ok(rc == 0 and not os.path.islink(INST) and os.path.isfile(os.path.join(INST, "sandbox.sh")), "copy replaces an old link", out)
+with open(os.path.join(REPO, "sandbox.sh"), "a") as f:
+    f.write("# uncommitted\n")
+rc, out = run(os.path.join(REPO, "install.sh"))
+ok(rc != 0 and "uncommitted changes" in out, "install refuses a tree with uncommitted changes", out)
+run("git", "-C", REPO, "checkout", "-q", "--", "sandbox.sh")
+run("git", "-C", REPO, "checkout", "-q", "--detach")
+rc, out = run(os.path.join(REPO, "install.sh"))
+ok(rc != 0 and "detached HEAD" in out, "install refuses a detached HEAD (a checked-out agent branch)", out)
 
 shutil.rmtree(T)
 print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")

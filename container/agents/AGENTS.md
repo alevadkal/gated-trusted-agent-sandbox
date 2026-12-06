@@ -4,7 +4,10 @@
 - `/work/main` -- copy of the game repo, `/work/trees/<agent>` -- agent worktrees. The original is on the host.
 - **Do not push/PR/publish**: the user pulls commits from the host themselves (`sandbox.sh fetch`).
   Just commit to your branch. `host/*` branches are what the user sent; do not change them.
-- **sudo** works only as `sudo <command> [arguments]` as root; each call is approved by
+- **Commit messages** end with a `Co-Authored-By:` trailer naming you (harness and model), unless
+  your harness adds one itself (the user's decision 2026-12-06: agent commits are marked).
+- **sudo**: in normal mode (`sudo -n true` works) it is free. In strict mode it works only as
+  `sudo <command> [arguments]` as root; each call is approved by
   a human on the host; while waiting, the whole container is paused. Attach a short justification
   (ASCII, up to 500 chars), it is shown to the human: `SUDO_GATE_REASON="why" sudo <command> [arguments]`.
   Rejected immediately without approval: sudo options, `VAR=` after `sudo`, shells/interpreters (`bash -c`, `python`...),

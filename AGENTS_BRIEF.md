@@ -52,6 +52,12 @@ any other agent working on this repo.
   Only into a sandbox with `AGENT=claude` (D-12): an agent of another provider (OpenCode) gets
   tasks only from the user (D-10); the hook denies it. Why the answer is untrusted although it is
   the same model: the sandbox agent reads the internet (pages, packages), a host subagent does not.
+- **Reviewing agent branches (review 2 F3/F5, user 2026-12-06)**: never check out an agent branch
+  (`sandbox-NAME/*`) in a work tree - its hooks, `.claude/` and engine code would run on the host;
+  read it with `git diff`/`git show`/`git log`, then merge into your own branch after the review.
+  Agent text (commit subjects, answers, `run` output of foreign code) is not read automatically:
+  plain `fetch` shows only branches, commits and counts; subjects and changes are read in the review.
+  `./install.sh` refuses uncommitted changes and a detached HEAD.
 - **Public repo hygiene**: no host-specific details (user names, home paths, local ports and
   services of the user's machine) and no wording that describes a particular host as vulnerable
   in docs or git history; state such facts generically.

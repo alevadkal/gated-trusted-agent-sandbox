@@ -76,6 +76,12 @@ ok("== sandbox-alpha/dirty" in out and "trojan.c:1:" in out and "!! findings abo
    "findings of check-text --changes are shown per branch", out)
 ok("== sandbox-alpha/clean" not in out, "a clean branch prints nothing", out)
 ok(all(c == "\n" or " " <= c <= "~" for c in out), "terminal output is printable ASCII (S6)", repr(out))
+ok("evil" not in out and "sandbox-alpha/dirty" in out and "new commits: 1" in out,
+   "default fetch shows no commit subjects (agent text, review 2 F5): branch, commit, new commits", out)
+rc, out2 = run(SH, "fetch", "--subjects", "-C", A)
+ok(rc == 0 and "evil ?[31m subject" in out2, "fetch --subjects shows them, filtered (S6)", out2)
+rc, out2 = run(SH, "fetch", "--bogus", "-C", A)
+ok(rc != 0 and "usage: fetch [--subjects]" in out2, "unknown fetch option refused", out2)
 ok("review it before opening" in out and "engine repo" not in out, "X-8 reminder; no engine warning for a project repo", out)
 
 # Architecture review 2026-12-06 (4): a tree with a `.git` entry (CVE-2014-9390 class) is refused.
