@@ -95,6 +95,33 @@ ok(rc != 0 and "outside REPO" in out and os.path.isdir(PRE) and not os.listdir(P
 os.rmdir(PRE)
 rc, out = run("new", os.path.join(REPO, "sbx"), "--name", "zeta", "--repo", REPO)
 ok(rc != 0 and not os.path.exists(os.path.join(REPO, "sbx")), "refused new removes a DIR it created", out)
+
+# req: M-4e
+# A refusal after mkdir -p also removes the missing parents of DIR it created (only those, only empty).
+rc, out = run("new", os.path.join(REPO, "p1", "p2", "sbx"), "--name", "zeta", "--repo", REPO)
+ok(rc != 0 and "outside REPO" in out and not os.path.exists(os.path.join(REPO, "p1")),
+   "refused new removes the parents it created", out)
+KEEP = os.path.join(REPO, "keep")             # pre-existing parent: stays, its new child goes
+os.makedirs(KEEP)
+rc, out = run("new", os.path.join(KEEP, "q1", "q2", "sbx"), "--name", "zeta", "--repo", REPO)
+ok(rc != 0 and os.path.isdir(KEEP) and not os.listdir(KEEP),
+   "refused new keeps a pre-existing parent, removes only the created ones", out)
+rc, out = run("new", os.path.join("keep", "r1", "sbx"), "--name", "zeta", "--repo", REPO, cwd=REPO)
+ok(rc != 0 and os.path.isdir(KEEP) and not os.listdir(KEEP), "same with a relative DIR", out)
+rc, out = run("new", os.path.join(KEEP, "d1", "d2", "..", "sbx"), "--name", "zeta", "--repo", REPO)
+ok(rc != 0 and os.path.isdir(KEEP) and not os.listdir(KEEP), "same with '..' in DIR", out)
+rc, out = run("new", os.path.join(REPO, "x1", "..", "keep", "sbx"), "--name", "zeta", "--repo", REPO)
+ok(rc != 0 and os.path.isdir(KEEP) and not os.listdir(KEEP) and not os.path.exists(os.path.join(REPO, "x1")),
+   "'..' back into an existing directory: the side parent goes, the existing one stays", out)
+FULL = os.path.join(REPO, "full")             # a parent that is not empty is never removed
+os.makedirs(os.path.join(FULL, "s1"))
+with open(os.path.join(FULL, "s1", "f"), "w") as f:
+    f.write("x\n")
+rc, out = run("new", os.path.join(FULL, "s1", "n1", "sbx"), "--name", "zeta", "--repo", REPO)
+ok(rc != 0 and os.path.isfile(os.path.join(FULL, "s1", "f")) and os.listdir(os.path.join(FULL, "s1")) == ["f"],
+   "refused new keeps a non-empty pre-existing parent and its files", out)
+shutil.rmtree(KEEP)
+shutil.rmtree(FULL)
 with open(os.path.join(T, "volumes"), "w") as f:
     f.write("agnt-snbx-theta-home\n")
 LV = os.path.join(T, "sb", "lv")

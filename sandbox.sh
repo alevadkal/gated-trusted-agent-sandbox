@@ -939,10 +939,9 @@ cmd_new() {
     if [[ -L "$REG/$NAME" ]]; then
         die "sandbox '$NAME' already exists: $(readlink "$REG/$NAME"). Pick another name, or remove it first: agnt-snbx rm $NAME (all sandboxes: agnt-snbx list)"
     fi
-    local existed=0 v
+    local v
     if [[ -e "$dir" ]]; then
         [[ -d "$dir" && -z "$(ls -A "$dir")" ]] || die "$dir exists and is not an empty directory"
-        existed=1
     fi
     # M-4c: volumes of an earlier sandbox with this NAME would be reused silently (old logins, files)
     for v in "$VOL_WORK" "$VOL_HOME"; do
@@ -955,10 +954,32 @@ cmd_new() {
             || die "--repo: not a git repo"
         conf_value_ok REPO "$repo" || die "--repo: $(conf_hint REPO)"
     fi
-    mkdir -p "$dir/sandbox-out"
+    # M-4c/M-4e: on refusal remove only what 'new' created: sandbox-out, DIR if it did not exist
+    # before, and the missing parents of DIR that 'mkdir -p' created (each only if empty).
+    # created: every prefix of DIR/sandbox-out that is missing now, resolved the way mkdir -p will
+    # create it (realpath -m; also covers '..' in DIR); a path that exists now is never listed.
+    local created=() rest=$dir/sandbox-out p='' c r
+    [[ "$rest" == /* ]] && p=/
+    while [[ -n "$rest" ]]; do
+        c=${rest%%/*}
+        [[ "$rest" == */* ]] && rest=${rest#*/} || rest=''
+        [[ -n "$c" ]] || continue
+        p=${p:+${p%/}/}$c
+        r=$(realpath -m -- "$p") || die "cannot resolve $p"
+        [[ -e "$r" || -L "$r" ]] || created+=("$r")
+    done
+    undo_new() {   # deepest first; repeat while something was removed ('..' can reorder depths)
+        local i again=1
+        while (( again )); do
+            again=0
+            for (( i = ${#created[@]} - 1; i >= 0; i-- )); do
+                [[ -d "${created[i]}" && ! -L "${created[i]}" ]] && rmdir -- "${created[i]}" 2>/dev/null && again=1
+            done
+        done
+        return 0
+    }
+    mkdir -p "$dir/sandbox-out" || { undo_new; die "cannot create $dir/sandbox-out"; }
     SBX=$(cd "$dir" && pwd -P)
-    # M-4c: on refusal remove only what 'new' created (DIR itself only if it did not exist before)
-    undo_new() { rmdir "$SBX/sandbox-out" 2>/dev/null; (( existed )) || rmdir "$SBX" 2>/dev/null || true; }
     in_engine "$SBX" && { undo_new; die "the sandbox directory must be outside the engine (repo or installed copy)"; }
     if [[ -n "$repo" ]]; then
         inside "$SBX" "$repo" && { undo_new; die "the sandbox directory must be outside REPO $repo (M-4)"; }
