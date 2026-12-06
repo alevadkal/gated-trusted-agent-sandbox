@@ -119,6 +119,12 @@ run("git", "-C", ENG, "rm", "-q", "host/sudo-gate/agnt-snbx-sudo-gate")
 run("git", "-C", ENG, "commit", "-q", "-m", "agent deleted it")
 rc, out = run(SH, "fetch", "-C", B)
 ok(rc == 0 and "!! engine repo" in out, "engine repo with a branch that deleted the marker checked out: still warned", out)
+# nothing new (every fetched branch already merged into a local branch): no engine warning
+for i, r in enumerate(run("git", "-C", ENG, "for-each-ref", "--format=%(refname)", "refs/remotes/sandbox-beta/")[1].split()):
+    run("git", "-C", ENG, "branch", "-f", "merged%d" % i, r)
+rc, out = run(SH, "fetch", "-C", B)
+ok(rc == 0 and "!! engine repo" not in out and "no new commits from the agents" in out,
+   "engine repo, no new commits: no engine warning, says nothing new", out)
 ok(os.path.isfile(os.path.join(ROOT, "host", "sudo-gate", "agnt-snbx-sudo-gate")),
    "the marker file exists in this engine (a rename must update engine_repo in sandbox.sh)")
 

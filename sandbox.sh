@@ -308,9 +308,11 @@ cmd_fetch() {
     git -C "$REPO" branch -r --list "$REMOTE/*" -v --no-abbrev | cut -c1-120 | LC_ALL=C tr -c '\n -~' '?'
     # Hidden/deceptive characters in files the agents changed (Trojan Source etc.), and the
     # changed files host tools run or read as instructions (X-8); check-text.py --changes.
-    local ref bad=0 err=0 out rc eng=() host=0
+    local ref bad=0 err=0 out rc eng=() host=0 new=0
     engine_repo "$REPO" && eng=(--engine)     # M-3, architecture review 2026-12-06 item 1
     for ref in $(git -C "$REPO" for-each-ref --format='%(refname)' "refs/remotes/$REMOTE/"); do
+        # new = commits not yet in any local branch of REPO (otherwise nothing to review)
+        [[ -n "$(git -C "$REPO" rev-list -1 "$ref" --not --branches)" ]] && new=1
         rc=0; out=$("$ROOT/tools/check-text.py" --repo "$REPO" "${eng[@]}" --changes "$ref" 2>&1) || rc=$?
         [[ "$out" == *"HOST CODE"* ]] && host=1
         (( rc == 1 )) && bad=1
@@ -321,7 +323,8 @@ cmd_fetch() {
     (( err == 0 )) || echo "!! the check did NOT run on some branches (errors above) - do not merge them unchecked"
     echo "Accepted code runs on the host without a sandbox: review it before opening or building (X-8)"
     # M-3: the engine repo (any clone or path; the installed copy is not a repo) is recognized by content.
-    (( ${#eng[@]} == 0 )) || echo "!! engine repo: agent branches change the sandbox itself (Dockerfile, sudoers, netguard) - review with extra care"
+    (( new == 1 )) || echo "no new commits from the agents (all branches are already in REPO's local branches)"
+    (( ${#eng[@]} == 0 || new == 0 )) || echo "!! engine repo: agent branches change the sandbox itself (Dockerfile, sudoers, netguard) - review with extra care"
     (( host == 0 )) || echo "!! HOST CODE above: these files run on the host (hooks, gate, CLI) after ./install.sh - read every line before merging and installing"
     return 0
 }
