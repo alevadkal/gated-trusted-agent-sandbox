@@ -65,13 +65,13 @@ What we protect, by priority:
 | [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-5..D-6 | `[~]` D-7, D-8, D-9, D-10, O-1, O-2, O-3, O-4, O-6; `[ ]` D-11, O-5, O-7, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-2 | `[~]` A-3; `[ ]` A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-2..S-4, S-11 | `[~]` S-1, S-5, S-12, S-13 |
-| [checks.md](checks.md) | Non-functional requirements and checks | N-1, N-4..N-7 | `[~]` N-2, N-3, N-8, N-9, N-11; `[ ]` N-10 |
+| [checks.md](checks.md) | Non-functional requirements and checks | N-1, N-4..N-7, N-9 | `[~]` N-2, N-3, N-8, N-11; `[ ]` N-10 |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4 | `[~]` P-2, P-5, P-6; `[ ]` P-3 |
 | [exchange.md](exchange.md) | Code exchange with the host | X-1..X-5, X-7, X-10, X-12..X-13 | `[~]` X-6, X-8, X-9, X-11, X-14, X-15 |
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
 | [layout.md](layout.md) | Composition and layout | L-1..L-3, L-6 | `[~]` L-4, L-5 |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-7..S-9 | `[~]` S-6, S-10 |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-5, M-13, M-15..M-16 | `[~]` M-3, M-4, M-6, M-7, M-12, M-14, M-18, M-19, M-20; `[ ]` M-1, M-2, M-8, M-9, M-10, M-11, M-17, M-21, M-22 |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-5, M-13, M-15..M-16, M-20 | `[~]` M-3, M-4, M-6, M-7, M-12, M-14, M-18, M-19; `[ ]` M-1, M-2, M-8, M-9, M-10, M-11, M-17, M-21, M-22 |
 | [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2..D-3, G-3, G-9..G-17, G-19 | `[~]` D-1, D-4, G-1, G-2, G-4, G-5, G-6, G-7, G-8; `[ ]` G-18 |
 | [toolchain.md](toolchain.md) | Toolchain | T-1..T-5, T-8, T-10 | `[~]` T-6, T-7, T-9 |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
@@ -105,7 +105,6 @@ What we protect, by priority:
 - `[~]` **N-2** sandbox.sh: up [headless|display], down, stop-host, shell [- ([checks.md](checks.md)). Left: live `shell`, `root`, `code`, `reset` (interactive); the others verified by the N-8 run.
 - `[~]` **N-3** check-sandbox.sh as dev, without sudo: no engine socket (doc ([checks.md](checks.md)). Left: the `display` profile clauses (no host X11, sound) in a `--display` run; keep a log of the console run (`gate-console.sh`); the headless clauses verified by the N-8 run. After: N-8, M-20.
 - `[~]` **N-8** Live verification pass after the Podman switch ([checks.md](checks.md)). Left: a non-cached rebuild run and a `--display` run (N-3, A-3); save the full run output in the log dir; the cached headless pass done (36/36).
-- `[~]` **N-9** shellcheck for shell scripts ([checks.md](checks.md)). Left: the SC2034 warning in tests/manual/gate-console-only.sh (approved at a commit, N-6: fixed when it moves to the M-20 test sandbox). After: M-20.
 - `[ ]` **N-10** Python linters ([checks.md](checks.md)). Left: the choice of linters and their config, the lint command and the pre-commit hook. After: D-7.
 - `[~]` **N-11** Requirement coverage by tests ([checks.md](checks.md)). Left: technical debt (user 2026-12-06): tag the other tests and give the remaining rows `.
 - `[~]` **P-2** [to verify]: Vulkan (RADV) and GL (EGL) in the container ren ([display.md](display.md)). Left: experiment: Vulkan/GL frames via Weston linux-dmabuf without CPU copies, frame rate/vsync vs native.
@@ -132,12 +131,11 @@ What we protect, by priority:
 - `[ ]` **M-9** Distro-specific code only in environment recipes ([sandboxes.md](sandboxes.md)). Left: move distro-specific code into `environments/` and per-base adapters; offline grep test. After: M-8, M-10.
 - `[ ]` **M-10** Where environments live and how images are built ([sandboxes.md](sandboxes.md)). Left: `environments/tumbleweed`, engine-appended final stage (gate parts, hints, harden), image tags, task image on the same final stage. After: M-8, M-21.
 - `[ ]` **M-11** Agent harnesses are pluggable ([sandboxes.md](sandboxes.md)). Left: harness adapter boundary; harness checks from the adapter. After: M-8.
-- `[~]` **M-12** Several sandboxes up at the same time, in the unprivileged ` ([sandboxes.md](sandboxes.md)). Left: review 2026-12-06 (M-22): `down` of any sandbox stops the shared Weston/pulse (C2); `up` writes `PROFILE`/`compose.vars` before validating (C7).
+- `[~]` **M-12** Several sandboxes up at the same time, in the unprivileged ` ([sandboxes.md](sandboxes.md)). Left: live check of C2 with a sandbox in `display` (podman-live.sh while it runs).
 - `[~]` **M-14** Isolation between sandboxes ([sandboxes.md](sandboxes.md)). Left: review 2026-12-06 (M-22): quoted `VNC_WEB_PORT` makes the probe vacuous (C4); the live test does not assert the address probe or a positive control (C5); noVNC page served by dev can reach other sandboxes through the user's browser (S10, to check live).
 - `[ ]` **M-17** Rows of other files to rewrite ([sandboxes.md](sandboxes.md)). Left: the other listed rows, as each step lands. After: M-2, M-10, M-11.
 - `[~]` **M-18** Host agent hooks ([sandboxes.md](sandboxes.md)). Left: the user's `ask` rule `Bash(agnt-snbx root:*)` in `~/.claude/settings.json` (a second layer; not edited by agents).
 - `[~]` **M-19** Tests ([sandboxes.md](sandboxes.md)). Left: M-2 and M-11 offline tests; tests per built-in recipe (M-21). After: M-2, M-7, M-11, M-12, M-14.
-- `[~]` **M-20** Test sandbox for gate tests ([sandboxes.md](sandboxes.md)). Left: `tests/manual/gate-console-only.sh` (old names, `GATE_UI`, `y`; superseded by `gate-console.sh`): remove or rewrite - user decides. After: M-12, M-6.
 - `[ ]` **M-21** Terms and structure cleanup ([sandboxes.md](sandboxes.md)). Left: rename in requirements and code; split `sandbox.sh` when step 4 lands.
 - `[ ]` **M-22** Findings of the reviews 2026-12-06 ([sandboxes.md](sandboxes.md)). Left: S3, S4, C3 (entry kept on failure), C2, C10, S5, S6, S9, C8, C5/C11, C6, C12, S10, S11; live checks.
 - `[~]` **D-1** A single user dev (uid/gid 1000) for agents and VS Code. sud ([sudo-gate.md](sudo-gate.md)). Left: add checks for NOSETENV/empty env_keep (`sudo -l`) and a locked root password; setuid part already in `check`.

@@ -36,7 +36,10 @@ any other agent working on this repo.
 - **Manual tests are minimized** (N-6). An agent never approves or denies sudo gate requests of
   real agents (G-18). A gate test without model calls is an ordinary test (user 2026-12-06): the
   script plays the user, an agent may run it, if it runs in its own throwaway sandbox (M-20) and
-  decides only on its own requests (marker of the run + exact command).
+  decides only on its own requests (marker of the run + exact command). **A test touches no
+  working sandbox** (user 2026-12-06): it makes its own throwaway sandbox, never runs `install.sh`
+  or `stop-host` (they stop the gate daemons of all sandboxes), and only checks a running task
+  container (N-6).
 - **Permissions**: never work around prompts, `deny` rules or hooks (H-5); do not read `.env*`
   files; sudo on the host only as the user describes in H-6. If a needed action is not covered by a
   tool or a skill, say so and propose a tool (through the requirements), do not use a bare

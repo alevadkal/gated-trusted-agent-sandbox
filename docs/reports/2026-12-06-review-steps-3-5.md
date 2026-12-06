@@ -36,7 +36,7 @@ explicit ask, docker/sudo matching; edit-scope-hook containment).
 | # | Finding | Rows | State |
 |---|---|---|---|
 | C1 | = S2 (walk-up + `source`). | M-4, M-7 | verified; **fixed** 2026-12-06 |
-| C2 | `down` of any sandbox stops the shared Weston and pulse: a headless sandbox's `down` closes the display sandbox's window. | M-12 | verified |
+| C2 | `down` of any sandbox stops the shared Weston and pulse: a headless sandbox's `down` closes the display sandbox's window. | M-12 | verified; **fixed** 2026-12-06 (only `down` in `display` stops them) |
 | C3 | `rm` without a name skips `check_reg`: in a copied directory it deletes the original sandbox's volumes. Errors of podman/systemctl are swallowed but the registry entry is always removed (leftovers vanish from `list`, `--uninstall` passes). | M-6 | verified; `rm` without a name **fixed** 2026-12-06 |
 | C4 | The conf is read three ways (bash `source`, `sed`, compose `--env-file`): `REPO` with a space runs a command, `new --repo '/x/R&D'` writes a broken line (sed `&`), a quoted `VNC_WEB_PORT="6081"` makes the M-14 probe use port `"6081"` and always pass. | M-4, M-14 | verified (`&`); **fixed** 2026-12-06 |
 | C5 | multi-sandbox.sh does not assert that the other sandbox's netguard address was probed (empty `OTHER_IPS` passes); port 6080 listens only in headless; no positive control that a probed port is open from the host. | M-14, M-19 | plausible |

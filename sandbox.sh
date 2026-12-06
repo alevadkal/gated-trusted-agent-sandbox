@@ -592,8 +592,11 @@ cmd_up() {
 cmd_down() {
     load_env
     compose down
-    # The gate daemon stays (cheap, H-2); the Weston window and the audio instance go.
-    systemctl --user stop agnt-snbx-weston.service agnt-snbx-pulse.service 2>/dev/null || true
+    # The gate daemon stays (cheap, H-2). The Weston window and the audio instance are shared by
+    # all sandboxes and used by the one in display (M-12, C2): only its down stops them.
+    if [[ "$PROFILE" == display ]]; then
+        systemctl --user stop agnt-snbx-weston.service agnt-snbx-pulse.service 2>/dev/null || true
+    fi
 }
 
 # Stops the gate units of ALL sandboxes and the display units (M-12).

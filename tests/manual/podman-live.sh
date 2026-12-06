@@ -1,22 +1,27 @@
 #!/bin/bash
-# Live test (no questions; the user or, with the user's confirmation of the whole run, an agent
-# runs it): live verification pass after the Podman switch (N-8).
-# Description: tests/manual/README.md. Run on the host: tests/manual/podman-live.sh SANDBOX_DIR [--display]
-# It drives podman/systemd on the host (every podman call of an agent prompts the user, H-5),
-# recreates the containers (volumes stay) and leaves the sandbox up in the profile from its agnt-snbx.conf.
-# It never approves gate requests: the only sudo calls are the auto-denied ones of `check`.
+# Live test (no questions, an ordinary test: anyone may run it, an agent too, N-6): live
+# verification pass after the Podman switch (N-8).
+# Description: tests/manual/README.md. Run on the host: tests/manual/podman-live.sh [--display]
+# It makes its own throwaway headless sandbox t<random>n (fresh volumes, removed at the end, M-20)
+# and touches no working sandbox: no install.sh, no stop-host (both stop the gate daemons of all
+# sandboxes). It never approves gate requests: the only sudo calls are the auto-denied ones of `check`.
 set -u
-SBX=$(cd "${1:?usage: podman-live.sh SANDBOX_DIR [--display]}" && pwd -P) || exit 1
-CONF=$SBX/agnt-snbx.conf
+case "${1:-}" in ""|--display) ;; *) echo "usage: tests/manual/podman-live.sh [--display]"; exit 2 ;; esac
 cd "$(dirname "$0")/../.." || exit 1
-sb() { ./sandbox.sh "$@" -C "$SBX"; }                              # the sandbox under test (M-7)
-NAME=$(sed -n 's/^NAME=//p' "$CONF" 2>/dev/null | tail -1)   # sandbox name (M-5)
-[[ -n "$NAME" ]] || { echo "NAME is not set in $CONF"; exit 1; }
+NAME=t$((RANDOM % 9000 + 1000))n
 DEV=agnt-snbx-$NAME-dev
+GATE_UNIT=agnt-snbx-$NAME-sudo-gate.service
+WESTON=agnt-snbx-weston.service
+TOP=$(mktemp -d)
+SBX=$TOP/$NAME
+CONF=$SBX/agnt-snbx.conf
+SRC=$TOP/src
+REG="$HOME/.config/agnt-snbx/sandboxes"
 TAG=n8$$
-LOG=$SBX/sandbox-out/n8-$(date +%Y%m%d-%H%M%S)
-mkdir -p "$LOG"
+LOG=${TMPDIR:-/tmp}/agnt-snbx-n8-$(date +%Y%m%d-%H%M%S)
+mkdir -p "$LOG" "$SRC"
 exec > >(tee "$LOG/run.log") 2>&1          # the whole run is kept with the logs
+sb() { ./sandbox.sh "$@" -C "$SBX"; }      # the sandbox under test (M-7)
 pass=0 fail=0
 ok()   { echo "  PASS $*"; pass=$((pass + 1)); }
 bad()  { echo "  FAIL $*"; fail=$((fail + 1)); }
@@ -34,29 +39,48 @@ check_log() {   # check_log NAME CMD...: run, keep the output, PASS/FAIL by exit
     [[ $rc -eq 0 && $nf -eq 0 ]] && ok "$name: no FAIL ($(grep -c '^ *\(OK\|PASS\)' "$LOG/$name.log") OK, $((SECONDS - t0)) s)" \
         || { bad "$name: rc=$rc, FAIL lines:"; grep ' FAIL' "$LOG/$name.log" | sed 's/^/      /'; }
 }
-
 cleanup() {
-    step "Cleanup"
-    podman exec -u dev "$DEV" bash -c "rm -rf /work/inbox/$TAG /work/$TAG.marker /home/dev/.$TAG.marker" 2>/dev/null
-    # /work/main only if this run created it (the sandbox had no project repo before)
-    [[ -n "$MAIN_NEW" ]] && podman exec -u dev "$DEV" rm -rf /work/main 2>/dev/null
-    rm -rf "$SBX/sandbox-out/$TAG" "$SRC"
+    step "Cleanup: removing sandbox $NAME"
+    [[ -L "$REG/$NAME" ]] && echo yes | ./sandbox.sh rm "$NAME" >/dev/null 2>&1
+    rm -rf "$TOP"
     echo "  logs kept in $LOG/"
 }
-SRC=$(mktemp -d)
-MAIN_NEW=
-PROFILE0=$(sed -n 's/^PROFILE=//p' "$CONF" 2>/dev/null); PROFILE0=${PROFILE0:-headless}
 trap cleanup EXIT
+
+step "0. A fresh throwaway sandbox $NAME (M-20: no working sandbox is touched)"
+# not install.sh: it stops the gate daemons of ALL sandboxes (working ones too)
+diff -rq --exclude=__pycache__ host "$HOME/.agnt-snbx" >/dev/null \
+    || { echo "$HOME/.agnt-snbx differs from host/ of this repo: run ./install.sh, then agnt-snbx up in your sandboxes"; exit 1; }
+if [[ "${1:-}" == --display ]] && systemctl --user is-active -q "$WESTON"; then
+    echo "--display: Weston runs for another sandbox (one sandbox in display at a time, M-12): refusing"; exit 1
+fi
+for v in "agnt-snbx-$NAME-work" "agnt-snbx-$NAME-home"; do
+    podman volume exists "$v" && { echo "volume $v already exists: refusing (M-20 needs fresh volumes)"; exit 1; }
+done
+port=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+./sandbox.sh new "$SBX" --name "$NAME" >"$LOG/new.log" 2>&1 || { echo "new failed"; cat "$LOG/new.log"; exit 1; }
+sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$port/" "$CONF"
+WESTON0=$(systemctl --user is-active "$WESTON" 2>/dev/null)     # a working display sandbox's window
 
 step "1. Build and start (N-4 rebuilt reference, T-8 two images, L-5 lifecycle)"
 check_log up sb up        # its time = T-9 cached rebuild time
+cx 'ls -A ~/.claude ~/.local/share/opencode/auth.json 2>/dev/null' | grep -q . \
+    && { echo "agent logins found in $DEV: refusing (M-20)"; exit 1; }
 
 step "2. sandbox.sh check (N-3 checks inside dev, S-2 caps/no engine socket, S-6/S-9 netguard and DNS, N-4 root reference, G-8 gate dir)"
 check_log check sb check
 
 step "3. Task container (P-6 separate task container, T-8 base image without graphics)"
-check_log task-up sb task up
-check_log task-check sb task check
+# The task container is engine-wide and used by the host agent (M-15): a running one is only
+# checked (task up could recreate it under the agent's work); a stopped one is started and stopped.
+if [[ $(podman inspect -f '{{.State.Running}}' agnt-snbx-task 2>/dev/null) == true ]]; then
+    echo "  INFO the task container runs (in use?): only task check, no task up"
+    check_log task-check sb task check
+else
+    check_log task-up sb task up
+    check_log task-check sb task check
+    check_log task-down sb task down
+fi
 
 step "4. Limits and gate mounts in dev (S-4 pids/oom, G-8 gate directories)"
 want=$(sed -n 's/^PIDS_LIMIT=//p' "$CONF" 2>/dev/null); want=${want:-8192}
@@ -84,8 +108,6 @@ ver=$(cx 'opencode --version 2>/dev/null' | tr -d '\r' | tail -1)
 step "6. Exchange round trip via a temporary project repo (X-2 git transport, X-9 init/push/fetch, D-6 author)"
 git init -q "$SRC/repo" && git -C "$SRC/repo" commit -q --allow-empty -m 'n8 base'
 br=$(git -C "$SRC/repo" symbolic-ref --short HEAD)
-cx 'test -e /work/main' || MAIN_NEW=1
-[[ -n "$MAIN_NEW" ]] || echo "  INFO /work/main exists: the round trip uses it as is"
 export REPO=$SRC/repo                  # REPO from the environment overrides agnt-snbx.conf (tests)
 check_log init sb init
 cx "cd /work/main && git switch -q -c $TAG host/$br && git commit -q --allow-empty -m 'n8 round trip' && git rev-parse HEAD" >"$LOG/commit.txt" 2>&1
@@ -95,7 +117,6 @@ got=$(git -C "$REPO" rev-parse -q --verify "refs/remotes/sandbox-$NAME/$TAG" 2>/
 [[ -n "$got" && "$got" == "$want" ]] && ok "X-2 commit from the container arrived as sandbox-$NAME/$TAG" || bad "X-2 sandbox-$NAME/$TAG = '$got', container commit '$want'"
 author=$(git -C "$REPO" log -1 --format='%an <%ae>' "refs/remotes/sandbox-$NAME/$TAG" 2>/dev/null)
 [[ "$author" == "$host_id" ]] && ok "D-6 agent commit author = host user" || bad "D-6 author '$author'"
-[[ -n "$MAIN_NEW" ]] && cx "git -C /work/main switch -q --detach; git -C /work/main branch -q -D $TAG"
 unset REPO
 cx 'test -d /work/trees' && ok "L-4 /work/trees exists (created by init)" || bad "L-4 /work/trees missing after init"
 cx 'test -d /work/main/.git' && ok "L-4 /work/main is a git repo (after init)" || bad "L-4 /work/main is not a git repo after init"
@@ -126,6 +147,12 @@ step "9. Recreate containers: volumes survive, the rest does not (D-3/D-4 home a
 cx "echo $TAG >/work/$TAG.marker; echo $TAG >/home/dev/.$TAG.marker"
 podman exec -u 0 "$DEV" sh -c "echo $TAG >/etc/$TAG.marker"
 check_log down sb down
+if [[ "$WESTON0" == active ]]; then
+    systemctl --user is-active -q "$WESTON" && ok "M-12 down of a headless sandbox leaves the Weston of another sandbox (C2)" \
+        || bad "M-12 down stopped the Weston of another sandbox"
+else
+    echo "  INFO no sandbox in display: the C2 check needs one (offline: tests/test-sandbox-dir.py)"
+fi
 check_log up-again sb up
 cx "test -f /work/$TAG.marker" && ok "D-3 /work survives recreation" || bad "D-3 /work marker lost"
 cx "test -f /home/dev/.$TAG.marker" && ok "D-4 /home/dev (agent logins) survives recreation" || bad "D-4 home marker lost"
@@ -137,16 +164,19 @@ podman stop -t 5 "$DEV" >/dev/null 2>&1
 check_log up-after-stop sb up
 [[ $(podman inspect -f '{{.State.Running}}' "$DEV") == true ]] && ok "L-5 dev running again after up" || bad "L-5 dev not running"
 
-step "11. stop-host and back (N-2, H-2 host units), final check"
-check_log stop-host sb stop-host
-check_log up-after-stop-host sb up
+step "11. Gate unit stopped and back (H-2 host units: up starts them), final check"
+# not stop-host: it stops the gate units of ALL sandboxes; only this sandbox's unit is stopped
+systemctl --user stop "$GATE_UNIT"
+check_log up-after-gate-stop sb up
+systemctl --user is-active -q "$GATE_UNIT" && ok "H-2 up started the gate unit again" || bad "H-2 gate unit not running after up"
 check_log check-final sb check
 
-if [[ "${2:-}" == --display ]]; then
+if [[ "${1:-}" == --display ]]; then
     step "12. Profile display (A-3 sound restrictions, P-* Weston); a Weston window opens"
     check_log up-display sb up display
     check_log check-display sb check
-    check_log up-back sb up "$PROFILE0"
+    check_log down-display sb down
+    systemctl --user is-active -q "$WESTON" && bad "M-12 down in display left Weston running" || ok "M-12 down in display stops Weston"
 else
     echo; echo "  INFO profile display skipped (A-3): run with --display at the desk"
 fi

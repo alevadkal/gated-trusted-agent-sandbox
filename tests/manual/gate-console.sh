@@ -1,6 +1,6 @@
 #!/bin/bash
 # Manual test: gate decisions from the console with the confirmation code (G-15, G-16, G-17, G-19).
-# req: G-16 G-19 M-20
+# req: G-16 G-17 G-19 M-20
 # Description: tests/manual/README.md. Run on the host: tests/manual/gate-console.sh (no arguments)
 # Fully automatic, an ordinary test (user 2026-12-06: no model calls, anyone may run it): it reads
 # each code with `gate show` and approves only its OWN test requests, identified by a unique marker
@@ -18,6 +18,7 @@ OUT=$TOP/out; mkdir -p "$OUT"
 REG="$HOME/.config/agnt-snbx/sandboxes"
 GATE=(./sandbox.sh gate -C "$SBX")
 cleanup() {
+    [[ -n "${MON:-}" ]] && kill "$MON" 2>/dev/null
     echo; echo "=== Cleanup: removing sandbox $NAME"
     [[ -L "$REG/$NAME" ]] && echo yes | ./sandbox.sh rm "$NAME" >/dev/null 2>&1
     rm -rf "$TOP"
@@ -52,7 +53,8 @@ wait_nonce() {
 }
 finish() { wait "$(cat "$OUT/$1.pid")" 2>/dev/null; }
 # code_of NONCE: the confirmation code printed by `gate show`
-code_of() { "${GATE[@]}" show "$1" | sed -n 's/^  code to allow *\([a-z]*\).*/\1/p'; }
+# every code seen goes to $OUT/codes: none may be in a notification (G-17)
+code_of() { "${GATE[@]}" show "$1" | sed -n 's/^  code to allow *\([a-z]*\).*/\1/p' | tee -a "$OUT/codes"; }
 
 step "0. A fresh throwaway sandbox $NAME (M-20)"
 # not install.sh: it stops the gate daemons of ALL sandboxes (working ones too)
@@ -70,6 +72,14 @@ podman exec -u dev "$DEV" sh -c 'ls -A ~/.claude ~/.local/share/opencode/auth.js
 ok "fresh sandbox $NAME: new volumes, no agent logins"
 systemctl --user show -p Environment "agnt-snbx-$NAME-sudo-gate.service" | grep -q GATE_UI= \
     && bad "gate daemon runs with GATE_UI (old code with a window)" || ok "gate daemon of the new code (no GATE_UI)"
+# G-17: desktop notifications of the daemon, seen on the session bus
+MON=
+if [[ -n "${DBUS_SESSION_BUS_ADDRESS:-}" ]] && command -v dbus-monitor >/dev/null; then
+    dbus-monitor --session "type='method_call',interface='org.freedesktop.Notifications',member='Notify'" \
+        >"$OUT/notify" 2>&1 &
+    MON=$!
+    sleep 0.5
+fi
 
 step "A. allow N CODE (the code read from show)"
 request A "live test A" "id -u"
@@ -129,9 +139,22 @@ if n=$(wait_nonce "live test D" "id -G"); then
     grep -q "^0" "$OUT/D" && ok "container got root after the code in watch --all" || { bad "container output:"; cat "$OUT/D"; }
     grep -q "sandbox $NAME" "$OUT/D.watch" && grep -q "not 4 Latin letters (keyboard layout?)" "$OUT/D.watch" \
         && grep -q "got '$code'" "$OUT/D.watch" && grep -q "allow sent" "$OUT/D.watch" \
-        && ok "watch --all: sandbox name, layout re-ask, input echoed, allow sent" || bad "watch output differs"
+        && grep -q "UNVERIFIED.*live test D $MARK" "$OUT/D.watch" \
+        && ok "watch --all: sandbox name, unverified reason, layout re-ask, input echoed, allow sent" || bad "watch output differs"
 else
     bad "no own pending request (marker and command) appeared"
+fi
+
+step "E. Desktop notifications (G-17: they name the sandbox and the console, carry no code)"
+if [[ -n "$MON" ]]; then
+    sleep 0.5
+    n=$(grep -c "sudo-gate $NAME: request waits" "$OUT/notify")
+    [[ $n -ge 4 ]] && ok "a notification per request ($n)" || bad "notifications seen: $n (expected 4)"
+    grep -q "sandbox $NAME waits for a decision in the console" "$OUT/notify" \
+        && ok "notification names the sandbox and the console" || bad "notification text differs"
+    grep -qwFf "$OUT/codes" "$OUT/notify" && bad "a confirmation code is in a notification" || ok "no code in the notifications"
+else
+    echo "  INFO no session bus or dbus-monitor: notifications not checked"
 fi
 
 step "Result: $pass passed, $fail failed"

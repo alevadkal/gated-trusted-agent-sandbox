@@ -205,6 +205,27 @@ ok(calls.find("rm -f -i agnt-snbx-alpha-dev") < calls.find("rm -f -i agnt-snbx-a
 rc, out = run("rm", "task", stdin="yes\n")
 ok(rc != 0 and "bad sandbox name" in out, "rm refuses a reserved name", out)
 
+# req: M-12
+# C2: down stops the shared Weston/pulse only for the sandbox in display.
+OK = os.path.join(T, "okbin")
+os.makedirs(OK)
+for tool in ("podman", "systemctl"):
+    with open(os.path.join(OK, tool), "w") as f:
+        f.write('#!/bin/sh\necho "%s $*" >> "%s"\n' % (tool, LOG))
+    os.chmod(os.path.join(OK, tool), 0o755)
+E = os.path.join(T, "sb", "e")
+run("new", E, "--name", "echo")
+for prof, stops in (("headless", False), ("display", True)):
+    c = re.sub(r"(?m)^PROFILE=.*$", "PROFILE=" + prof, conf(E))
+    with open(os.path.join(E, "agnt-snbx.conf"), "w") as f:
+        f.write(c)
+    open(LOG, "w").close()
+    r = subprocess.run([SH, "down", "-C", E], env=dict(ENV, PATH=OK + ":/usr/bin:/bin"), capture_output=True, text=True)
+    with open(LOG) as f:
+        calls = f.read()
+    ok(r.returncode == 0 and "compose" in calls and ("agnt-snbx-weston.service" in calls) == stops,
+       f"down in {prof}: Weston/pulse {'stopped' if stops else 'left to the display sandbox'}", r.stderr + calls)
+
 shutil.rmtree(T)
 print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")
 sys.exit(1 if fails else 0)
