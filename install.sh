@@ -6,11 +6,12 @@
 #                           F3: a checked-out agent branch must never be installed unseen). No --link
 #                           any more (it made a checked-out agent branch live on the host at once).
 #   ./install.sh --uninstall
-# Besides ~/.agnt-snbx it creates three links and adds two hooks; nothing else is touched:
+# Besides ~/.agnt-snbx it creates three links and adds three hooks; nothing else is touched:
 #   ~/.local/bin/agnt-snbx          -> ~/.agnt-snbx/sandbox.sh (the installed engine, M-7)
 #   ~/.local/bin/sandbox-task       -> ~/.agnt-snbx/host/task/sandbox-task
 #   ~/.claude/skills/sandbox-task   -> ~/.agnt-snbx/host/skills/sandbox-task
-#   ~/.claude/settings.json         PreToolUse hooks task-hook (Bash) and edit-scope-hook (Edit|Write|...)
+#   ~/.claude/settings.json         PreToolUse hooks task-hook (Bash), edit-scope-hook (Edit|Write|...)
+#                                   and answer-read-hook (Read|Grep|Glob: sandbox agent text, D-7)
 # Host services are stopped; the next `./sandbox.sh up` starts them from the new copy.
 set -euo pipefail
 
@@ -44,7 +45,7 @@ mode, path, task = sys.argv[1:]
 with open(path) as f:
     cfg = json.load(f)
 pre = cfg.setdefault("hooks", {}).setdefault("PreToolUse", [])
-ours = ("task-hook", "edit-scope-hook")
+ours = ("task-hook", "edit-scope-hook", "answer-read-hook")
 def is_ours(e):
     return any(os.path.basename(h.get("command", "")) in ours for h in e.get("hooks", []))
 pre[:] = [e for e in pre if not is_ours(e)]
@@ -52,6 +53,8 @@ if mode == "add":
     pre.append({"matcher": "Bash", "hooks": [{"type": "command", "command": task + "/task-hook"}]})
     pre.append({"matcher": "Edit|Write|MultiEdit|NotebookEdit",
                 "hooks": [{"type": "command", "command": task + "/edit-scope-hook"}]})
+    pre.append({"matcher": "Read|Grep|Glob",
+                "hooks": [{"type": "command", "command": task + "/answer-read-hook"}]})
 tmp = path + ".tmp"
 with open(tmp, "w") as f:
     json.dump(cfg, f, indent=2)

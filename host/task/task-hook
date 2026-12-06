@@ -14,6 +14,9 @@
 # matching only: a script that calls docker inside is not caught (until rootless docker).
 # H-6: any command mentioning sudo/su/pkexec/doas/run0 as a program gets "ask" (also wrapped:
 # bash -c "sudo ...", a second sudo after ;). The root password (sudo -k -A) is the real guard.
+# D-7 answers (user 2026-12-06): a command mentioning sandbox-out/agent- or sandbox-out/fetch-
+# (untrusted sandbox agent text) gets "deny" unless it is an agnt-snbx command decided above; the
+# text is read only by the sandbox-answer-reader subagent (answer-read-hook). Text matching only.
 import fnmatch
 import json
 import os
@@ -36,6 +39,9 @@ INVOKES = re.compile(r"(?:^|[^A-Za-z0-9_./-])sandbox-task\s+(?:run|put|pull)\b")
 DOCKERISH = re.compile(r"(?<![A-Za-z0-9_])(?:docker|podman|nerdctl|sandbox\.sh)"
                        r"|(?<![A-Za-z0-9_.-])agnt-snbx(?![A-Za-z0-9_.-])")   # the CLI, not agnt-snbx-* names
 # H-6: root escalation programs as a word (not "sudo_gate.py", "container/sudo/", "sudo-gate").
+# D-7: untrusted sandbox agent text (agnt-snbx agent run answers, fetch reports).
+UNTRUSTED = re.compile(r"sandbox-out/(?:agent|fetch)-")
+UNTRUSTED_REASON = "untrusted sandbox agent text: read it via the sandbox-answer-reader subagent"
 ROOTISH = re.compile(r"(?<![A-Za-z0-9_.-])(?:sudo|sudoedit|su|pkexec|doas|run0)(?![A-Za-z0-9_./-])")
 UNQUOTED_BAD = set(";&|<>()$`\\{}*?[]~!#\n\r\t")   # anything the host shell would interpret
 DQUOTED_BAD = set("$`\\!\n\r")
@@ -209,9 +215,11 @@ def main():
         d = decide(data)
     except Exception:
         pass
+    cmd = str(((data or {}).get("tool_input") or {}).get("command", "")) \
+        if isinstance(data, dict) and data.get("tool_name") == "Bash" else ""
+    if UNTRUSTED.search(cmd) and not (d and d[0] != "defer" and (words(cmd) or [""])[0] == "agnt-snbx"):
+        d = ("deny", UNTRUSTED_REASON)
     if not d:
-        cmd = str(((data or {}).get("tool_input") or {}).get("command", "")) \
-            if isinstance(data, dict) and data.get("tool_name") == "Bash" else ""
         if INVOKES.search(cmd):
             d = ("ask", "sandbox-task: not auto-allowed by the X-13 policy, the human decides")
         elif ROOTISH.search(cmd):
