@@ -117,7 +117,7 @@ ok(os.readlink(os.path.join(REG, "alpha")) == C, "re-point after yes", out)
 rc, out = run("list")
 ok(rc == 0 and "alpha" in out and C in out and "delta" in out and "none" in out, "list shows the sandboxes", out)
 
-# req: M-4 M-6 M-7 L-5
+# req: M-4 M-6 M-7
 # S2/C4 (review 2026-12-06): agnt-snbx.conf is data; walk-up uses only registered directories.
 def write_conf(d, text):
     os.makedirs(d, exist_ok=True)
@@ -179,7 +179,7 @@ ok(rc != 0 and "not the registered directory" in out and os.readlink(os.path.joi
 shutil.rmtree(C2)
 rc, out = run("rm", "uu", stdin="yes\n")
 
-# req: H-2
+# req: M-6
 # install.sh --uninstall refuses while sandboxes are registered.
 r = subprocess.run([os.path.join(ROOT, "install.sh"), "--uninstall"], env=ENV, capture_output=True, text=True)
 ok(r.returncode != 0 and "still registered" in r.stderr and "agnt-snbx rm" in r.stderr,

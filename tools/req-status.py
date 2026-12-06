@@ -7,7 +7,9 @@ Every row that is not [x] must say in its text:
   Left: what exactly is missing (or `deferred (open.md)`), up to `After:` or the row end;
   After: ID, ID   (optional) open requirements this one waits for.
 Coverage (user 2026-12-06): every [x] and [~] row is covered by a test or says why not:
-  a test marks what it checks with a comment `# req: ID ID ...` (`<!-- req: ... -->` in
+  a test marks what it checks with a comment `# req: ID ID ...` right before those checks (it
+  covers them up to the next tag; only for the row's main claim, not a side clause, because
+  coverage is per row, yes or no) (`<!-- req: ... -->` in
   tests/manual/README.md for scripts that must not change, N-6) - tests/*.py: offline,
   tests/manual/*: live, container/check-*.sh: `check`;
   a row without a test says `No test: why` (decision/process, needs a human, ...).
@@ -17,7 +19,7 @@ Usage:
   req-status.py --graph [--dir DIR]   the same as a Mermaid graph (open rows, After edges)
   req-status.py --dot [--dir DIR]     all rows for Graphviz (clusters = files, color = status,
                                       done rows pale green, tooltip = Left): req-status.py --dot | dot -Tsvg > g.svg
-  req-status.py --check [--dir DIR]   exit 1 on: open row without Left:, duplicate ID,
+  req-status.py --check [--dir DIR] [--root REPO]   exit 1 on: open row without Left:, duplicate ID,
                                       After: naming an unknown ID, a dependency cycle, a `req:`
                                       tag naming an unknown ID (uncovered rows: --coverage;
                                       an error here too with STRICT_COVERAGE, N-11), and an
@@ -36,7 +38,7 @@ import sys
 ROW = re.compile(r"^(?:\| \[(?P<s1>[x~ !])\] \| (?P<i1>[A-Z]+-\d+[a-z]?) \|(?P<t1>.*)"
                  r"|- \[(?P<s2>[x~ !])\] (?P<i2>[A-Z]+-\d+[a-z]?): (?P<t2>.*))$")
 ID = re.compile(r"\b[A-Z]{1,2}-\d+[a-z]?\b")
-LEFT = re.compile(r"(?<!`)\*{0,2}Left:\*{0,2}\s*(.*?)\s*(?:\*{0,2}After:|\|\s*$|$)")
+LEFT = re.compile(r"(?<!`)\*{0,2}Left:\*{0,2}\s*(.*?)\s*(?:\*{0,2}(?:After|No test):|\|\s*$|$)")
 AFTER = re.compile(r"(?<!`)\*{0,2}After:\*{0,2}\s*([A-Z0-9a-z, -]+)")
 TITLE = re.compile(r"\*\*(.+?)\*\*")
 NOTEST = re.compile(r"(?<!`)\*{0,2}No test:\*{0,2}\s*(.*?)\s*(?:\*{0,2}(?:Left|After):|\|\s*$|$)")
@@ -245,21 +247,21 @@ def dot(rows, seq):
 
 
 def main(argv):
-    d = "docs/requirements"
-    if "--dir" in argv:
-        i = argv.index("--dir")
-        d = argv[i + 1]
-        del argv[i:i + 2]
+    opt = {"--dir": "docs/requirements", "--root": None}
+    for o in opt:
+        if o in argv:
+            i = argv.index(o)
+            if i + 1 >= len(argv):
+                print(__doc__)
+                return 2
+            opt[o] = argv[i + 1]
+            del argv[i:i + 2]
+    d = opt["--dir"]
+    root = opt["--root"] or os.path.join(d, "..", "..")     # the repo: tests/, container/
     mode = argv[0] if argv else "list"
-    if mode not in ("list", "--graph", "--dot", "--check", "--coverage", "--write-index"):
+    if mode not in ("list", "--graph", "--dot", "--check", "--coverage", "--write-index") or len(argv) > 1:
         print(__doc__)
         return 2
-    root = os.path.join(d, "..", "..")     # the repo: tests/, container/
-    if "--root" in argv:
-        i = argv.index("--root")
-        root = argv[i + 1]
-        del argv[i:i + 2]
-        mode = argv[0] if argv else "list"
     rows, errs = load(d)
     seq, cyc = order(rows)
     cov = tags(root)

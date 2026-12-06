@@ -107,7 +107,7 @@ What we protect, by priority:
 - `[~]` **N-8** Live verification pass after the Podman switch ([checks.md](checks.md)). Left: a non-cached rebuild run and a `--display` run (N-3, A-3); save the full run output in the log dir; the cached headless pass done (36/36).
 - `[~]` **N-9** shellcheck for shell scripts ([checks.md](checks.md)). Left: the SC2034 warning in tests/manual/gate-console-only.sh (approved at a commit, N-6: fixed when it moves to the M-20 test sandbox). After: M-20.
 - `[ ]` **N-10** Python linters ([checks.md](checks.md)). Left: the choice of linters and their config, the lint command and the pre-commit hook. After: D-7.
-- `[~]` **N-11** Requirement coverage by tests ([checks.md](checks.md)). Left: technical debt (user 2026-12-06): tag the other tests and give the remaining rows `No test:` or a `Left:` test (124 rows `MISSING` at the start); then `STRICT_COVERAGE = True` makes an uncovered row an error of `--check`.
+- `[~]` **N-11** Requirement coverage by tests ([checks.md](checks.md)). Left: technical debt (user 2026-12-06): tag the other tests and give the remaining rows `.
 - `[~]` **P-2** [to verify]: Vulkan (RADV) and GL (EGL) in the container ren ([display.md](display.md)). Left: experiment: Vulkan/GL frames via Weston linux-dmabuf without CPU copies, frame rate/vsync vs native.
 - `[ ]` **P-3** X-only clients (if needed): rootful Xwayland inside the cont ([display.md](display.md)). Left: deferred (open.md): Xwayland inside the container if needed.
 - `[~]` **P-5** Input ([display.md](display.md)). Left: gamepads deferred (open.md: `devices:` mechanism); keyboard and mouse verified 2026-11-30.

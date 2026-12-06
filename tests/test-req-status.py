@@ -67,6 +67,12 @@ ok(not any("A-2" in e for e in unc + errs) and rows["A-2"]["notest"] == "needs a
    f"No test: reason accepted, cut before Left ({rows['A-2']['notest']!r})")
 ok(not any("A-3" in e for e in unc), "open [ ] row needs no test")
 ok(any("tests/t.py:3: req: unknown ID Z-9" in e for e in errs), "req: tag with an unknown ID reported")
+rs.STRICT_COVERAGE = True
+rows, errs, _ = run({"a.md": "| [x] | A-1 | **T** done |\n| [x] | A-2 | **W** done |\n"}, cov={"A-2": [("t.py:1", "offline")]})
+rs.STRICT_COVERAGE = False
+ok(any("A-1 [x] has no test" in e for e in errs) and not any("A-2" in e for e in errs), "STRICT_COVERAGE: --check reports uncovered rows")
+rows, errs, _ = run({"a.md": "| [~] | A-1 | **T** x. Left: live run. No test: needs a human |\n"})
+ok(rows["A-1"]["left"] == "live run" and rows["A-1"]["notest"] == "needs a human", f"Left cut before No test ({rows['A-1']['left']!r})")
 with tempfile.TemporaryDirectory() as d:
     os.makedirs(os.path.join(d, "tests", "manual"))
     os.makedirs(os.path.join(d, "container"))
@@ -75,7 +81,10 @@ with tempfile.TemporaryDirectory() as d:
                        ("tests/notes.txt", "# req" ": A-5\n")):
         with open(os.path.join(d, name), "w") as f:
             f.write(text)
+    with open(os.path.join(d, "tests", "test-b.py"), "w") as f:
+        f.write("# req" ": M-15a\n")
     t = rs.tags(d)
+    ok(t.pop("M-15a", None) == [("tests/test-b.py:1", "offline")], "tag with a letter-suffix ID")
     ok(t == {"A-1": [("tests/test-a.py:2", "offline")], "B-2": [("tests/test-a.py:2", "offline")],
              "A-2": [("tests/manual/README.md:1", "live")], "A-3": [("container/check-x.sh:1", "check")]},
        f"tags: by kind, only test files ({t})")
@@ -108,6 +117,20 @@ with tempfile.TemporaryDirectory() as d:
     with open(os.path.join(d, "README.md"), "w") as f:
         f.write(rs.BEGIN + "\n" + rs.END + "\n")
     os.makedirs(os.path.join(d, "tests"))
+    with open(os.path.join(d, "tests", "t.py"), "w") as f:
+        f.write("# req" ": A-1 A-2 A-4 A-5 B-1\n")
+    import contextlib, io
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc_cov = rs.main(["--root", d, "--coverage", "--dir", d])
+    ok(rc_cov == 0 and "A-1    offline" in buf.getvalue() and "0 rows without" in buf.getvalue(),
+       f"--coverage: tests by kind, exit 0 when all covered; options in any order ({buf.getvalue()!r})")
+    with open(os.path.join(d, "tests", "t.py"), "w") as f:
+        f.write("# req" ": A-1 A-4 A-5 B-1\n")
+    buf = io.StringIO()
+    with contextlib.redirect_stdout(buf):
+        rc_cov = rs.main(["--coverage", "--dir", d, "--root", d])
+    ok(rc_cov == 1 and "A-2    MISSING" in buf.getvalue(), "--coverage: MISSING row, exit 1")
     with open(os.path.join(d, "tests", "t.py"), "w") as f:
         f.write("# req" ": A-1 A-2 A-4 A-5 B-1\n")
     ok(rs.main(["--write-index", "--dir", d]) == 0 and rs.main(["--check", "--dir", d, "--root", d]) == 0

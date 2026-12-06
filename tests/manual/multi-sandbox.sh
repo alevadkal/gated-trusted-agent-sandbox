@@ -55,7 +55,7 @@ for n in "$A" "$B"; do
     systemctl --user is-active -q "agnt-snbx-$n-sudo-gate.service" && ok "gate daemon of $n runs (M-13)" || bad "no gate daemon for $n"
 done
 
-# req: M-14 S-5
+# req: M-14
 step "3. check in both: own mounts only, other sandboxes closed (M-14), noVNC on own port (S-5)"
 check_log "check-$A" sb "$A" check
 check_log "check-$B" sb "$B" check
