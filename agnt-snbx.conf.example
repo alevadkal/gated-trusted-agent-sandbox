@@ -4,6 +4,8 @@ NAME=
 PROFILE=headless
 # normal: own code, sudo inside needs no confirmation; strict: foreign code, sudo via the gate.
 MODE=normal
+# The agent of this sandbox for `agent run`: claude or opencode (one agent per sandbox).
+AGENT=claude
 # Project repo on the host (optional): init/push/fetch exchange it with /work/main.
 REPO=
 DNS_SERVER=192.168.0.1

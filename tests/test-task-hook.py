@@ -1,5 +1,5 @@
 #!/usr/bin/python3 -I
-# req: X-13 H-5 D-7
+# req: X-13 H-5 D-7 D-12
 # Tests for host/task/task-hook (X-13). Run: python3 -I tests/test-task-hook.py
 import json, os, subprocess, sys, tempfile
 
@@ -105,8 +105,22 @@ with tempfile.TemporaryDirectory() as root:
     expect(None, "grep -n sandbox-task README.md", mode="auto", **c)
     expect("allow", "sandbox-task help", mode="default", **c)
     # D-7: exactly `agnt-snbx agent run TOPIC TASK [-C DIR]` and `agnt-snbx fetch [-C DIR]`
+    # D-12: agent run only into a sandbox whose AGENT is claude (unset = claude)
+    def conf(d, text):
+        os.makedirs(d, exist_ok=True)
+        with open(os.path.join(d, "agnt-snbx.conf"), "w") as f:
+            f.write("NAME=x\n" + text)
+    sb_c, sb_o, sb_n = (os.path.join(root, x) for x in ("sb-claude", "sb-oc", "sb-none"))
+    conf(sb_c, "AGENT=claude\n"); conf(sb_o, "AGENT=opencode\n"); os.makedirs(sb_n)
+    conf(proj, "MODE=normal\n")
     expect("allow", "agnt-snbx agent run docs-fix 'fix the typo in README; run the tests'", mode="auto", **c)
-    expect("allow", 'agnt-snbx agent run t1 "do x" -C /home/u/sandboxes/ourgame', mode="default", **c)
+    expect("allow", "agnt-snbx agent run docs-fix x", mode="auto", cwd=os.path.join(proj, "src"))
+    expect("allow", 'agnt-snbx agent run t1 "do x" -C ' + sb_c, mode="default", **c)
+    expect("allow", "agnt-snbx agent run t1 x -C ../sb-claude", mode="auto", **c)
+    expect("deny", "agnt-snbx agent run t1 x -C " + sb_o, mode="auto", **c)
+    expect("deny", "agnt-snbx agent run t1 x", mode="auto", cwd=sb_o)
+    expect("ask", "agnt-snbx agent run t1 x -C " + sb_n, mode="auto", **c)
+    expect("ask", "agnt-snbx agent run t1 x", mode="auto", cwd=root)
     expect("allow", "agnt-snbx fetch", mode="auto", **c)
     expect("allow", "agnt-snbx fetch -C /home/u/sandboxes/ourgame", mode="auto", **c)
     expect("ask", "agnt-snbx agent run t1 'x'", mode="plan", **c)

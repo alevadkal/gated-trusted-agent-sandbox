@@ -109,7 +109,7 @@ decided, with the reason; "proposed" = not decided by the user yet):
 | File | Subsystem | Done `[x]` | Open (each listed) |
 |---|---|---|---|
 | [agent-observability.md](agent-observability.md) | Observability for the agent: picture and sound | OB-1..OB-11 | `[ ]` OB-4b |
-| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-5..D-10, O-1..O-4, O-6 | `[ ]` D-8b, D-9b, D-10b, D-11, O-1b, O-2b, O-3b, O-4b, O-5, O-6b, O-7, O-8 |
+| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-5..D-10, D-12, O-1..O-4, O-6 | `[ ]` D-8b, D-9b, D-10b, D-11, O-1b, O-2b, O-3b, O-4b, O-5, O-6b, O-7, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-3 | `[ ]` A-3b, A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-13 | `[ ]` S-14, S-12b, S-13b |
 | [checks.md](checks.md) | Non-functional requirements and checks | N-1..N-9, N-11 | `[ ]` N-2b, N-3b, N-8b, N-8c, N-10, N-11b |

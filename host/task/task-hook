@@ -7,7 +7,8 @@
 # Any other command that invokes `sandbox-task run|put|pull` gets an explicit "ask": with no
 # decision the `auto` mode would leave it to its classifier instead of the human (live test
 # 2026-12-02: `put /usr/share/agnt-snbx` passed without a prompt). Commands not mentioning
-# sandbox-task get no decision. It never denies, so the user's deny/ask rules keep working.
+# sandbox-task get no decision. It never denies (the user's deny/ask rules keep working), except
+# `agnt-snbx agent run` into a sandbox of another provider's agent (D-10, D-12).
 # H-5: any command mentioning docker/podman/nerdctl/sandbox.sh/agnt-snbx (also wrapped: env docker,
 # bash -c "docker ...", docker.sock) gets "ask": the docker group is root on the host. Text
 # matching only: a script that calls docker inside is not caught (until rootless docker).
@@ -99,17 +100,43 @@ def options(args, flags, valued=()):
 TOPIC = re.compile(r"[a-z0-9][a-z0-9-]{0,39}")
 
 
-def agnt_snbx(args, mode):
+def sandbox_agent(cwd, sbx_arg):
+    """AGENT of the sandbox `agnt-snbx` would use (-C DIR, else cwd or above, as find_sbx in
+    sandbox.sh): "claude" when unset; None if there is no sandbox or the file is unreadable."""
+    d = os.path.realpath(os.path.join(cwd, sbx_arg)) if sbx_arg else os.path.realpath(cwd or "/")
+    while not os.path.isfile(os.path.join(d, "agnt-snbx.conf")):
+        if sbx_arg or d == "/":
+            return None
+        d = os.path.dirname(d)
+    try:
+        with open(os.path.join(d, "agnt-snbx.conf"), encoding="ascii") as f:
+            lines = f.read().splitlines()
+    except (OSError, UnicodeError):
+        return None
+    vals = [x[6:] for x in lines if x.startswith("AGENT=")]
+    return (vals[-1] if vals else "") or "claude"
+
+
+def agnt_snbx(args, mode, cwd):
     """D-7: `agnt-snbx agent run TOPIC TASK [-C DIR]` and `agnt-snbx fetch [-C DIR]`: a fixed
-    container and user, the result only as a branch and an untrusted file (never a bare podman exec)."""
+    container and user, the result only as a branch and an untrusted file (never a bare podman exec).
+    D-12: agent run only into a Claude sandbox; another provider's agent gets tasks only from the
+    user (D-10: no pipelines where one provider's model writes prompts for another's)."""
     if mode not in RUN_MODES:
         return None
+    sbx_arg = ""
     if len(args) >= 2 and args[-2] == "-C":
-        args = args[:-2]
+        args, sbx_arg = args[:-2], args[-1]
     if args == ["fetch"]:
         return "allow", "agnt-snbx fetch: agent branches into sandbox-NAME/* with the X-8 checks (D-7)"
     if len(args) == 4 and args[:2] == ["agent", "run"] and TOPIC.fullmatch(args[2]) and args[3] \
             and args[3] != "-C":
+        agent = sandbox_agent(cwd, sbx_arg)
+        if agent is None:
+            return None
+        if agent != "claude":
+            return "deny", ("agnt-snbx agent run: this sandbox's agent is %s (another provider); "
+                            "only the user gives it tasks (D-10, D-12)" % agent)
         return "allow", "agnt-snbx agent run: the task goes to the sandbox agent, the answer to a file (D-7)"
     return None
 
@@ -126,7 +153,7 @@ def decide(data):
         return None
     w = words(cmd)
     if w and w[0] == "agnt-snbx":
-        return agnt_snbx(w[1:], mode)
+        return agnt_snbx(w[1:], mode, cwd)
     if not w or len(w) < 2 or w[0] not in PROGRAMS:
         return None
     sub, args = w[1], w[2:]

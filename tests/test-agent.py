@@ -3,7 +3,7 @@
 locally (/work -> a temporary directory), a stub `claude` plays the agent (writes, commits, prints
 a hostile answer). Checks: worktree and branch, continuation with -c, the task as one argument,
 the answer only in a file of printable ASCII, the terminal gets no agent text, a lock per topic."""
-# req: D-7
+# req: D-7 D-12
 import glob
 import os
 import shutil
@@ -36,6 +36,11 @@ with open(os.path.join(CBIN, "claude"), "w") as f:
 for p in ("podman", ):
     os.chmod(os.path.join(STUB, p), 0o755)
 os.chmod(os.path.join(CBIN, "claude"), 0o755)
+OLOG = os.path.join(T, "opencode.log")
+with open(os.path.join(CBIN, "opencode"), "w") as f:
+    f.write('#!/bin/bash\n{ printf "ARGS:"; for a; do printf " [%%s]" "${a//$\'\\n\'/ }"; done; echo; } >> %s\n'
+            'echo oc >> oc.txt; git add oc.txt; git commit -qm "opencode work"\necho done\n' % OLOG)
+os.chmod(os.path.join(CBIN, "opencode"), 0o755)
 ENV = {"PATH": STUB + ":/usr/bin:/bin", "HOME": HOME, "XDG_RUNTIME_DIR": T, "LANG": "C",
        "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
@@ -102,6 +107,20 @@ ok(rc != 0 and "exit 2" in out, "a second agent on the same topic is refused", o
 for bad in (["agent", "run", "Bad", "x"], ["agent", "run", "t1"], ["agent", "run", "t1", ""], ["agent", "x", "t1", "y"]):
     rc, out = run(SH, *bad, "-C", SB)
     ok(rc != 0 and "usage" in out or "TOPIC" in out, f"refused: {bad}", out)
+
+# D-12: AGENT=opencode in agnt-snbx.conf -> opencode run --auto, a new session every run
+CONFP = os.path.join(SB, "agnt-snbx.conf")
+base_conf = open(CONFP).read()
+open(CONFP, "w").write(base_conf.replace("AGENT=claude", "AGENT=opencode"))
+for i in (1, 2):
+    rc, out = run(SH, "agent", "run", "oc", "task %d" % i, "-C", SB)
+    oargs = open(OLOG).read().splitlines() if os.path.exists(OLOG) else []
+    ok(rc == 0 and len(oargs) == i and oargs[-1].startswith("ARGS: [run] [--auto] [")
+       and oargs[-1].endswith("Task: task %d]" % i) and "opencode in" in out and ("commits %d" % i) in out,
+       "AGENT=opencode: run %d is `opencode run --auto MSG` (no -c)" % i, out + str(oargs))
+open(CONFP, "w").write(base_conf.replace("AGENT=claude", "AGENT=gpt"))
+rc, out = run(SH, "agent", "run", "oc", "x", "-C", SB)
+ok(rc != 0 and "claude or opencode" in out, "AGENT=gpt: refused with the allowed values", out)
 
 shutil.rmtree(T)
 print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")

@@ -29,7 +29,7 @@ ENV_REPO=${REPO:-}
 # (need_name, list, check, compose.vars): each line is empty, a `# comment` or KEY=value; known
 # keys only, each once; values from a fixed character set per key (no quotes, `$`, backslashes:
 # compose --env-file then reads compose.vars the same way). A bad line stops with its number.
-CONF_KEYS="NAME PROFILE MODE REPO DNS_SERVER ALLOW_HOST PIDS_LIMIT RENDER_GID VNC_WEB_PORT"
+CONF_KEYS="NAME PROFILE MODE AGENT REPO DNS_SERVER ALLOW_HOST PIDS_LIMIT RENDER_GID VNC_WEB_PORT"
 TASK_KEYS="DNS_SERVER TASK_PIDS_LIMIT"
 IP4='[0-9]{1,3}(\.[0-9]{1,3}){3}'
 conf_hint() {
@@ -37,6 +37,7 @@ conf_hint() {
         NAME) echo "[a-z][a-z0-9]{0,15}, not one of:$RESERVED" ;;
         PROFILE) echo "headless or display" ;;
         MODE) echo "normal or strict" ;;
+        AGENT) echo "claude or opencode" ;;
         REPO) echo "an absolute path of [A-Za-z0-9_./+@-] (no spaces: use a symlink)" ;;
         DNS_SERVER) echo "an IPv4 address" ;;
         ALLOW_HOST) echo "ip:port, space separated" ;;
@@ -51,6 +52,7 @@ conf_value_ok() {      # conf_value_ok KEY VALUE; empty = the default
         NAME) valid_name "$v" ;;
         PROFILE) [[ "$v" == headless || "$v" == display ]] ;;
         MODE) [[ "$v" == normal || "$v" == strict ]] ;;
+        AGENT) [[ "$v" == claude || "$v" == opencode ]] ;;
         REPO) [[ "$v" =~ ^/[A-Za-z0-9_./+@-]*$ ]] ;;
         DNS_SERVER) [[ "$v" =~ ^$IP4$ ]] ;;
         ALLOW_HOST) [[ "$v" =~ ^$IP4:[0-9]{1,5}( $IP4:[0-9]{1,5})*$ ]] ;;
@@ -324,16 +326,17 @@ cmd_fetch() {
     return 0
 }
 
-# D-7: agent run TOPIC TASK - the host agent (or you) gives TASK to Claude Code in this sandbox.
-# It works in the worktree /work/trees/TOPIC on branch agent/TOPIC (new: from host/<REPO's current
-# branch>; existing: the conversation continues, claude -c). TASK goes as one argv word, never
+# D-7: agent run TOPIC TASK - the host agent (or you) gives TASK to the sandbox's agent (AGENT in
+# agnt-snbx.conf: claude, default, or opencode; D-12). It works in the worktree /work/trees/TOPIC on
+# branch agent/TOPIC (new: from host/<REPO's current branch>; existing: claude continues the
+# conversation with -c, opencode starts a new session). TASK goes as one argv word, never
 # through a shell. The agent's answer is untrusted: it goes to a file in sandbox-out/ (printable
 # ASCII), the terminal gets only the exit code, the file name and the number of commits; the
 # code comes back only as a branch via fetch. Fixed container and user (dev), so the host
 # agent's hook may allow exactly this command (H-5), never a bare `podman exec`.
 # shellcheck disable=SC2016  # expanded by bash in the container, from its arguments
 AGENT_SCRIPT='set -eu
-work=$1 topic=$2 base=$3 task=$4
+work=$1 agent=$2 topic=$3 base=$4 task=$5
 main=$work/main tree=$work/trees/$topic
 mkdir -p "$work/trees"
 exec 9>"$work/trees/.$topic.lock"
@@ -349,9 +352,14 @@ if [ ! -d "$tree" ]; then
 fi
 cd "$tree"
 pre="You work in $tree on branch agent/$topic (sandbox; the host takes the result only as this branch). Commit your work there; do not switch branches, do not push. End with a short plain-text report: what was done, which tests ran, open questions. If blocked, write STOP: and the reason."
-claude $cont -p "$pre
+msg="$pre
 
 Task: $task"
+case $agent in
+    claude) claude $cont -p "$msg" ;;
+    opencode) opencode run --auto "$msg" ;;    # a new session per run: its -c is not per topic
+    *) echo "unknown agent $agent" >&2; exit 2 ;;
+esac
 echo
 echo "commits: $(git rev-list --count "$base..agent/$topic")"'
 cmd_agent() {
@@ -367,9 +375,9 @@ cmd_agent() {
         || die "no branch $base in /work/main: agnt-snbx push"
     out=$SBX/sandbox-out/agent-$topic-$(date +%Y%m%d-%H%M%S).txt
     mkdir -p "$SBX/sandbox-out"
-    echo "agent $topic: running in $DEV (base $base) ..."
+    echo "agent $topic: ${AGENT:-claude} in $DEV (base $base) ..."
     rc=0
-    podman exec -i -u dev -w /work "$DEV" bash -c "$AGENT_SCRIPT" agent /work "$topic" "$base" "$task" </dev/null 2>&1 \
+    podman exec -i -u dev -w /work "$DEV" bash -c "$AGENT_SCRIPT" agent /work "${AGENT:-claude}" "$topic" "$base" "$task" </dev/null 2>&1 \
         | head -c 1000000 | LC_ALL=C tr -c '\n -~' '?' > "$out" || rc=$?
     # the last line is ours (commits: N); everything else is the agent's text
     local commits
