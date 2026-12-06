@@ -153,6 +153,133 @@ for n in ("shx", "mypython", "bashful", "envx", "sshd"):
         got = "path-walk"      # reached the ancestor walk = passed the name check
     ok(f"not forbidden by name: {n} (got {got})", got != "interpreter")
 
+# req: G-20
+# --- G-20: root shells and options that run another command ---
+def g20(name, *args, via="both"):
+    """Reject code for `sudo /nonexistent-gate-test/<name> args`, or "path-walk" when the
+    name and option rules passed (the ancestor walk then fails on the missing dir).
+    via: put the args in run_argv, in the submitted argv, or both (the plugin checks both)."""
+    cmd = f"/nonexistent-gate-test/{name}"
+    sub = ("sudo", cmd) + (args if via in ("both", "submit") else ())
+    run = [cmd] + (list(args) if via in ("both", "run") else [])
+    try:
+        return code(make(argv=sub), ci(command=cmd), run)
+    except FileNotFoundError:
+        return "path-walk"
+
+
+for name, args in (("tmux", ()), ("tmux", ("new-session",)), ("tmux", ("-V",)), ("screen", ())):
+    got = g20(name, *args)
+    ok(f"G-20 denied: {name} {' '.join(args)} (got {got})", got == "interpreter")
+
+DENY = [
+    ("rsync", ("-e", "sh -c id", "a", "b")),
+    ("rsync", ("-essh", "a", "h:b")),
+    ("rsync", ("-ae", "ssh", "a", "h:b")),
+    ("rsync", ("-avze", "ssh", "a", "h:b")),
+    ("rsync", ("--rsh=ssh", "a", "h:b")),
+    ("rsync", ("--rsh", "ssh", "a", "h:b")),
+    ("rsync", ("-a", "--rsh=ssh", "a", "h:b")),
+    ("ssh", ("-o", "ProxyCommand=sh -c id", "h")),
+    ("ssh", ("-oProxyCommand=sh", "h")),
+    ("ssh", ("-oproxycommand=sh", "h")),
+    ("ssh", ("-o", "PROXYCOMMAND sh", "h")),
+    ("ssh", ("-o", " ProxyCommand=sh", "h")),
+    ("ssh", ("-o", "ProxyUseFdpass=yes", "h")),
+    ("ssh", ("-oProxyUseFdpass yes", "h")),
+    ("ssh", ("-o", "LocalCommand=id", "-o", "PermitLocalCommand=yes", "h")),
+    ("ssh", ("-olocalcommand=id", "h")),
+    ("ssh", ("-vo", "ProxyCommand=sh", "h")),
+    ("ssh", ("-vvoProxyCommand=sh", "h")),
+    ("ssh", ("h", "-o", "ProxyCommand=sh")),
+    ("ssh", ("-o", "KnownHostsCommand=id", "h")),
+    ("ssh", ("-o", "PKCS11Provider=/tmp/x.so", "h")),
+    ("ssh", ("-I", "/tmp/x.so", "h")),
+    ("gcc", ("-wrapper", "sh,-c,id", "x.c")),
+    ("cc", ("-wrapper", "sh", "x.c")),
+    ("g++", ("-wrapper", "sh", "x.cc")),
+    ("c++", ("-wrapper", "sh", "x.cc")),
+    ("gcc-13", ("-wrapper", "sh", "x.c")),
+    ("x86_64-suse-linux-gcc", ("-wrapper", "sh", "x.c")),
+    ("gcc", ("--wrapper=sh", "x.c")),
+    ("gcc", ("-B/work/evil", "x.c")),
+    ("gcc", ("-fplugin=/work/p.so", "x.c")),
+    ("gcc", ("-specs=/work/s", "x.c")),
+    ("gcc", ("@/work/opts",)),
+    ("rpm", ("--eval", "%(id)")),
+    ("rpm", ("--eval=%(id)",)),
+    ("rpm", ("-E", "%(id)")),
+    ("rpm", ("-E%(id)",)),
+    ("rpm", ("-vE", "%(id)")),
+    ("rpm", ("--eva", "%(id)")),
+    ("rpm", ("-eval", "%(id)")),
+    ("rpm", ("-qa", "--pipe", "sh")),
+    ("rpm", ("--define", "_dbpath %(id)", "-qa")),
+    ("rpm", ("-D", "_dbpath %(id)", "-qa")),
+    ("rpm", ("--macros=/work/m", "-qa")),
+    ("tar", ("-xf", "x.tar", "--to-command=sh")),
+    ("tar", ("-xf", "x.tar", "--to-command", "sh")),
+    ("tar", ("-xf", "x.tar", "--to-com=sh")),
+    ("tar", ("--use-compress-program=sh", "-xf", "x.tar")),
+    ("tar", ("--use-compress-program", "sh", "-xf", "x.tar")),
+    ("tar", ("--use-comp=sh", "-xf", "x.tar")),
+    ("tar", ("-I", "sh", "-xf", "x.tar")),
+    ("tar", ("-Ish", "-xf", "x.tar")),
+    ("tar", ("-xIsh", "-f", "x.tar")),
+    ("tar", ("xIf", "sh", "x.tar")),
+    ("tar", ("-cf", "x.tar", "--checkpoint=1", "--checkpoint-action=exec=sh", "d")),
+    ("tar", ("-cf", "x.tar", "--checkpoint-action", "exec=sh", "d")),
+    ("tar", ("-xf", "x.tar", "-F", "sh")),
+    ("tar", ("-xf", "x.tar", "--info-script=sh")),
+    ("tar", ("-xf", "x.tar", "--rsh-command=sh")),
+    ("tar", ("-xf", "x.tar", "--rmt-command=sh")),
+]
+for name, args in DENY:
+    for via in ("both", "run", "submit"):
+        got = g20(name, *args, via=via)
+        ok(f"G-20 denied ({via}): {name} {' '.join(args)} (got {got})", got == "exec-option")
+
+ALLOW = [
+    ("rsync", ("-a", "a", "b")),
+    ("rsync", ("-avz", "--delete", "a/", "b/")),
+    ("rsync", ("-a", "--exclude", "*.e", "a", "b")),
+    ("rsync", ("-a", "--rsync-path=rsync", "a", "b")),
+    ("rsync", ("-a", "-f", "- e", "a", "b")),          # filter value contains 'e'
+    ("rsync", ("-afe", "a", "b")),                     # 'e' is the value of -f
+    ("rsync", ("-a", "--", "-e", "b")),                # after -- an operand
+    ("ssh", ("h",)),
+    ("ssh", ("-p", "2222", "h", "uptime")),
+    ("ssh", ("-o", "StrictHostKeyChecking=no", "h")),
+    ("ssh", ("-oBatchMode=yes", "h")),
+    ("ssh", ("-o", "ProxyJump=j", "h")),
+    ("ssh", ("-i", "/root/.ssh/id", "h")),
+    ("ssh", ("-lProxyCommand", "h")),                  # a user name, not -o
+    ("gcc", ("-O2", "-o", "x", "x.c")),
+    ("gcc", ("-Wall", "-c", "x.c")),
+    ("cc", ("-v",)),
+    ("g++", ("-std=c++17", "x.cc")),
+    ("rpm", ("-qa",)),
+    ("rpm", ("-q", "--qf", "%{NAME}\\n", "bash")),
+    ("rpm", ("-ivh", "/var/cache/x.rpm")),
+    ("rpm", ("-e", "pkg")),
+    ("rpm", ("-Uvh", "--nodeps", "x.rpm")),
+    ("rpm", ("--rebuilddb",)),
+    ("tar", ("-xf", "x.tar")),
+    ("tar", ("xf", "x.tar")),
+    ("tar", ("-czf", "x.tgz", "d")),
+    ("tar", ("-xzf", "x.tgz", "-C", "/opt")),
+    ("tar", ("-cf", "x.tar", "--checkpoint=10", "d")),
+    ("tar", ("-xf", "x.tar", "--to-stdout")),
+    ("tar", ("-xfIF.tar",)),                           # 'I', 'F' are in the -f value
+    ("tar", ("-xf", "x.tar", "--", "-I")),
+    ("tmuxinator", ()),                                # not tmux
+    ("rsyncd", ("-e", "x")),                           # option rules only for the named programs
+    ("gccgo-wrapperless", ("-wrapper", "x")),
+]
+for name, args in ALLOW:
+    got = g20(name, *args)
+    ok(f"G-20 allowed look-alike: {name} {' '.join(args)} (got {got})", got == "path-walk")
+
 # --- owner / writable ancestors ---
 me = os.getuid()
 with tempfile.TemporaryDirectory(prefix="gate-rules-") as td:
