@@ -72,7 +72,7 @@ What we protect, by priority:
 | [layout.md](layout.md) | Composition and layout | L-1..L-3, L-6 | `[~]` L-4, L-5 |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-7..S-9 | `[~]` S-6, S-10 |
 | [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-5, M-15..M-16 | `[~]` M-3, M-4, M-6, M-7, M-12, M-13, M-14, M-18, M-19; `[ ]` M-1, M-2, M-8, M-9, M-10, M-11, M-17, M-20, M-21, M-22 |
-| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2..D-3, G-3, G-9..G-10, G-12..G-16 | `[~]` D-1, D-4, G-1, G-2, G-4, G-5, G-6, G-7, G-8, G-11, G-17; `[ ]` G-18 |
+| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-2..D-3, G-3, G-9..G-10, G-12..G-15 | `[~]` D-1, D-4, G-1, G-2, G-4, G-5, G-6, G-7, G-8, G-11, G-16, G-17; `[ ]` G-18, G-19 |
 | [toolchain.md](toolchain.md) | Toolchain | T-1..T-5, T-8, T-10 | `[~]` T-6, T-7, T-9 |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |
@@ -126,7 +126,7 @@ What we protect, by priority:
 - `[~]` **M-3** The engine is developed in an ordinary sandbox ([sandboxes.md](sandboxes.md)). Left: review 2026-12-06 (M-22): the engine-`REPO` `fetch` warning is not tested and compares only with this engine path; the `agnt-snbx` link points into the engine repo, so checking out an agent branch changes the host CLI at once (C6) - needs M-2 or a documented risk.
 - `[~]` **M-4** Sandbox directory, created by a script ([sandboxes.md](sandboxes.md)). Left: `RECIPE`/`--recipe` (M-21, M-8..M-10), `GATE_UI`/`VNC_PORT` keys of M-12. After: M-5.
 - `[~]` **M-6** Registry ([sandboxes.md](sandboxes.md)). Left: review 2026-12-06 (M-22): `rm` drops the entry even when removal failed (C3); refusals without what-to-do, silent EOF at the re-point prompt (C8).
-- `[~]` **M-7** git-style CLI ([sandboxes.md](sandboxes.md)). Left: `gate watch --all`; the environment/recipe column of `list` (M-21). After: M-4, M-6.
+- `[~]` **M-7** git-style CLI ([sandboxes.md](sandboxes.md)). Left: `gate watch --all` (comes with the console-only gate, G-16/G-19, decision 2026-12-06); the environment/recipe column of `list` (M-21). After: M-4, M-6.
 - `[ ]` **M-8** Image contract ([sandboxes.md](sandboxes.md)). Left: the contract written as the engine's own document (from the audit) and `check` verifying it.
 - `[ ]` **M-9** Distro-specific code only in environment recipes ([sandboxes.md](sandboxes.md)). Left: move distro-specific code into `environments/` and per-base adapters; offline grep test. After: M-8, M-10.
 - `[ ]` **M-10** Where environments live and how images are built ([sandboxes.md](sandboxes.md)). Left: `environments/tumbleweed`, engine-appended final stage (gate parts, hints, harden), image tags, task image on the same final stage. After: M-8.
@@ -150,8 +150,10 @@ What we protect, by priority:
 - `[~]` **G-7** Auto-deny is notified ([sudo-gate.md](sudo-gate.md)). Left: check of timeout and gate-error hints and the `.denied` format; test that HINTS match the requirement text. After: G-6.
 - `[~]` **G-8** Directories ([sudo-gate.md](sudo-gate.md)). Left: orphaned gate directory after a real logout/relogin: detected by `check`, fixed by `up`; mounts verified by the N-8 run.
 - `[~]` **G-11** Window ([sudo-gate.md](sudo-gate.md)). Left: short manual run: Enter/Esc/close = deny, Stop button, position/topmost over Weston, reason row incl. `(none given)`. After: N-8.
-- `[~]` **G-17** Mode ([sudo-gate.md](sudo-gate.md)). Left: review 2026-12-06 (M-22): the only live evidence is the frozen gate-console-only.sh run from before sandbox directories (C12); re-verify with M-20.
+- `[~]` **G-16** Console ([sudo-gate.md](sudo-gate.md)). Left: code (G-19), `watch --all`, tests.
+- `[~]` **G-17** Mode ([sudo-gate.md](sudo-gate.md)). Left: review 2026-12-06 (M-22): the only live evidence is the frozen gate-console-only.sh run from before sandbox directories (C12); re-verify with M-20. **Left (decision 2026-12-06):** drop `GATE_UI` and the `both` mode; an old `GATE_UI` line in `agnt-snbx.conf` is refused with a hint (like `GAME_REPO`); the notification stays (says that sandbox NAME waits for a decision in the console, `agnt-snbx gate watch --all`; it carries no code and cannot approve).
 - `[ ]` **G-18** Agent reviewers - architecture only, not implemented ([sudo-gate.md](sudo-gate.md)). Left: deferred (open.md): scanner/decider agents later; keep the hooks (`show --json` untrusted, `by` field).
+- `[ ]` **G-19** Confirmation code instead of `y` ([sudo-gate.md](sudo-gate.md)). Left: implement in the daemon and the console, offline tests (code check per nonce, wrong code = deny, case, layout re-ask, no code in the notification and in `--json`), live run. After: G-11, G-16.
 - `[~]` **T-6** VS Code extensions (in the attached config): clangd, CMake T ([toolchain.md](toolchain.md)). Left: add a shader-language extension to the attached config (choose the extension ID).
 - `[~]` **T-7** Several agents -- worktree (L-4), each in its own tmux windo ([toolchain.md](toolchain.md)). Left: one recorded run of two agents in parallel worktrees and tmux windows. After: L-4.
 - `[~]` **T-9** Rebuild without repeated downloads ([toolchain.md](toolchain.md)). Left: command to reset buildah cache mounts (to verify); rebuild timing under Podman. After: N-8.
