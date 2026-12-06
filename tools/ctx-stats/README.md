@@ -7,9 +7,12 @@ then analyze them (in the sandbox or anywhere with Python 3).
 
 `export.py` reads Claude Code transcripts (`~/.claude/projects/**/*.jsonl`)
 and writes one CSV with numbers only; project, file and session ids are
-hashed, no message text leaves the host. It is kept on the host side and is
-not in this branch yet; see its own `--help` for the options. Then hand the
-CSV to the sandbox inbox, for example as `/work/inbox/ctx-usage/usage.csv`.
+hashed, no message text leaves the host. Run it on the host and hand the
+CSV to the sandbox inbox:
+
+    mkdir -p /tmp/ctx-usage
+    python3 -I tools/ctx-stats/export.py /tmp/ctx-usage/usage.csv
+    agnt-snbx put-files /tmp/ctx-usage ctx-usage    # -> /work/inbox/ctx-usage/usage.csv
 
 CSV columns:
 
