@@ -23,10 +23,12 @@ check_log() {   # check_log NAME CMD...: PASS/FAIL by exit code and FAIL lines, 
     [[ $rc -eq 0 && $nf -eq 0 ]] && ok "$name: no FAIL" \
         || { bad "$name: rc=$rc, FAIL lines:"; grep ' FAIL' "$LOG/$name.log" | sed 's/^/      /'; tail -3 "$LOG/$name.log" | sed 's/^/      | /'; }
 }
+CREATED=
 cleanup() {
     step "Cleanup"
     for n in "$A" "$B"; do
-        [[ -L "$REG/$n" ]] && echo yes | ./sandbox.sh rm "$n" >/dev/null 2>&1
+        # only what this run created (review 2026-12-06: a leftover of the same name is not ours)
+        [[ " $CREATED " == *" $n "* && -L "$REG/$n" ]] && echo yes | ./sandbox.sh rm "$n" >/dev/null 2>&1
     done
     rm -rf "$TOP"
 }
@@ -35,7 +37,10 @@ trap cleanup EXIT
 # req: M-4 M-12
 step "1. Two sandboxes with their own noVNC ports (M-4 new, M-12 VNC port per sandbox)"
 PA=$(free_port) PB=$(free_port)
-for n in "$A" "$B"; do ./sandbox.sh new "$TOP/$n" --name "$n" >/dev/null || bad "new $n"; done
+for n in "$A" "$B"; do
+    [[ -e "$REG/$n" || -L "$REG/$n" ]] && { echo "sandbox $n is already registered: refusing (not ours)"; exit 1; }
+    if ./sandbox.sh new "$TOP/$n" --name "$n" >/dev/null; then CREATED+=" $n"; else bad "new $n"; fi
+done
 sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$PA/" "$TOP/$A/agnt-snbx.conf"
 sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$PB/" "$TOP/$B/agnt-snbx.conf"
 check_log "up-$A" sb "$A" up

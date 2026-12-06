@@ -39,10 +39,15 @@ check_log() {   # check_log NAME CMD...: run, keep the output, PASS/FAIL by exit
     [[ $rc -eq 0 && $nf -eq 0 ]] && ok "$name: no FAIL ($(grep -c '^ *\(OK\|PASS\)' "$LOG/$name.log") OK, $((SECONDS - t0)) s)" \
         || { bad "$name: rc=$rc, FAIL lines:"; grep ' FAIL' "$LOG/$name.log" | sed 's/^/      /'; }
 }
+CREATED='' TASK_STARTED=''
+# Removes only what this run created (review 2026-12-06: a leftover sandbox of the same name
+# is not ours). No output first: after Ctrl-C tee is gone and an echo would kill the shell.
 cleanup() {
-    step "Cleanup: removing sandbox $NAME"
-    [[ -L "$REG/$NAME" ]] && echo yes | ./sandbox.sh rm "$NAME" >/dev/null 2>&1
+    trap '' PIPE
+    [[ -n "$CREATED" ]] && echo yes | ./sandbox.sh rm "$NAME" >/dev/null 2>&1
+    [[ -n "$TASK_STARTED" ]] && ./sandbox.sh task down >/dev/null 2>&1
     rm -rf "$TOP"
+    step "Cleanup: sandbox $NAME removed${TASK_STARTED:+, task container stopped}"
     echo "  logs kept in $LOG/"
 }
 trap cleanup EXIT
@@ -54,11 +59,13 @@ diff -rq --exclude=__pycache__ host "$HOME/.agnt-snbx" >/dev/null \
 if [[ "${1:-}" == --display ]] && systemctl --user is-active -q "$WESTON"; then
     echo "--display: Weston runs for another sandbox (one sandbox in display at a time, M-12): refusing"; exit 1
 fi
+[[ -e "$REG/$NAME" || -L "$REG/$NAME" ]] && { echo "sandbox $NAME is already registered: refusing (not ours)"; exit 1; }
 for v in "agnt-snbx-$NAME-work" "agnt-snbx-$NAME-home"; do
     podman volume exists "$v" && { echo "volume $v already exists: refusing (M-20 needs fresh volumes)"; exit 1; }
 done
 port=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 ./sandbox.sh new "$SBX" --name "$NAME" >"$LOG/new.log" 2>&1 || { echo "new failed"; cat "$LOG/new.log"; exit 1; }
+CREATED=1
 sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$port/" "$CONF"
 WESTON0=$(systemctl --user is-active "$WESTON" 2>/dev/null)     # a working display sandbox's window
 
@@ -77,9 +84,10 @@ if [[ $(podman inspect -f '{{.State.Running}}' agnt-snbx-task 2>/dev/null) == tr
     echo "  INFO the task container runs (in use?): only task check, no task up"
     check_log task-check sb task check
 else
+    TASK_STARTED=1
     check_log task-up sb task up
     check_log task-check sb task check
-    check_log task-down sb task down
+    check_log task-down sb task down && TASK_STARTED=
 fi
 
 step "4. Limits and gate mounts in dev (S-4 pids/oom, G-8 gate directories)"

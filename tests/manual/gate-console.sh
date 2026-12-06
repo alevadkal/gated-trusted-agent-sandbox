@@ -17,10 +17,11 @@ SBX=$TOP/$NAME
 OUT=$TOP/out; mkdir -p "$OUT"
 REG="$HOME/.config/agnt-snbx/sandboxes"
 GATE=(./sandbox.sh gate -C "$SBX")
-cleanup() {
+CREATED=
+cleanup() {     # removes only what this run created (a leftover of the same name is not ours)
     [[ -n "${MON:-}" ]] && kill "$MON" 2>/dev/null
     echo; echo "=== Cleanup: removing sandbox $NAME"
-    [[ -L "$REG/$NAME" ]] && echo yes | ./sandbox.sh rm "$NAME" >/dev/null 2>&1
+    [[ -n "$CREATED" ]] && echo yes | ./sandbox.sh rm "$NAME" >/dev/null 2>&1
     rm -rf "$TOP"
 }
 trap cleanup EXIT
@@ -60,11 +61,13 @@ step "0. A fresh throwaway sandbox $NAME (M-20)"
 # not install.sh: it stops the gate daemons of ALL sandboxes (working ones too)
 diff -rq --exclude=__pycache__ host "$HOME/.agnt-snbx" >/dev/null \
     || { echo "$HOME/.agnt-snbx differs from host/ of this repo: run ./install.sh, then agnt-snbx up in your sandboxes"; exit 1; }
+[[ -e "$REG/$NAME" || -L "$REG/$NAME" ]] && { echo "sandbox $NAME is already registered: refusing (not ours)"; exit 1; }
 for v in "agnt-snbx-$NAME-work" "agnt-snbx-$NAME-home"; do
     podman volume exists "$v" && { echo "volume $v already exists: refusing (M-20 needs fresh volumes)"; exit 1; }
 done
 port=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
 ./sandbox.sh new "$SBX" --name "$NAME" >"$OUT/new.log" 2>&1 || { echo "new failed"; cat "$OUT/new.log"; exit 1; }
+CREATED=1
 sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$port/" "$SBX/agnt-snbx.conf"
 ./sandbox.sh up headless -C "$SBX" >"$OUT/up.log" 2>&1 || { echo "up failed"; tail -20 "$OUT/up.log"; exit 1; }
 podman exec -u dev "$DEV" sh -c 'ls -A ~/.claude ~/.local/share/opencode/auth.json 2>/dev/null' | grep -q . \
@@ -129,18 +132,23 @@ if n=$(wait_nonce "live test D" "id -G"); then
     code=$(code_of "$n")
     # watch --all answers the first request it shows: only ours may be pending in any sandbox
     # (a foreign one shown first would get a wrong code = deny, never allow: codes are per request)
+    # (G-18: a request of an agent is never answered by the test, not even with a deny: skip D)
     others=$(find "$XDG_RUNTIME_DIR" -maxdepth 3 -path '*/agnt-snbx-*-sudo-gate/pending/*.json' | grep -vc "/$n.json$")
-    [[ "$others" == 0 ]] || bad "other pending requests: $others (step D answers them with a wrong code = deny)"
-    # "rold" typed in the Cyrillic layout (UTF-8 bytes; the script itself stays ASCII), then the code
-    printf '\xd1\x80\xd0\xbe\xd0\xbb\xd0\xb4\n%s\n' "$code" \
-        | (cd / && timeout 20 "$OLDPWD/sandbox.sh" gate watch --all) >"$OUT/D.watch" 2>&1
-    finish D
-    cat "$OUT/D.watch"
-    grep -q "^0" "$OUT/D" && ok "container got root after the code in watch --all" || { bad "container output:"; cat "$OUT/D"; }
-    grep -q "sandbox $NAME" "$OUT/D.watch" && grep -q "not 4 Latin letters (keyboard layout?)" "$OUT/D.watch" \
-        && grep -q "got '$code'" "$OUT/D.watch" && grep -q "allow sent" "$OUT/D.watch" \
-        && grep -q "UNVERIFIED.*live test D $MARK" "$OUT/D.watch" \
-        && ok "watch --all: sandbox name, unverified reason, layout re-ask, input echoed, allow sent" || bad "watch output differs"
+    if [[ "$others" != 0 ]]; then
+        bad "other pending requests: $others - step D skipped (it would answer them); our request is denied"
+        "${GATE[@]}" deny "$n" --by live-test >/dev/null; finish D
+    else
+        # "rold" typed in the Cyrillic layout (UTF-8 bytes; the script itself stays ASCII), then the code
+        printf '\xd1\x80\xd0\xbe\xd0\xbb\xd0\xb4\n%s\n' "$code" \
+            | (cd / && timeout 20 "$OLDPWD/sandbox.sh" gate watch --all) >"$OUT/D.watch" 2>&1
+        finish D
+        cat "$OUT/D.watch"
+        grep -q "^0" "$OUT/D" && ok "container got root after the code in watch --all" || { bad "container output:"; cat "$OUT/D"; }
+        grep -q "sandbox $NAME" "$OUT/D.watch" && grep -q "not 4 Latin letters (keyboard layout?)" "$OUT/D.watch" \
+            && grep -q "got '$code'" "$OUT/D.watch" && grep -q "allow sent" "$OUT/D.watch" \
+            && grep -q "UNVERIFIED.*live test D $MARK" "$OUT/D.watch" \
+            && ok "watch --all: sandbox name, unverified reason, layout re-ask, input echoed, allow sent" || bad "watch output differs"
+    fi
 else
     bad "no own pending request (marker and command) appeared"
 fi
@@ -149,10 +157,12 @@ step "E. Desktop notifications (G-17: they name the sandbox and the console, car
 if [[ -n "$MON" ]]; then
     sleep 0.5
     n=$(grep -c "sudo-gate $NAME: request waits" "$OUT/notify")
-    [[ $n -ge 4 ]] && ok "a notification per request ($n)" || bad "notifications seen: $n (expected 4)"
+    [[ $n -eq 4 ]] && ok "a notification per request ($n)" || bad "notifications seen: $n (expected 4)"
     grep -q "sandbox $NAME waits for a decision in the console" "$OUT/notify" \
         && ok "notification names the sandbox and the console" || bad "notification text differs"
-    grep -qwFf "$OUT/codes" "$OUT/notify" && bad "a confirmation code is in a notification" || ok "no code in the notifications"
+    if [[ ! -s "$OUT/codes" ]]; then bad "no codes recorded: the no-code check cannot run"
+    elif grep -qwFf "$OUT/codes" "$OUT/notify"; then bad "a confirmation code is in a notification"
+    else ok "no code in the notifications ($(wc -l <"$OUT/codes") codes)"; fi
 else
     echo "  INFO no session bus or dbus-monitor: notifications not checked"
 fi

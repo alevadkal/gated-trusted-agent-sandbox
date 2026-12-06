@@ -59,3 +59,17 @@ Claude Opus, read-only. Conf parser and walk-up found sound (no `source`/`eval`/
 ## Cold review of the console-only gate (df8b6c6, 2026-12-06)
 
 Claude Opus, read-only. No way found for the container agent to get an allow without the code or to learn it (random code in host-only `pending/`, checked by the daemon with `compare_digest`, bound to sandbox and nonce). Findings: medium - container text could fake console lines by space padding (fixed: `[N spaces]`, 60-character continuation lines with ` | `); medium - G-19 overclaimed "no decision without reading the request in the console": `gate show` prints the code to any host program, the H-5 ask hook is the real barrier (row corrected); low - `watch` exited when a request vanished (fixed), late decision reported as sent (fixed), SIGTERM left `pending/` (fixed), one request at a time in `watch --all`, `--by` position, old-daemon restart only by `GATE_UI` (accepted, G-19 row); test gaps (code not derived from the request, races) closed by new offline tests.
+
+## Cold review of the throwaway test sandboxes (7580aad, 2026-12-06)
+
+Claude Opus, read-only. The deleted `gate-console-only.sh` leaves no gap. Findings:
+
+| ID | Finding | Status |
+|---|---|---|
+| T1 | Cleanup of `podman-live.sh`/`gate-console.sh` (and `multi-sandbox.sh`) ran `rm NAME` whenever the registry entry existed, also for a leftover sandbox of the same random name the run did not create: its volumes and agent logins would go. | **fixed**: `rm` only after this run's `new` succeeded; a registered name is refused at the start |
+| T2 | Ctrl-C in `podman-live.sh` kills `tee`, the first `echo` of cleanup dies of SIGPIPE before `rm`. | **fixed**: `trap '' PIPE`, `rm` before any output |
+| T3 | `up display` then `up headless` (or `rm`) leaves Weston running; with the C2 fix no later `down` stops it. | goes away with one Weston/pulse per sandbox (user 2026-12-06, M-12) |
+| T4 | `podman-live.sh --display` checks Weston only at the start; Ctrl-C between `up display` and `down` leaves it. | goes away with one Weston/pulse per sandbox |
+| T5 | `gate-console.sh` step D fed the code to `watch --all` even when other requests were pending: an agent's request shown first would get a deny decided by the test (G-18). | **fixed**: step D skipped (own request denied) when others are pending |
+| T6 | Weak checks: "no code in notifications" passed with no codes recorded; `-ge 4` vs "expected 4"; a task container started by the test stayed up on Ctrl-C. | **fixed** |
+| T7 | H-2, README and M-22 still describe `down` and C2 the old way; N-6 does not say the shared images are rebuilt. | N-6 fixed; the rest rewritten with the per-sandbox display step |
