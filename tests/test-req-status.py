@@ -45,6 +45,21 @@ ok(rows["A-2"]["title"] == "Half", "title = first bold text")
 ok([k for k, _ in seq] == ["A-3", "B-1", "A-2"], f"order: ready first, done deps ignored ({seq})")
 ok(cyc == [], "no cycle")
 
+# Priorities (user 2026-12-06): 1 very high, 2 high, none normal; inherited through After.
+rows, errs, (seq, cyc) = run({"a.md": "| [ ] | A-1 | **N** Left: x. |\n"
+                                      "| [ ] | A-2 | **Base** Left: y. |\n"
+                                      "| [ ] | A-3 | **Top** Left: z. After: A-2. Priority: 1 |\n"
+                                      "| [ ] | A-4 | **Host** Left: live run. **Priority:** 2 |\n"
+                                      "| [x] | A-5 | **Done** Priority: 1 |\n"})
+eff = rs.effective(rows)
+ok(errs == [] and rows["A-3"]["prio"] == 1 and rows["A-4"]["prio"] == 2 and rows["A-1"]["prio"] == 3,
+   f"Priority: parsed, none = normal ({errs})")
+ok(rows["A-3"]["left"] == "z" and rows["A-4"]["left"] == "live run", "Left cut before Priority")
+ok(eff["A-2"] == 1 and eff["A-1"] == 3, "priority inherited by the row it waits for (After)")
+ok([k for k, _ in seq] == ["A-2", "A-3", "A-4", "A-1"], f"order: priority first, After kept ({seq})")
+rows, errs, _ = run({"a.md": "| [ ] | A-1 | **T** Left: x. Priority: 5 |\n"})
+ok(any("Priority: 5" in e for e in errs), "unknown priority reported")
+
 rows, errs, _ = run({"a.md": "| [ ] | A-1 | **T** each row gets `Left:` and `After: A-9`. Left: real. |\n"})
 ok(rows["A-1"]["left"] == "real" and rows["A-1"]["after"] == [], "Left:/After: in backticks are mentions, not fields")
 

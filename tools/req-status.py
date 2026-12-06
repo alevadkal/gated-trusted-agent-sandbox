@@ -6,6 +6,10 @@ s = x (done), ~ (partial / not verified), space (not done), ! (blocked/contradic
 Every row that is not [x] must say in its text:
   Left: what exactly is missing (or `deferred (open.md)`), up to `After:` or the row end;
   After: ID, ID   (optional) open requirements this one waits for.
+  Priority: 1 | 2  (optional, user 2026-12-06) 1 = very high: needed to run a single agent in a
+                   sandbox; 2 = high: needs the host to be done (live runs, host setup); none =
+                   normal. A row an open row of higher priority waits for (After:) gets that
+                   priority too (effective priority); lists are ordered by it, then by After.
 Coverage (user 2026-12-06): every [x] and [~] row is covered by a test or says why not:
   a test marks what it checks with a comment `# req: ID ID ...` right before those checks (it
   covers them up to the next tag; only for the row's main claim, not a side clause, because
@@ -38,10 +42,12 @@ import sys
 ROW = re.compile(r"^(?:\| \[(?P<s1>[x~ !])\] \| (?P<i1>[A-Z]+-\d+[a-z]?) \|(?P<t1>.*)"
                  r"|- \[(?P<s2>[x~ !])\] (?P<i2>[A-Z]+-\d+[a-z]?): (?P<t2>.*))$")
 ID = re.compile(r"\b[A-Z]{1,2}-\d+[a-z]?\b")
-LEFT = re.compile(r"(?<!`)\*{0,2}Left:\*{0,2}\s*(.*?)\s*(?:\*{0,2}(?:After|No test):|\|\s*$|$)")
+LEFT = re.compile(r"(?<!`)\*{0,2}Left:\*{0,2}\s*(.*?)\s*(?:\*{0,2}(?:After|No test|Priority):|\|\s*$|$)")
 AFTER = re.compile(r"(?<!`)\*{0,2}After:\*{0,2}\s*([A-Z0-9a-z, -]+)")
 TITLE = re.compile(r"\*\*(.+?)\*\*")
-NOTEST = re.compile(r"(?<!`)\*{0,2}No test:\*{0,2}\s*(.*?)\s*(?:\*{0,2}(?:Left|After):|\|\s*$|$)")
+NOTEST = re.compile(r"(?<!`)\*{0,2}No test:\*{0,2}\s*(.*?)\s*(?:\*{0,2}(?:Left|After|Priority):|\|\s*$|$)")
+PRIO = re.compile(r"(?<!`)\*{0,2}Priority:\*{0,2}\s*(\S+?)[.;|]?(?:\s|$)")
+NORMAL = 3
 TAG = re.compile(r"(?:#|<!--)\s*req:\s*((?:[A-Z]{1,2}-\d+[a-z]?[ ,]*)+)")
 KINDS = (("tests", lambda f: f.endswith(".py"), "offline"),
          ("tests/manual", lambda f: True, "live"),
@@ -86,6 +92,9 @@ def load(d):
                 lm = LEFT.search(text)
                 nm = NOTEST.search(text)
                 am = AFTER.search(text)
+                pm = PRIO.search(text)
+                if pm and pm[1] not in ("1", "2"):
+                    errs.append(f"{where}: {rid} Priority: {pm[1]} (1 = very high, 2 = high, none = normal)")
                 tm = TITLE.match(text.strip())
                 rows[rid] = {
                     "id": rid, "s": s, "where": where,
@@ -94,22 +103,40 @@ def load(d):
                     "left": lm[1].strip(" .*") if lm else None,
                     "after": ID.findall(am[1]) if am else [],
                     "notest": nm[1].strip(" .*") if nm else None,
+                    "prio": int(pm[1]) if pm and pm[1] in ("1", "2") else NORMAL,
                 }
     return rows, errs
 
 
+def effective(rows):
+    """Priority of each open row: its own, or the highest of the open rows waiting for it."""
+    op = {k: r for k, r in rows.items() if r["s"] != "x"}
+    eff = {k: r["prio"] for k, r in op.items()}
+    changed = True
+    while changed:                          # few rows: a fixed point is cheap; cycles terminate
+        changed = False
+        for k, r in op.items():
+            for a in r["after"]:
+                if a in eff and eff[k] < eff[a]:
+                    eff[a], changed = eff[k], True
+    return eff
+
+
 def order(rows):
-    """Open rows, Kahn order by After (only open dependencies count). Returns (list, cycle)."""
+    """Open rows, Kahn order by After (only open dependencies count); among the ready rows the
+    highest effective priority first. Returns (list, cycle)."""
     op = {k: r for k, r in rows.items() if r["s"] != "x"}
     deps = {k: [a for a in r["after"] if a in op] for k, r in op.items()}
+    eff = effective(rows)
     out, done = [], set()
     while len(done) < len(op):
-        ready = sorted(k for k in op if k not in done and all(a in done for a in deps[k]))
+        ready = sorted((k for k in op if k not in done and all(a in done for a in deps[k])),
+                       key=lambda k: (eff[k], k))
         if not ready:
             return out, sorted(k for k in op if k not in done)
-        for k in ready:
-            out.append((k, [a for a in deps[k]]))
-        done.update(ready)
+        k = ready[0]
+        out.append((k, [a for a in deps[k]]))
+        done.add(k)
     return out, []
 
 
@@ -181,13 +208,20 @@ def table(d, rows):
         opn = "; ".join(f"`[{c}]` " + ", ".join(r["id"] for r in rs_ if r["s"] == c)
                         for c in "!~ " if any(r["s"] == c for r in rs_))
         out.append(f"| [{f}]({f}) | {head} | {done} | {opn} |")
+    eff = effective(rows)
+    out += ["", "**Priorities** (user 2026-12-06; `Priority:` in the row, inherited through `After:`; work order:",
+            "`tools/req-status.py`): 1 very high - to run a single agent in a sandbox; 2 high - needs the host.", ""]
+    for p, name in ((1, "very high"), (2, "high")):
+        ids = [k for k, _ in order(rows)[0] if eff[k] == p]
+        out.append(f"- {p} {name}: " + (", ".join(f"{k}" + ("" if rows[k]["prio"] == p else " (via After)") for k in ids) or "none"))
     out += ["", "**Open requirements** (ID, what it is, what is left; dependency order and graph:",
             "`tools/req-status.py`; local Graphviz graph: `tools/req-status.py --dot`):", ""]
     for f in names:
         for r in files.get(f, []):
             if r["s"] != "x":
+                pr = f" Priority: {eff[r['id']]}." if eff[r["id"]] < NORMAL else ""
                 out.append(f"- `[{r['s']}]` **{r['id']}** " + (r["title"] + " " if r["title"] else "") + f"([{f}]({f})). "
-                           f"Left: {r['left'] or '?'}." + (f" After: {', '.join(r['after'])}." if r["after"] else ""))
+                           f"Left: {r['left'] or '?'}." + (f" After: {', '.join(r['after'])}." if r["after"] else "") + pr)
     return out
 
 
@@ -316,10 +350,12 @@ def main(argv):
             for a in deps:
                 print(f'  {a.replace("-", "_")} --> {k.replace("-", "_")}')
         return 0
+    eff = effective(rows)
     for k, deps in seq:
         r = rows[k]
         tail = f"  after {', '.join(deps)}" if deps else "  (ready)"
-        print(f"[{r['s']}] {k:6} {r['where']:24} {r['title']}{tail}")
+        pr = {1: "P1", 2: "P2"}.get(eff[k], "  ")
+        print(f"{pr} [{r['s']}] {k:6} {r['where']:24} {r['title']}{tail}")
         print(f"         Left: {r['left'] or '(missing)'}")
     if cyc:
         print("CYCLE: " + ", ".join(cyc))
