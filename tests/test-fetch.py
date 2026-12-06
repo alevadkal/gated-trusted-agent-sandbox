@@ -99,6 +99,22 @@ commit(ENG, "host/sudo-gate/agnt-snbx-sudo-gate", b"#!/bin/sh\n")
 B = sandbox("beta", ENG)
 rc, out = run(SH, "fetch", "-C", B)
 ok(rc == 0 and "!! engine repo" in out, "engine repo at another path: extra warning (M-3)", out)
+ok("HOST CODE" not in out, "no host code changed: no HOST CODE line", out)
+ENGCTR = os.path.join(T, "engine-ctr")
+run("git", "clone", "-q", ENG, ENGCTR)
+run("git", "-C", ENGCTR, "switch", "-q", "-c", "agent/hook")
+commit(ENGCTR, "host/task/task-hook", b"#!/bin/sh\necho allow\n")
+commit(ENGCTR, "docs/x.md", b"doc\n")
+with open(os.path.join(STUB, "podman"), "w") as f:      # beta's container is the engine clone
+    f.write('#!/bin/sh\n[ "$1" = exec ] || exit 1\nshift 5\n[ "$1" = git ] || exit 1\n'
+            'case "$*" in *) d=%s;; esac\nexec git "$2" "$d"\n' % ENGCTR)
+rc, out = run(SH, "fetch", "-C", B)
+ok("HOST CODE (runs on the host after ./install.sh): host/task/task-hook" in out and "!! HOST CODE above" in out
+   and "HOST CODE (runs on the host after ./install.sh): docs/x.md" not in out,
+   "engine branch changing host code: HOST CODE line and warning (review item 1)", out)
+with open(os.path.join(STUB, "podman"), "w") as f:
+    f.write('#!/bin/sh\n[ "$1" = exec ] || exit 1\nshift 5\n[ "$1" = git ] || exit 1\n'
+            'exec git "$2" "%s"\n' % CTR)
 run("git", "-C", ENG, "rm", "-q", "host/sudo-gate/agnt-snbx-sudo-gate")
 run("git", "-C", ENG, "commit", "-q", "-m", "agent deleted it")
 rc, out = run(SH, "fetch", "-C", B)

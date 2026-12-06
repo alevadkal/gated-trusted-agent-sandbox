@@ -11,6 +11,8 @@ Usage:
       REF since its merge base with HEAD; a binary file there is a finding too (a NUL byte must
       not hide text from the check), and changed files a host tool runs or reads as
       instructions are listed for review (host/task/pull-exclude + build files)
+  --engine (with --changes): REF is a branch of the engine repo (M-3); changed files that run on
+      the host after ./install.sh are listed as HOST CODE (architecture review 2026-12-06, item 1)
 Options only before `--` or the first path (a file named --repo is a path, review S4).
 Findings show only file:line:column and the byte, never the line itself; names are printed
 with non-printable characters as '?'.
@@ -30,6 +32,10 @@ import sys
 BUILD = ["CMakeLists.txt", "CMakePresets.json", "CMakeUserPresets.json", "*.cmake", "Makefile",
          "makefile", "GNUmakefile", "*.mk", "meson.build", "configure", ".gitattributes", ".githooks",
          "opencode.json", ".devcontainer.json"]
+# Engine files that run on the host (as the user) after ./install.sh, or decide what the host
+# agent may do: a branch changing them must be reviewed before install (review 2026-12-06, item 1).
+HOST_CODE = ["host/*", "install.sh", "sandbox.sh", "tools/*", ".githooks/*", "container/sudo/*",
+             "container/netguard/*", "container/Dockerfile*", "compose*.yaml", ".claude/*"]
 EXCLUDE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "host", "task", "pull-exclude")
 MAX_SIZE = 50 * 1024 * 1024       # a bigger blob is a finding, not read (review: fetch stall)
 INTERNAL = 3                      # exit code of an internal error (not "findings")
@@ -99,7 +105,7 @@ def changes(ref, repo):
 
 def main(argv):
     rev = repo = ref = None
-    every = False
+    every = engine = False
     paths = []
     it = iter(argv)
     for a in it:
@@ -121,6 +127,8 @@ def main(argv):
                 ref = v
         elif a == "--all":
             every = True
+        elif a == "--engine":
+            engine = True
         elif a.startswith("-"):
             print(__doc__, file=sys.stderr)
             return 2
@@ -177,6 +185,10 @@ def main(argv):
             kind = {"120000": " (symlink)", "160000": " (submodule)"}.get(modes[p])
             if kind or any(fnmatch.fnmatchcase(c, g) for c in p.split("/") for g in pats):
                 print(f"review before merge: {shown(p)}{kind or ''}")
+        if engine:
+            for p in paths:
+                if any(fnmatch.fnmatchcase(p, g) for g in HOST_CODE):
+                    print(f"HOST CODE (runs on the host after ./install.sh): {shown(p)}")
     return 1 if findings else 0
 
 
