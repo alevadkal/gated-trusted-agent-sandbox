@@ -706,7 +706,15 @@ cmd_up() {
     [[ "$PROFILE" == display ]] && start_display
     build_base
     stopped "$DEV" && { echo "sandbox: dev is stopped - removing the stopped containers (volumes stay)"; compose down --remove-orphans; }
-    compose up -d --build --remove-orphans
+    # netguard owns dev's network namespace: when its config changed (e.g. the published port went
+    # away, 2026-12-06), compose must recreate it, which podman refuses while dev depends on it.
+    # Then dev is removed (volumes stay: /work, logins) and up is tried once more.
+    if ! compose up -d --build --remove-orphans; then
+        podman container exists "$DEV" || die "compose up failed"
+        echo "sandbox: compose up failed with $DEV present - removing dev (volumes stay) and retrying once"
+        compose rm -s -f dev
+        compose up -d --build --remove-orphans || die "compose up failed"
+    fi
     sync_git_identity
     if dev_stale; then
         echo "sandbox: dev points to an old gate directory or netns - recreating dev"

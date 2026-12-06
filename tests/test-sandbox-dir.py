@@ -256,6 +256,21 @@ with open(os.path.join(E, "compose.vars")) as f:
     v = f.read()
 ok(f"DISPLAY_DIR={T}/agnt-snbx-echo-display" in v and f"AUDIO_DIR={T}/agnt-snbx-echo-audio" in v,
    "compose.vars: display and audio dirs of this sandbox", v)
+# up when netguard must be recreated (its config changed): podman refuses while dev depends on it;
+# up removes dev (volumes stay) and retries once (2026-12-06, noVNC removal on running sandboxes)
+RETRY = os.path.join(T, "retrybin")
+os.makedirs(RETRY)
+with open(os.path.join(RETRY, "podman"), "w") as f:
+    f.write('#!/bin/sh\necho "podman $*" >> "%s"\n'
+            'case "$*" in "container exists"*) exit 0;; *" up -d --build"*) [ -e "%s/up1" ] && exit 0; touch "%s/up1"; exit 1;; '
+            '"compose"*|build*|inspect*|image*) exit 0;; esac\nexit 1\n' % (LOG, T, T))
+os.chmod(os.path.join(RETRY, "podman"), 0o755)
+shutil.copy(os.path.join(OK, "systemctl"), RETRY)
+r, calls = calls_of("up", "headless", "-C", E, path=RETRY)
+ups = [l for l in calls.splitlines() if " up -d --build" in l]
+ok(len(ups) == 2 and " rm -s -f dev" in calls and calls.index(" rm -s -f dev") < calls.rindex(" up -d --build")
+   and "removing dev (volumes stay)" in r.stdout + r.stderr and "volume" not in calls.split(" rm -s -f dev")[1].split("\n")[0],
+   "up: a failed compose up with dev present removes dev and retries once", r.stdout + r.stderr + calls)
 r, calls = calls_of("stop-host")
 ok("'agnt-snbx-*-weston.service'" not in calls and "agnt-snbx-*-weston.service agnt-snbx-*-pulse.service" in calls,
    "stop-host stops the display units of all sandboxes", calls)
