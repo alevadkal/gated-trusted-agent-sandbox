@@ -9,12 +9,15 @@ if nothing failed). Run from anywhere; the scripts `cd` to the repo themselves.
 Offline tests without a human are in `tests/` (`python3 -I tests/test-*.py`).
 
 ## gate-console.sh -- sudo gate decisions from the console with the confirmation code (G-15, G-16, G-19)
-<!-- req: G-16 G-19 -->
+<!-- req: G-16 G-19 M-20 -->
 
-**Run:** `tests/manual/gate-console.sh SANDBOX_DIR`.
+**Run:** `tests/manual/gate-console.sh` (no arguments).
 
-**Changes your environment:** runs `./install.sh` (copies `host/` to `~/.agnt-snbx`) and
-`agnt-snbx up` with the profile from the sandbox's `agnt-snbx.conf` (restarts a gate daemon of the old code).
+**Changes your environment:** nothing of the working sandboxes (M-20): it creates a throwaway
+headless sandbox `t<random>g` in a temporary directory (fresh volumes, refuses if they exist or hold
+agent logins), with its own gate daemon and a free noVNC port, and removes it at the end (also on
+Ctrl-C). It does not run `./install.sh` (that stops the gate daemons of all sandboxes): it refuses
+if `~/.agnt-snbx` differs from `host/`.
 **The script plays the user** (user 2026-12-06: a test without model calls is an ordinary test,
 anyone may run it, an agent too): it reads each code with `gate show` and types it itself, only for
 its own requests (a unique marker of the run in the reason and the exact command); requests of
@@ -22,11 +25,11 @@ agents are never touched (G-18). Fully automatic, no questions. Step D answers t
 `watch --all` shows, so it fails if any other request is pending (a foreign one would get a wrong
 code = deny, never allow: codes are per request).
 
-**Needs:** the sandbox images built.
+**Needs:** the images built, `~/.agnt-snbx` up to date (`./install.sh`).
 
 | Step | The script does | The script checks |
 |---|---|---|
-| 0 | `install.sh`, `up` | the gate daemon runs without `GATE_UI` (new code, no window) |
+| 0 | `new`, `up headless` of `t<random>g` | fresh volumes, no agent logins; the gate daemon runs without `GATE_UI` (new code, no window) |
 | A | `gate allow N CODE` with the code from `show`, in upper case | the code is 4 letters without i/l; container gets `id -u` = 0 |
 | B | `gate allow N` with a wrong code | refused; the container gets the "declined root" hint |
 | C | `show --json`, `deny --by live-test` | fields under `untrusted`, no code; the container gets deny; daemon log `decided by live-test` |

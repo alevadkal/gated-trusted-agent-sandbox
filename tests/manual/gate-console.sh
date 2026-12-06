@@ -1,19 +1,28 @@
 #!/bin/bash
 # Manual test: gate decisions from the console with the confirmation code (G-15, G-16, G-17, G-19).
-# req: G-16 G-19
-# Description: tests/manual/README.md. Run on the host: tests/manual/gate-console.sh SANDBOX_DIR
+# req: G-16 G-19 M-20
+# Description: tests/manual/README.md. Run on the host: tests/manual/gate-console.sh (no arguments)
 # Fully automatic, an ordinary test (user 2026-12-06: no model calls, anyone may run it): it reads
 # each code with `gate show` and approves only its OWN test requests, identified by a unique marker
 # in the reason and the exact command (G-18: requests of agents are never decided here).
 set -u
-SBX=$(cd "${1:?usage: gate-console.sh SANDBOX_DIR}" && pwd -P) || exit 1
+# M-20: a throwaway headless sandbox t<random>g with fresh volumes, removed at the end; no real
+# agent ever runs there, so an approval can only reach this test's own requests.
 cd "$(dirname "$0")/../.." || exit 1
-NAME=$(sed -n 's/^NAME=//p' "$SBX/agnt-snbx.conf" 2>/dev/null | tail -1)   # sandbox name (M-5)
-[[ -n "$NAME" ]] || { echo "NAME is not set in $SBX/agnt-snbx.conf"; exit 1; }
+(( $# == 0 )) || { echo "usage: tests/manual/gate-console.sh (no arguments: it makes its own sandbox, M-20)"; exit 2; }
+NAME=t$((RANDOM % 9000 + 1000))g
 DEV=agnt-snbx-$NAME-dev
+TOP=$(mktemp -d)
+SBX=$TOP/$NAME
+OUT=$TOP/out; mkdir -p "$OUT"
+REG="$HOME/.config/agnt-snbx/sandboxes"
 GATE=(./sandbox.sh gate -C "$SBX")
-OUT=$(mktemp -d)
-trap 'rm -rf "$OUT"' EXIT
+cleanup() {
+    echo; echo "=== Cleanup: removing sandbox $NAME"
+    [[ -L "$REG/$NAME" ]] && echo yes | ./sandbox.sh rm "$NAME" >/dev/null 2>&1
+    rm -rf "$TOP"
+}
+trap cleanup EXIT
 pass=0 fail=0
 ok()   { echo "  PASS $*"; pass=$((pass + 1)); }
 bad()  { echo "  FAIL $*"; fail=$((fail + 1)); }
@@ -42,15 +51,25 @@ wait_nonce() {
     return 1
 }
 finish() { wait "$(cat "$OUT/$1.pid")" 2>/dev/null; }
-
-step "0. Install host components and (re)start the sandbox (current profile)"
-./install.sh || { echo "install.sh failed"; exit 1; }
-./sandbox.sh up -C "$SBX" || { echo "sandbox.sh up failed"; exit 1; }
-systemctl --user show -p Environment agnt-snbx-$NAME-sudo-gate.service | grep -q GATE_UI= \
-    && bad "gate daemon runs with GATE_UI (old code with a window)" || ok "gate daemon of the new code (no GATE_UI)"
-
 # code_of NONCE: the confirmation code printed by `gate show`
 code_of() { "${GATE[@]}" show "$1" | sed -n 's/^  code to allow *\([a-z]*\).*/\1/p'; }
+
+step "0. A fresh throwaway sandbox $NAME (M-20)"
+# not install.sh: it stops the gate daemons of ALL sandboxes (working ones too)
+diff -rq --exclude=__pycache__ host "$HOME/.agnt-snbx" >/dev/null \
+    || { echo "$HOME/.agnt-snbx differs from host/ of this repo: run ./install.sh, then agnt-snbx up in your sandboxes"; exit 1; }
+for v in "agnt-snbx-$NAME-work" "agnt-snbx-$NAME-home"; do
+    podman volume exists "$v" && { echo "volume $v already exists: refusing (M-20 needs fresh volumes)"; exit 1; }
+done
+port=$(python3 -I -c 'import socket; s=socket.socket(); s.bind(("127.0.0.1", 0)); print(s.getsockname()[1])')
+./sandbox.sh new "$SBX" --name "$NAME" >"$OUT/new.log" 2>&1 || { echo "new failed"; cat "$OUT/new.log"; exit 1; }
+sed -i "s/^VNC_WEB_PORT=.*/VNC_WEB_PORT=$port/" "$SBX/agnt-snbx.conf"
+./sandbox.sh up headless -C "$SBX" >"$OUT/up.log" 2>&1 || { echo "up failed"; tail -20 "$OUT/up.log"; exit 1; }
+podman exec -u dev "$DEV" sh -c 'ls -A ~/.claude ~/.local/share/opencode/auth.json 2>/dev/null' | grep -q . \
+    && { echo "agent logins found in $DEV: refusing (M-20)"; exit 1; }
+ok "fresh sandbox $NAME: new volumes, no agent logins"
+systemctl --user show -p Environment "agnt-snbx-$NAME-sudo-gate.service" | grep -q GATE_UI= \
+    && bad "gate daemon runs with GATE_UI (old code with a window)" || ok "gate daemon of the new code (no GATE_UI)"
 
 step "A. allow N CODE (the code read from show)"
 request A "live test A" "id -u"
