@@ -8,6 +8,11 @@ TASK=agnt-snbx-task
 # agnt-snbx link) or, run as ./sandbox.sh in the engine repo, that repo (tests, debugging).
 HOST="$ROOT/host"
 INSTALLED="$HOME/.agnt-snbx"
+# M-2: images of the installed engine are :latest; any other engine (./sandbox.sh of a repo, tests)
+# builds and runs :repo, so a checked-out agent branch never replaces the images of the sandboxes.
+IMAGE_TAG=repo
+[[ "$ROOT" == "$(readlink -f "$INSTALLED" 2>/dev/null)" ]] && IMAGE_TAG=latest
+export IMAGE_TAG
 # M-6: registry NAME -> link to the sandbox directory. Not in ~/.agnt-snbx: install.sh replaces it.
 REG="$HOME/.config/agnt-snbx/sandboxes"
 
@@ -95,6 +100,15 @@ while (( $# )); do
 done
 set -- "${ARGS[@]}"
 inside() { [[ "$1/" == "$2/"* ]]; }      # inside A B: directory A is B or below it
+# M-3: a git repo is the engine repo if any of its refs ever had the gate daemon (any path or clone;
+# also when the checked-out branch deleted it). in_engine DIR: DIR is in the running engine or in
+# the work tree of an engine repo.
+engine_repo() { [[ -n "$(git -C "$1" rev-list --all -1 -- host/sudo-gate/agnt-snbx-sudo-gate 2>/dev/null)" ]]; }
+in_engine() {
+    local top
+    inside "$1" "$ROOT" && return 0
+    top=$(git -C "$1" rev-parse --show-toplevel 2>/dev/null) && engine_repo "$top"
+}
 
 SBX='' CONF='' VARS='' NAME=''
 find_sbx() {
@@ -110,7 +124,7 @@ find_sbx() {
             d=$(dirname "$d")
         done
     fi
-    inside "$d" "$ROOT" && die "agnt-snbx.conf in the engine repo $d (old layout): create a sandbox directory outside it (agnt-snbx new DIR --name NAME) and remove $d/agnt-snbx.conf"
+    in_engine "$d" && die "agnt-snbx.conf in the engine repo $d (old layout): create a sandbox directory outside it (agnt-snbx new DIR --name NAME) and remove $d/agnt-snbx.conf"
     SBX=$d CONF=$d/agnt-snbx.conf VARS=$d/compose.vars
 }
 
@@ -296,8 +310,7 @@ cmd_fetch() {
     (( err == 0 )) || echo "!! the check did NOT run on some branches (errors above) - do not merge them unchecked"
     echo "Accepted code runs on the host without a sandbox: review it before opening or building (X-8)"
     # M-3: the engine repo (any clone or path; the installed copy is not a repo) is recognized by content.
-    git -C "$REPO" cat-file -e HEAD:host/sudo-gate/agnt-snbx-sudo-gate 2>/dev/null \
-        && echo "!! engine repo: agent branches change the sandbox itself (Dockerfile, sudoers, netguard) - review with extra care"
+    engine_repo "$REPO" && echo "!! engine repo: agent branches change the sandbox itself (Dockerfile, sudoers, netguard) - review with extra care"
     return 0
 }
 
@@ -437,6 +450,12 @@ need_install() {
     [[ -x "$HOST/sudo-gate/agnt-snbx-sudo-gate" ]] || die "no host components in $HOST: ./install.sh in the engine repo"
 }
 # M-2/H-1: which engine runs; WARN (not FAIL) when the installed copy differs from its source repo.
+# tree_sum DIR < NUL list of paths: mode and sha256 of the regular files among them (review: files
+# left in the copy and exec bits count too)
+tree_sum() {
+    (cd "$1" && sort -z | while IFS= read -r -d '' f; do [[ -f "$f" && ! -L "$f" ]] && printf '%s\0' "$f"; done \
+        | xargs -0 -r sh -c 'stat -c "%a %n" "$@"; sha256sum "$@"' sh)
+}
 check_install() {
     echo "== Engine (M-2)"
     local src
@@ -446,12 +465,13 @@ check_install() {
         echo "  OK   $INSTALLED is a link to the repo $ROOT (debugging: repo edits take effect at once)"
     elif ! src=$(head -1 "$ROOT/.agnt-snbx-source" 2>/dev/null) || ! git -C "$src" rev-parse --git-dir >/dev/null 2>&1; then
         echo "  WARN installed engine: source repo unknown or gone (${src:-?}): ./install.sh in the engine repo"
-    elif [[ "$(cd "$src" && git ls-files -z | xargs -0 -r sha256sum 2>/dev/null)" \
-            == "$(cd "$ROOT" && git -C "$src" ls-files -z | xargs -0 -r sha256sum 2>/dev/null)" ]]; then
+    elif [[ "$(git -C "$src" ls-files -z | tree_sum "$src")" \
+            == "$(cd "$ROOT" && find . -type f ! -path ./.agnt-snbx-source -printf '%P\0' | tree_sum "$ROOT")" ]]; then
         echo "  OK   installed engine matches $src ($(tail -1 "$ROOT/.agnt-snbx-source"))"
     else
         echo "  WARN installed engine differs from $src: ./install.sh there (after review), then agnt-snbx up"
     fi
+    echo "  INFO images: agnt-snbx-*:$IMAGE_TAG"
 }
 
 # H-2: host services run from the engine's host/ (installed: ~/.agnt-snbx/host) as transient systemd --user units (no package,
@@ -465,12 +485,21 @@ run_unit() {
         --setenv=DISPLAY="${DISPLAY:-}" --setenv=XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" "$@" \
         || die "cannot start $unit"
 }
+gate_binary_ok() {
+    systemctl --user show -p ExecStart "$GATE_UNIT" | grep -qF "path=$HOST/sudo-gate/agnt-snbx-sudo-gate ;"
+}
 start_gate() {
     need_install
     # G-17: a daemon of the old code (started with GATE_UI, may show a window) is restarted
     # (it answers deny to nothing pending: G-13)
     if systemctl --user is-active -q "$GATE_UNIT" \
         && systemctl --user show -p Environment "$GATE_UNIT" | grep -q "GATE_UI="; then
+        systemctl --user stop "$GATE_UNIT"
+    fi
+    # M-2: a daemon of another engine (e.g. started by ./sandbox.sh of a repo with an agent
+    # branch checked out) is replaced by this engine's (pending requests are denied: G-13)
+    if systemctl --user is-active -q "$GATE_UNIT" && ! gate_binary_ok; then
+        echo "sandbox: the gate daemon runs another engine's code - restarting it from $HOST"
         systemctl --user stop "$GATE_UNIT"
     fi
     run_unit "$GATE_UNIT" --setenv=AGNT_SNBX_NAME="$NAME" "$HOST/sudo-gate/agnt-snbx-sudo-gate"
@@ -542,8 +571,8 @@ sync_git_identity() {
 
 # T-8: agnt-snbx-base is built before compose (agnt-snbx-dev is FROM it; agnt-snbx-task uses it as is).
 build_base() {
-    podman build -q -f "$ROOT/container/Dockerfile.base" -t agnt-snbx-base:latest "$ROOT/container" >/dev/null \
-        || die "agnt-snbx-base build failed (rerun: podman build -f container/Dockerfile.base -t agnt-snbx-base:latest container)"
+    podman build -q -f "$ROOT/container/Dockerfile.base" -t "agnt-snbx-base:$IMAGE_TAG" "$ROOT/container" >/dev/null \
+        || die "agnt-snbx-base build failed (rerun: podman build -f container/Dockerfile.base -t agnt-snbx-base:$IMAGE_TAG container)"
 }
 
 # write_vars: compose.vars = the user's keys + generated ones; rewritten on every up.
@@ -679,8 +708,13 @@ cmd_check() {
     else
         echo "  OK   gate directory in dev = daemon directory on the host"
     fi
-    systemctl --user is-active -q "$GATE_UNIT" && echo "  OK   gate daemon is running" \
-        || { echo "  FAIL gate daemon is not running: ./sandbox.sh up"; rc=1; }
+    if ! systemctl --user is-active -q "$GATE_UNIT"; then
+        echo "  FAIL gate daemon is not running: agnt-snbx up"; rc=1
+    elif gate_binary_ok; then
+        echo "  OK   gate daemon is running ($HOST)"
+    else
+        echo "  FAIL gate daemon runs another engine's code, not $HOST: agnt-snbx up"; rc=1
+    fi
     check_install
     echo "== Host: sandbox VS Code (S-11)"
     local keys="$VSC_DIR/gnupg-empty/private-keys-v1.d"
@@ -729,7 +763,7 @@ cmd_task() {
             build_base
             # Always (cached): a changed rules.sh must not leave the task with stale rules.
             # Via the dev compose, not podman build: same labels -> one image, no re-tagging
-            # of agnt-snbx-netguard:latest back and forth between `up` and `task up`.
+            # of agnt-snbx-netguard:$IMAGE_TAG back and forth between `up` and `task up`.
             # NAME/GATE_DIR only for the interpolation of compose.yaml (nothing named is created)
             NAME=x GATE_DIR=/nonexistent pcompose --project-directory "$ROOT" --env-file "$TASK_VARS" \
                 -f "$ROOT/compose.yaml" build -q netguard
@@ -792,7 +826,7 @@ cmd_new() {
     fi
     mkdir -p "$dir/sandbox-out"
     SBX=$(cd "$dir" && pwd -P)
-    inside "$SBX" "$ROOT" && { rmdir "$SBX/sandbox-out" "$SBX" 2>/dev/null; die "the sandbox directory must be outside the engine repo $ROOT"; }
+    in_engine "$SBX" && { rmdir "$SBX/sandbox-out" "$SBX" 2>/dev/null; die "the sandbox directory must be outside the engine (repo or installed copy)"; }
     if [[ -n "$repo" ]]; then
         inside "$SBX" "$repo" && { rmdir "$SBX/sandbox-out" "$SBX" 2>/dev/null; die "the sandbox directory must be outside REPO $repo (M-4)"; }
     fi

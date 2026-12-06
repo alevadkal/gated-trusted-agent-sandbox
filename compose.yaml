@@ -6,7 +6,7 @@ name: agnt-snbx-${NAME:?run via ./sandbox.sh up}
 services:
   netguard:
     build: container/netguard
-    image: agnt-snbx-netguard:latest
+    image: agnt-snbx-netguard:${IMAGE_TAG:?run via sandbox.sh}
     container_name: agnt-snbx-${NAME:?}-netguard
     labels: {agnt-snbx.sandbox: "${NAME:?}"}
     restart: "no"
@@ -35,8 +35,10 @@ services:
       retries: 15
 
   dev:
-    build: container
-    image: agnt-snbx-dev:latest
+    build:
+      context: container
+      args: {BASE: "agnt-snbx-base:${IMAGE_TAG:?}"}
+    image: agnt-snbx-dev:${IMAGE_TAG:?}
     container_name: agnt-snbx-${NAME:?}-dev
     labels: {agnt-snbx.sandbox: "${NAME:?}"}
     restart: "no"

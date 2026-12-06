@@ -85,10 +85,14 @@ commit(ENG, "host/sudo-gate/agnt-snbx-sudo-gate", b"#!/bin/sh\n")
 B = sandbox("beta", ENG)
 rc, out = run(SH, "fetch", "-C", B)
 ok(rc == 0 and "!! engine repo" in out, "engine repo at another path: extra warning (M-3)", out)
+run("git", "-C", ENG, "rm", "-q", "host/sudo-gate/agnt-snbx-sudo-gate")
+run("git", "-C", ENG, "commit", "-q", "-m", "agent deleted it")
+rc, out = run(SH, "fetch", "-C", B)
+ok(rc == 0 and "!! engine repo" in out, "engine repo with a branch that deleted the marker checked out: still warned", out)
+ok(os.path.isfile(os.path.join(ROOT, "host", "sudo-gate", "agnt-snbx-sudo-gate")),
+   "the marker file exists in this engine (a rename must update engine_repo in sandbox.sh)")
 
 # A failing check is an error, not "clean" (review of a6d6094).
-os.chmod(os.path.join(ROOT, "tools", "check-text.py"), 0o755)
-ENV["PATH"] = STUB + ":/usr/bin:/bin"
 with open(os.path.join(STUB, "git"), "w") as f:     # git diff fails inside check-text only
     f.write('#!/bin/sh\nfor a; do [ "$a" = diff ] && exit 128; done\nexec /usr/bin/git "$@"\n')
 os.chmod(os.path.join(STUB, "git"), 0o755)

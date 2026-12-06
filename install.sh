@@ -84,6 +84,9 @@ case "${1:-}" in
             mkdir -m 700 "$HOME/.agnt-snbx.stage"
             git -C "$ROOT" ls-files -z | rsync -a --from0 --ignore-missing-args --files-from=- "$ROOT/" "$HOME/.agnt-snbx.stage/"
             printf '%s\n%s\n' "$ROOT" "$(git -C "$ROOT" describe --always --dirty)" > "$HOME/.agnt-snbx.stage/.agnt-snbx-source"
+            # Old layout (hooks of running Claude Code sessions call ~/.agnt-snbx/task/*): keep
+            # that path working until the sessions restart, else the edit guard silently stops
+            ln -s host/task "$HOME/.agnt-snbx.stage/task"
             mkdir -p "$HOST_HOME"
             rsync -a --delete "$HOME/.agnt-snbx.stage/" "$HOST_HOME/"
             rm -rf -- "$HOME/.agnt-snbx.stage"

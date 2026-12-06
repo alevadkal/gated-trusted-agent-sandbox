@@ -62,6 +62,15 @@ ok(rc != 0 and "bad sandbox name" in out, "new refuses a bad name", out)
 rc, out = run("new", os.path.join(ROOT, "tests", "tmp-sbx"), "--name", "gamma")
 ok(rc != 0 and "outside the engine" in out and not os.path.exists(os.path.join(ROOT, "tests", "tmp-sbx")),
    "new refuses a directory inside the engine repo", out)
+ENGCLONE = os.path.join(T, "engine-clone")         # review of de2c114 finding 3: any engine clone
+os.makedirs(os.path.join(ENGCLONE, "host", "sudo-gate"))
+open(os.path.join(ENGCLONE, "host", "sudo-gate", "agnt-snbx-sudo-gate"), "w").close()
+subprocess.run(["git", "init", "-q", ENGCLONE], check=True)
+subprocess.run(["git", "-C", ENGCLONE, "add", "-A"], check=True)
+subprocess.run(["git", "-C", ENGCLONE, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"], check=True)
+rc, out = run("new", os.path.join(ENGCLONE, "sbx"), "--name", "gamma")
+ok(rc != 0 and "outside the engine" in out and not os.path.exists(os.path.join(ENGCLONE, "sbx")),
+   "new refuses a directory inside an engine clone at another path (M-3, M-4)", out)
 REPO = os.path.join(T, "repo")
 subprocess.run(["git", "init", "-q", REPO], check=True)
 rc, out = run("new", os.path.join(REPO, "sbx"), "--name", "delta", "--repo", REPO)

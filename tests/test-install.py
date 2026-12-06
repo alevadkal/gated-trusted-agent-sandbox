@@ -16,9 +16,14 @@ T = os.path.realpath(tempfile.mkdtemp(prefix="install-test-"))
 HOME, STUB, LOG, REPO = (os.path.join(T, x) for x in ("home", "bin", "calls.log", "repo"))
 os.makedirs(HOME)
 os.makedirs(STUB)
-for tool in ("systemctl", "podman"):
+EXEC = os.path.join(T, "execstart")          # what `systemctl show -p ExecStart` of the gate unit prints
+for tool in ("systemctl", "podman", "systemd-run"):
     with open(os.path.join(STUB, tool), "w") as f:
         f.write('#!/bin/sh\necho "%s $*" >> "%s"\n' % (tool, LOG))
+        if tool == "systemctl":
+            f.write('case "$*" in *"show -p ExecStart"*) cat "%s" 2>/dev/null;;\n'
+                    '  *"stop agnt-snbx-alpha-sudo-gate"*) touch "%s.stopped";;\n'
+                    '  *"is-active -q agnt-snbx-alpha-sudo-gate"*) [ ! -e "%s.stopped" ];; esac\n' % (EXEC, EXEC, EXEC))
     os.chmod(os.path.join(STUB, tool), 0o755)
 ENV = {"PATH": STUB + ":/usr/bin:/bin", "HOME": HOME, "XDG_RUNTIME_DIR": T, "LANG": "C",
        "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
@@ -50,8 +55,15 @@ with open(os.path.join(REPO, "untracked.txt"), "w") as f:
 with open(os.path.join(REPO, "README.md"), "a") as f:
     f.write("uncommitted edit\n")
 
+# the old layout (before M-2: ~/.agnt-snbx/{task,sudo-gate}); running sessions call its hooks
+os.makedirs(os.path.join(INST, "task"))
+with open(os.path.join(INST, "task", "edit-scope-hook"), "w") as f:
+    f.write("old\n")
 rc, out = run(os.path.join(REPO, "install.sh"))
 ok(rc == 0, "install.sh copies the engine", out)
+ok(os.path.isfile(os.path.join(INST, "task", "edit-scope-hook"))
+   and os.path.realpath(os.path.join(INST, "task")) == os.path.join(INST, "host", "task"),
+   "old hook path ~/.agnt-snbx/task/* still works (running sessions keep the edit guard)")
 ok(os.path.isfile(os.path.join(INST, "sandbox.sh")) and os.path.isfile(os.path.join(INST, "compose.yaml"))
    and os.access(os.path.join(INST, "host", "sudo-gate", "agnt-snbx-sudo-gate"), os.X_OK)
    and os.path.isfile(os.path.join(INST, "container", "check-sandbox.sh")), "the whole engine is copied, not only host/")
@@ -89,8 +101,48 @@ run("git", "-C", REPO, "checkout", "-q", "--", "sandbox.sh", "README.md")
 rc, out = run(os.path.join(REPO, "install.sh"))
 rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
 ok("OK   installed engine matches " + REPO in out, "check: OK after install.sh", out)
+ok("INFO images: agnt-snbx-*:latest" in out, "installed engine uses the :latest images", out)
 rc, out = run(os.path.join(REPO, "sandbox.sh"), "check", cwd=SB)
 ok(f"INFO running the engine from {REPO}" in out, "check: INFO when ./sandbox.sh of a repo runs", out)
+ok("INFO images: agnt-snbx-*:repo" in out, "a repo engine uses its own :repo images (agent branches never replace :latest)", out)
+
+# review of de2c114, finding 5: a file left in the copy (git rm in the repo) or an exec bit is a difference
+with open(os.path.join(INST, "container", "left-over"), "w") as f:
+    f.write("x\n")
+rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
+ok("WARN installed engine differs" in out, "check: WARN for a file only in the copy", out)
+os.remove(os.path.join(INST, "container", "left-over"))
+os.chmod(os.path.join(INST, "README.md"), 0o755)
+rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
+ok("WARN installed engine differs" in out, "check: WARN for a changed mode", out)
+os.chmod(os.path.join(INST, "README.md"), 0o644)
+
+# finding 1: a gate daemon of another engine (./sandbox.sh of a repo) is detected and replaced
+GATE = os.path.join(INST, "host", "sudo-gate", "agnt-snbx-sudo-gate")
+with open(EXEC, "w") as f:
+    f.write(f"ExecStart={{ path={GATE} ; argv[]={GATE} ; }}\n")
+rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
+ok(f"OK   gate daemon is running ({INST}/host)" in out, "check: gate daemon of the installed engine", out)
+with open(EXEC, "w") as f:
+    f.write(f"ExecStart={{ path={REPO}/host/sudo-gate/agnt-snbx-sudo-gate ; }}\n")
+rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
+ok("FAIL gate daemon runs another engine's code" in out, "check: FAIL for a gate daemon of a repo engine", out)
+import re
+import socket
+with socket.socket() as so:                   # a free noVNC port: up checks it before the gate
+    so.bind(("127.0.0.1", 0))
+    port = so.getsockname()[1]
+with open(os.path.join(SB, "agnt-snbx.conf")) as f:
+    c = re.sub(r"(?m)^VNC_WEB_PORT=.*$", f"VNC_WEB_PORT={port}", f.read())
+with open(os.path.join(SB, "agnt-snbx.conf"), "w") as f:
+    f.write(c)
+open(LOG, "w").close()
+rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "up", cwd=SB)
+with open(LOG) as f:
+    calls = f.read()
+ok("runs another engine's code - restarting" in out and "systemctl --user stop agnt-snbx-alpha-sudo-gate.service" in calls
+   and "systemd-run" in calls and GATE in calls.split("systemd-run", 1)[-1],
+   "up: the foreign gate daemon is stopped, the installed one started", out + calls)
 
 rc, out = run(os.path.join(INST, "install.sh"))
 ok(rc != 0 and "not from" in out, "install.sh of the copy refuses to install itself", out)

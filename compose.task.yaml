@@ -7,7 +7,7 @@ name: agnt-snbx-task
 
 services:
   netguard:
-    image: agnt-snbx-netguard:latest
+    image: agnt-snbx-netguard:${IMAGE_TAG:?run via sandbox.sh}
     container_name: agnt-snbx-task-netguard
     restart: "no"
     # Rootless Podman: one user namespace for netguard and task (keep-id: dev = the host user,
@@ -32,7 +32,7 @@ services:
       retries: 15
 
   task:
-    image: agnt-snbx-base:latest
+    image: agnt-snbx-base:${IMAGE_TAG:?}
     container_name: agnt-snbx-task
     restart: "no"
     init: true

@@ -44,8 +44,8 @@ Different commands per step: a repeat of a denied argv+cwd within 10 s is auto-d
 
 **Changes your environment:** nothing of the working sandboxes (N-6, M-20): it creates a throwaway
 headless sandbox `t<random>n` in a temporary directory (fresh volumes, refuses if they exist or hold
-agent logins; a free noVNC port) and removes it at the end (also on Ctrl-C). It rebuilds the shared
-images (cached; running containers keep theirs, the next `up` of a sandbox uses the new ones). It
+agent logins; a free noVNC port) and removes it at the end (also on Ctrl-C). It builds the images
+of the repo engine (`agnt-snbx-*:repo`, cached); the working sandboxes' `:latest` images stay (M-2). It
 does not run `./install.sh` or `stop-host` (they stop the gate daemons of all sandboxes): it runs
 the repo's `./sandbox.sh` (the engine under test, M-2), and step 11 stops only its own gate unit. The engine-wide
 task container (M-15, used by the host agent) is only checked if it runs; if not, it is started,

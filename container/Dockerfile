@@ -1,6 +1,8 @@
 # agnt-snbx-dev image (T-8) = agnt-snbx-base + graphics, audio, display, agent observability.
 # Requirements: docs/requirements/README.md. agnt-snbx-base is built by sandbox.sh first.
-FROM agnt-snbx-base:latest
+# BASE: agnt-snbx-base:latest (installed engine) or :repo (a repo engine, M-2); set by compose.yaml
+ARG BASE=agnt-snbx-base:latest
+FROM ${BASE}
 USER root
 
 # Download cache shared with agnt-snbx-base (see Dockerfile.base, T-1); keep-packages is set there.
