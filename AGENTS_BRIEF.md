@@ -33,11 +33,10 @@ any other agent working on this repo.
   generated index lists every open row with its title and `Left:`.
 - **Asking the user to verify something**: restate the requirement (ID + one line), exactly what
   they should see (text, where) and what each answer leads to; never a bare "did X appear?".
-- **Manual tests are minimized** (N-6) and run by the user; an agent never approves or denies
-  sudo gate requests, not even its own test requests. Only exception: a test script the user
-  reviewed and approved at a named commit ("approve <file> at <hash>"); before each run the agent
-  checks `git diff --quiet <hash> -- <file>` and stops if the file changed (any edit means a new
-  review). Approvals given so far are listed in N-6.
+- **Manual tests are minimized** (N-6). An agent never approves or denies sudo gate requests of
+  real agents (G-18). A gate test without model calls is an ordinary test (user 2026-12-06): the
+  script plays the user, an agent may run it, if it runs in its own throwaway sandbox (M-20) and
+  decides only on its own requests (marker of the run + exact command).
 - **Permissions**: never work around prompts, `deny` rules or hooks (H-5); do not read `.env*`
   files; sudo on the host only as the user describes in H-6. If a needed action is not covered by a
   tool or a skill, say so and propose a tool (through the requirements), do not use a bare
@@ -94,8 +93,7 @@ any other agent working on this repo.
   `sandbox-task put` + `sandbox-task run` (X-12/X-13: no prompts for the user), not on the host.
 - On the host only what really touches the host: `podman`, `systemctl --user`, `install.sh`,
   `sudo` (all of them prompt the user, H-5/H-6), and git in this repo.
-- Manual tests that approve gate requests or change the user's home are run by the user (N-6),
-  except a script the user approved at a commit hash (see above).
+- Manual tests that change the user's home are run by the user (N-6); gate tests: see above.
 
 ## Third-party AI providers (D-10)
 
