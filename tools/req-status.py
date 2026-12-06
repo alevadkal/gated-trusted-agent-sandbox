@@ -274,6 +274,7 @@ def index_lines(d, rows):
     return cur, cur[:b + 1] + table(d, rows) + cur[e:], None
 
 
+COLS = 3                                  # --dot: clusters per row
 DOT = "deps.dot"                          # local Graphviz graph (gitignored, user 2026-12-05)
 COLOR = {"x": "\"#a8dca8\"", "~": "\"#ffe34d\"", " ": "gray90", "!": "salmon", "-": "\"#b39ddb\""}
 
@@ -313,6 +314,7 @@ def dot(rows, seq):
         files.setdefault(rows[k]["where"].split(":")[0], []).append(k)
     linked = {k for k in keys for a in rows[k]["after"] if a in rows} | \
              {a for k in keys for a in rows[k]["after"] if a in rows}
+    ends = []
     for n, (f, ks) in enumerate(sorted(files.items())):
         out.append(f"  subgraph cluster_{n} {{ label={q(f)}; style=dashed;")
         for k in ks:
@@ -328,6 +330,11 @@ def dot(rows, seq):
         w = max(1, math.ceil(math.sqrt(len(lone) / 2)))
         out += [f"    {q(a)} -> {q(b)} [style=invis];" for a, b in zip(lone, lone[w:])]
         out.append("  }")
+        ends.append((ks[0], (lone or ks)[-1]))
+    # Clusters would stack in one tall column: invisible edges from cluster i to cluster i+per
+    # put them in COLS columns side by side (user 2026-12-07).
+    per = math.ceil(len(ends) / COLS)
+    out += [f"  {q(a[1])} -> {q(b[0])} [style=invis];" for a, b in zip(ends, ends[per:])]
     for k in keys:
         out += [f"  {q(a)} -> {q(k)};" for a in rows[k]["after"] if a in rows]
     out.append("}")
