@@ -3,7 +3,7 @@
 the CLI and host components run from the copy, repo edits do not reach it, `check` warns when
 the copy differs. HOME is a temporary directory; systemctl and podman are stubs (calls logged),
 so no real unit is touched. The engine under test is a scratch git repo made from this tree."""
-# req: M-2 D-7
+# req: M-2 D-7 H-7
 import json
 import os
 import re
@@ -35,6 +35,12 @@ ENV = {"PATH": STUB + ":/usr/bin:/bin", "HOME": HOME, "XDG_RUNTIME_DIR": T, "LAN
        "GIT_COMMITTER_NAME": "t", "GIT_COMMITTER_EMAIL": "t@t"}
 INST = os.path.join(HOME, ".agnt-snbx")
 fails = 0
+DENY = "Read(~/.local/share/containers/storage/volumes/**)"     # H-7
+
+
+def deny_list():
+    with open(os.path.join(HOME, ".claude", "settings.json")) as f:
+        return json.load(f).get("permissions", {}).get("deny")
 
 
 def ok(cond, what, extra=""):
@@ -91,6 +97,7 @@ ok({"matcher": "Read|Grep|Glob", "hooks": [{"type": "command", "command":
     os.path.join(INST, "host", "task", "answer-read-hook")}]} in pre
    and os.access(os.path.join(INST, "host", "task", "answer-read-hook"), os.X_OK),
    "answer-read-hook registered for Read|Grep|Glob (D-7)", str(pre))
+ok(deny_list() == [DENY], "H-7: permissions.deny created with the volumes Read rule", str(deny_list()))
 with open(LOG) as f:
     ok("systemctl --user stop" in f.read(), "host units stopped (stub)")
 
@@ -107,6 +114,7 @@ rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
 ok("WARN installed engine differs from " + REPO in out, "check: WARN when the repo differs from the copy", out)
 run("git", "-C", REPO, "checkout", "-q", "--", "sandbox.sh", "README.md")
 rc, out = run(os.path.join(REPO, "install.sh"))
+ok(rc == 0 and deny_list() == [DENY], "H-7: a second install does not duplicate the deny rule", out + str(deny_list()))
 rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
 ok("OK   installed engine matches " + REPO in out, "check: OK after install.sh", out)
 ok("INFO images: agnt-snbx-*:latest" in out, "installed engine uses the :latest images", out)
@@ -201,8 +209,13 @@ with open(SET) as f:
     cfg = json.load(f)
 foreign = {"matcher": "Read", "hooks": [{"type": "command", "command": "/opt/other-hook"}]}
 cfg["hooks"]["PreToolUse"].append(foreign)
+cfg["permissions"]["deny"] = ["Read(/opt/secret/**)"] + cfg["permissions"]["deny"] + ["Bash(rm -rf:*)"]
+cfg["permissions"]["allow"] = ["Bash(ls:*)"]
 with open(SET, "w") as f:
     json.dump(cfg, f)
+rc, out = run(os.path.join(REPO, "install.sh"))
+ok(rc == 0 and deny_list() == ["Read(/opt/secret/**)", DENY, "Bash(rm -rf:*)"],
+   "H-7: install keeps the user's deny entries and adds ours once", out + str(deny_list()))
 for n in os.listdir(os.path.join(HOME, ".config", "agnt-snbx", "sandboxes")):
     os.remove(os.path.join(HOME, ".config", "agnt-snbx", "sandboxes", n))   # as agnt-snbx rm would
 rc, out = run(os.path.join(REPO, "install.sh"), "--uninstall")
@@ -210,6 +223,10 @@ with open(SET) as f:
     pre = json.load(f)["hooks"]["PreToolUse"]
 ok(rc == 0 and pre == [foreign] and not os.path.exists(INST),
    "uninstall removes task-hook, edit-scope-hook and answer-read-hook, keeps a foreign hook", out + str(pre))
+with open(SET) as f:
+    perms = json.load(f)["permissions"]
+ok(perms == {"deny": ["Read(/opt/secret/**)", "Bash(rm -rf:*)"], "allow": ["Bash(ls:*)"]},
+   "H-7: uninstall removes exactly our deny entry, keeps the user's permissions", str(perms))
 
 shutil.rmtree(T)
 print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")
