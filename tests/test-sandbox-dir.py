@@ -234,7 +234,7 @@ with open(LOG) as f:
     calls = f.read()
 ok(rc == 0 and not os.path.lexists(os.path.join(REG, "alpha")) and os.path.isdir(C), "rm -C DIR: registry entry gone, directory kept", out)
 ok(calls.find("rm -f -i agnt-snbx-alpha-dev") < calls.find("rm -f -i agnt-snbx-alpha-netguard") and
-   "volume rm -f agnt-snbx-alpha-work agnt-snbx-alpha-home" in calls and
+   "volume rm -f agnt-snbx-alpha-work\n" in calls and "volume rm -f agnt-snbx-alpha-home\n" in calls and
    "stop agnt-snbx-alpha-sudo-gate.service" in calls, "rm removes dev, then netguard, volumes, gate unit", calls)
 rc, out = run("rm", "task", stdin="yes\n")
 ok(rc != 0 and "bad sandbox name" in out, "rm refuses a reserved name", out)
