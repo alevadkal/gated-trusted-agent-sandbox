@@ -152,10 +152,10 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [agent-observability.md](agent-observability.md) | Observability for the agent: picture and sound | OB-1..OB-11 | `[ ]` OB-4b |
 | [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-5..D-10, D-12, O-1..O-4, O-6 | `[ ]` D-8c, D-9b, D-10b, D-11, O-1b, O-2b, O-3b, O-4b, O-5, O-6b, O-7, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-3 | `[ ]` A-3b, A-4 |
-| [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-12b, S-13b |
+| [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-15, S-12b, S-13b |
 | [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-9, N-11 | `[ ]` N-2c, N-3b, N-8b, N-8c, N-10, N-12, N-13, N-11b |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4..P-6 | `[ ]` P-2, P-3, P-5b, P-6b |
-| [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-6c, X-1..X-15 | `[ ]` X-9b, X-14b, X-15b, X-16 |
+| [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-6c, X-1..X-15 | `[ ]` X-9b, X-14b, X-15b, X-16, X-17 |
 | [host-package.md](host-package.md) | Host components | H-1..H-6 |  |
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
@@ -190,6 +190,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **O-8** OpenCode writes its own requirements ([agents.md](agents.md)). Left: the run and the decision on the draft. After: M-12, D-10.
 - `[ ]` **A-3b** `check` covers all A-3 audio cases ([audio.md](audio.md)). Left: `check-sandbox.sh` tests only `load-module` and `set-default-sink` (and recording): add `pactl kill-client` of another client and `paplay` of the allowed case; then a live `display` run. After: N-8c. Priority: 2.
 - `[ ]` **A-4** Fallback options ([audio.md](audio.md)). Left: fallback only if A-3 fails; close as not needed once A-3b passes. After: A-3b.
+- `[ ]` **S-15** Sandbox volumes are readable by the host user ([boundary.md](boundary.md)). Left: research the option and its cost; until then a known risk (README accepted risks). After: X-17.
 - `[ ]` **S-12b** More credential checks in `check`, with VS Code attached ([boundary.md](boundary.md)). Left: add to `check-sandbox.sh` (open.md Checks): `ssh-add -l` -> no agent, no host keys in `gpg -K`, `~/.docker/config.json` without `credsStore`/`credHelpers`/`auths`; run `check` live with VS Code attached.
 - `[ ]` **S-13b** Token scan in `check` ([boundary.md](boundary.md)). Left: add a token scan to `check` (`~/.git-credentials`, `gh/hosts.yml`, `.npmrc`, `.pypirc`, `GH_TOKEN`/`GITHUB_TOKEN`...).
 - `[ ]` **N-2c** `code` live under Podman ([checks.md](checks.md)). Left: live `code` (`reset`: X-9b). Priority: 2.
@@ -208,6 +209,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **X-14b** The installed engine reads the shared pull-exclude list ([exchange.md](exchange.md)). Left: the installed copy reads `host/task/pull-exclude` after `./install.sh`. Priority: 2.
 - `[ ]` **X-15b** `sandbox-task` help after Podman; system packages in task ([exchange.md](exchange.md)). Left: confirm `sandbox-task help`/skill text after Podman; decide on system dependencies in task (root in task / packages in the image / as is; `--allow-root`, open.md) -- user's decision. Priority: 2.
 - `[ ]` **X-16** Task container without network by default ([exchange.md](exchange.md)). Left: a `sandbox-task run` mode without network (e.g. a netguard rule set or `--network none` per run), the hook may then allow offline runs; downloads only with the user's yes.
+- `[ ]` **X-17** Untrusted agent text stays in podman, the OS denies the host ([exchange.md](exchange.md)). Left: design (where: dev's volume or a separate one; the reader's container and limits; what `agent run`/`fetch` print), implementation, offline tests, a live run. After: D-7.
 - `[ ]` **L-4b** A non-vacuous check of the `/work` layout ([layout.md](layout.md)). Left: a check that is not vacuous (`/work/trees` is created by `init` right before the test looks), owner `dev` on `/work`, `/work/main` after `init`.
 - `[ ]` **L-5b** Recovery cases live ([layout.md](layout.md)). Left: a real logout/reboot (stale gate dir: detected by `check`, G-8; fixed by `up` with `--force-recreate dev`), stopped task container, netguard crashed while dev stays. Priority: 2.
 - `[ ]` **S-6b** iptables backend and probes of the remaining ranges ([network.md](network.md)). Left: verify the backend next to netavark; probes of 100.64/10, 169.254/16, 224/4, 240/4. Priority: 2.
