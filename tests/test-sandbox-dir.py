@@ -85,13 +85,12 @@ ok(rc == 0 and f"REPO={REPO}\n" in conf(D), "new --repo writes REPO", out)
 
 # req: M-4
 # M-4c: a refusal after mkdir removes only what 'new' created; leftover volumes refuse.
-PRE = os.path.join(T, "pre-existing")
+PRE = os.path.join(REPO, "pre-existing")      # inside REPO: refused after mkdir sandbox-out
 os.makedirs(PRE)
-rc, out = run("new", PRE, "--name", "zeta", "--repo", PRE)
-ok(rc != 0 and os.path.isdir(PRE) and not os.path.exists(os.path.join(PRE, "sandbox-out")),
+rc, out = run("new", PRE, "--name", "zeta", "--repo", REPO)
+ok(rc != 0 and "outside REPO" in out and os.path.isdir(PRE) and not os.listdir(PRE),
    "refused new keeps a pre-existing empty DIR, removes sandbox-out", out)
-subprocess.run(["git", "init", "-q", PRE], check=True)
-shutil.rmtree(os.path.join(PRE, ".git"))
+os.rmdir(PRE)
 rc, out = run("new", os.path.join(REPO, "sbx"), "--name", "zeta", "--repo", REPO)
 ok(rc != 0 and not os.path.exists(os.path.join(REPO, "sbx")), "refused new removes a DIR it created", out)
 with open(os.path.join(T, "volumes"), "w") as f:
