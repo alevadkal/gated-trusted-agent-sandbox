@@ -959,6 +959,44 @@ cmd_task() {
 
 # --- Sandboxes: new, list, rm (M-4, M-6) -------------------------------------
 
+# new_dirs PATH: 'mkdir -p PATH' is about to run; remember (in NEW_DIRS) every prefix of PATH that
+# is missing now, resolved the way mkdir -p will create it (realpath -m; also covers '..').
+new_dirs() {
+    local rest=$1 p='' c r
+    [[ "$rest" == /* ]] && p=/
+    while [[ -n "$rest" ]]; do
+        c=${rest%%/*}
+        [[ "$rest" == */* ]] && rest=${rest#*/} || rest=''
+        [[ -n "$c" ]] || continue
+        p=${p:+${p%/}/}$c
+        r=$(realpath -m -- "$p") || die "cannot resolve $p"
+        [[ -e "$r" || -L "$r" ]] || NEW_DIRS+=("$r")
+    done
+}
+# new_file PATH: 'new' is about to write PATH; remember it for new_undo if it does not exist yet.
+new_file() { [[ -e "$1" || -L "$1" ]] || NEW_FILES+=("$1"); }
+# new_undo (EXIT trap of cmd_new): remove what 'new' created, then exit non-zero.
+new_undo() {
+    local st=$? f i again=1
+    trap '' INT TERM HUP
+    trap - EXIT
+    # the registry entry only if it is still the one 'new' wrote (re-point: the old target back)
+    if [[ -n "$NEW_REG" && -L "$NEW_REG" && "$(readlink "$NEW_REG")" == "$SBX" && "$NEW_REG_OLD" != "$SBX" ]]; then
+        if [[ -n "$NEW_REG_OLD" ]]; then ln -sfn -- "$NEW_REG_OLD" "$NEW_REG" || true; else rm -f -- "$NEW_REG" || true; fi
+    fi
+    for f in ${NEW_FILES[@]+"${NEW_FILES[@]}"}; do
+        [[ -f "$f" && ! -L "$f" ]] && { rm -f -- "$f" || true; }
+    done
+    while (( again )); do   # deepest first; repeat while something was removed ('..' can reorder depths)
+        again=0
+        for (( i = ${#NEW_DIRS[@]} - 1; i >= 0; i-- )); do
+            [[ -d "${NEW_DIRS[i]}" && ! -L "${NEW_DIRS[i]}" ]] && rmdir -- "${NEW_DIRS[i]}" 2>/dev/null && again=1
+        done
+    done
+    (( st )) || st=1
+    exit "$st"
+}
+
 # new DIR --name NAME [--repo PATH]: the sandbox directory with agnt-snbx.conf, .gitignore,
 # sandbox-out/; registered under NAME. The directory may be kept in git by the user.
 cmd_new() {
@@ -992,43 +1030,36 @@ cmd_new() {
             || die "--repo: not a git repo"
         conf_value_ok REPO "$repo" || die "--repo: $(conf_hint REPO)"
     fi
-    # M-4c/M-4e: on refusal remove only what 'new' created: sandbox-out, DIR if it did not exist
-    # before, and the missing parents of DIR that 'mkdir -p' created (each only if empty).
-    # created: every prefix of DIR/sandbox-out that is missing now, resolved the way mkdir -p will
-    # create it (realpath -m; also covers '..' in DIR); a path that exists now is never listed.
-    local created=() rest=$dir/sandbox-out p='' c r
-    [[ "$rest" == /* ]] && p=/
-    while [[ -n "$rest" ]]; do
-        c=${rest%%/*}
-        [[ "$rest" == */* ]] && rest=${rest#*/} || rest=''
-        [[ -n "$c" ]] || continue
-        p=${p:+${p%/}/}$c
-        r=$(realpath -m -- "$p") || die "cannot resolve $p"
-        [[ -e "$r" || -L "$r" ]] || created+=("$r")
-    done
-    undo_new() {   # deepest first; repeat while something was removed ('..' can reorder depths)
-        local i again=1
-        while (( again )); do
-            again=0
-            for (( i = ${#created[@]} - 1; i >= 0; i-- )); do
-                [[ -d "${created[i]}" && ! -L "${created[i]}" ]] && rmdir -- "${created[i]}" 2>/dev/null && again=1
-            done
-        done
-        return 0
-    }
-    mkdir -p "$dir/sandbox-out" || { undo_new; die "cannot create $dir/sandbox-out"; }
+    # M-4c/M-4e: whenever 'new' stops without success after this point -- a refusal, an error
+    # (set -e) or SIGINT/SIGTERM/SIGHUP -- the EXIT trap (new_undo) removes exactly what 'new'
+    # created: the files it wrote, the registry entry it wrote, sandbox-out, DIR if it did not exist
+    # before, and the missing parents of DIR that 'mkdir -p' created (directories only if empty,
+    # deepest first). Nothing that existed before, nor a registry entry made by someone else.
+    NEW_DIRS=() NEW_FILES=() NEW_REG='' NEW_REG_OLD=''
+    new_dirs "$dir/sandbox-out"
+    trap new_undo EXIT
+    trap 'exit 130' INT
+    trap 'exit 143' TERM
+    trap 'exit 129' HUP
+    mkdir -p "$dir/sandbox-out" || die "cannot create $dir/sandbox-out"
     SBX=$(cd "$dir" && pwd -P)
-    in_engine "$SBX" && { undo_new; die "the sandbox directory must be outside the engine (repo or installed copy)"; }
+    in_engine "$SBX" && die "the sandbox directory must be outside the engine (repo or installed copy)"
     if [[ -n "$repo" ]]; then
-        inside "$SBX" "$repo" && { undo_new; die "the sandbox directory must be outside REPO $repo (M-4)"; }
+        inside "$SBX" "$repo" && die "the sandbox directory must be outside REPO $repo (M-4)"
     fi
     CONF=$SBX/agnt-snbx.conf
-    cp "$ROOT/agnt-snbx.conf.example" "$CONF"
+    new_file "$CONF"; new_file "$CONF.tmp"
+    cp "$ROOT/agnt-snbx.conf.example" "$CONF" || die "cannot copy $ROOT/agnt-snbx.conf.example to $CONF"
     set_conf NAME "$NAME"
     set_conf REPO "$repo"
+    new_file "$SBX/.gitignore"
     printf '# generated by agnt-snbx\ncompose.vars\nsandbox-out/\n' > "$SBX/.gitignore"
     SBX_HOW=arg
+    NEW_REG=$REG/$NAME
+    [[ -L "$NEW_REG" ]] && NEW_REG_OLD=$(readlink "$NEW_REG")
+    new_dirs "$REG"      # check_reg creates the registry directory if it is missing
     check_reg
+    trap - EXIT INT TERM HUP
     echo "created $SBX (settings: agnt-snbx.conf); next: cd $SBX && agnt-snbx up"
 }
 
