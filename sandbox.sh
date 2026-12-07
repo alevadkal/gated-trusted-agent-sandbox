@@ -202,32 +202,91 @@ compose_files() {
 }
 strict() { [[ "${MODE:-normal}" == strict ]]; }
 
-# D-13b: one Claude login store for the dev container of every sandbox and the task container.
-# The host dir claude-auth/ (not store/) is mounted: the CLI keeps a lock store.lock next to the
-# store. CLAUDE_CONFIG_DIR stays private per container (home volume). CLAUDE_AUTH=none in
-# agnt-snbx.conf: the throwaway sandboxes of automated tests (no store, no shared login).
+# D-13b: one Claude login store for the dev container of every sandbox with AGENT=claude (F6:
+# one sandbox = one agent, another provider's agent never gets the Claude token) and the task
+# container. The host dir claude-auth/ (not store/) is mounted: the CLI keeps a lock store.lock
+# next to the store. CLAUDE_CONFIG_DIR stays private per container (home volume). CLAUDE_AUTH=none
+# in agnt-snbx.conf: the throwaway sandboxes of automated tests (no store, no shared login).
 AUTH_DIR="$HOME/.local/share/agnt-snbx/claude-auth"
-auth_shared() { [[ "${CLAUDE_AUTH:-shared}" == shared ]]; }
+auth_shared() { [[ "${AGENT:-claude}" == claude && "${CLAUDE_AUTH:-shared}" == shared ]]; }
 # ensure_auth: create what is missing (mode 700); refuse (and leave alone) a symlink, a
 # non-directory or a path of another owner. Everything is checked before anything is created.
+# F8: claude-auth/ is writable from every container that mounts it, so store/ may be swapped for
+# a symlink at any moment: the checks and the mode change act on the directory opened with
+# O_DIRECTORY|O_NOFOLLOW (fstat, fchmod), never on the path a second time; a swap seen meanwhile
+# refuses.
+AUTH_PY='import errno, os, stat, sys
+auth = sys.argv[1]
+parent, base = os.path.split(auth.rstrip("/"))
+FL = os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW | os.O_CLOEXEC
+def refuse(msg):
+    print(msg)
+    sys.exit(1)
+def opendir(dfd, name, path):
+    """Opened directory fd (no symlink followed), checked by fstat; None if it does not exist."""
+    try:
+        st = os.lstat(name, dir_fd=dfd)
+    except FileNotFoundError:
+        return None
+    if stat.S_ISLNK(st.st_mode):
+        refuse(path + " is a symlink: refusing to start (D-13b; it is not followed, changed or removed: inspect and remove it yourself)")
+    if not stat.S_ISDIR(st.st_mode):
+        refuse(path + " is not a directory: refusing to start (D-13b; it is not changed or removed: inspect and remove it yourself)")
+    try:
+        fd = os.open(name, FL, dir_fd=dfd)
+    except OSError as e:
+        if e.errno in (errno.ELOOP, errno.ENOTDIR, errno.ENOENT):
+            refuse(path + " changed while being checked: refusing to start (D-13b)")
+        refuse("cannot open " + path + ": " + e.strerror)
+    fst = os.fstat(fd)
+    if not stat.S_ISDIR(fst.st_mode):
+        refuse(path + " changed while being checked: refusing to start (D-13b)")
+    if fst.st_uid != os.getuid():
+        refuse(path + " is not owned by you: refusing to start (D-13b; it is not changed or removed: inspect it)")
+    return fd
+def same(dfd, name, fd):
+    """The name still names the opened directory (a swap seen meanwhile refuses)."""
+    try:
+        st = os.lstat(name, dir_fd=dfd)
+    except OSError:
+        return False
+    fst = os.fstat(fd)
+    return stat.S_ISDIR(st.st_mode) and (st.st_dev, st.st_ino) == (fst.st_dev, fst.st_ino)
+try:
+    pfd = os.open(parent, os.O_RDONLY | os.O_DIRECTORY | os.O_CLOEXEC)
+except OSError as e:
+    refuse("cannot open " + parent + ": " + e.strerror)
+# 1. check what exists, change nothing
+afd = opendir(pfd, base, auth)
+if afd is not None:
+    sfd = opendir(afd, "store", auth + "/store")
+    if sfd is not None:
+        os.close(sfd)
+    os.close(afd)
+# 2. create what is missing, open (no symlink followed), check again, fchmod the opened dir
+dfd = pfd
+for name, path in ((base, auth), ("store", auth + "/store")):
+    try:
+        os.mkdir(name, 0o700, dir_fd=dfd)
+    except FileExistsError:
+        pass
+    except OSError as e:
+        refuse("cannot create " + path + ": " + e.strerror)
+    fd = opendir(dfd, name, path)
+    if fd is None:
+        refuse(path + " changed while being created: refusing to start (D-13b)")
+    try:
+        os.fchmod(fd, 0o700)
+    except OSError as e:
+        refuse("cannot set mode 700 on " + path + ": " + e.strerror)
+    if not same(dfd, name, fd):
+        refuse(path + " changed while being checked: refusing to start (D-13b)")
+    dfd = fd
+'
 ensure_auth() {
-    local d uid
-    uid=$(id -u)
-    for d in "$AUTH_DIR" "$AUTH_DIR/store"; do
-        if [[ -L "$d" ]]; then
-            die "$d is a symlink: refusing to start (D-13b; it is not followed, changed or removed: inspect and remove it yourself)"
-        elif [[ -e "$d" && ! -d "$d" ]]; then
-            die "$d is not a directory: refusing to start (D-13b; it is not changed or removed: inspect and remove it yourself)"
-        elif [[ -e "$d" && "$(stat -c %u -- "$d")" != "$uid" ]]; then
-            die "$d is not owned by you: refusing to start (D-13b; it is not changed or removed: inspect it)"
-        fi
-    done
+    local msg
     mkdir -p -- "$(dirname "$AUTH_DIR")" || die "cannot create $(dirname "$AUTH_DIR")"
-    for d in "$AUTH_DIR" "$AUTH_DIR/store"; do
-        [[ -d "$d" ]] || mkdir -m 700 -- "$d" || die "cannot create $d"
-        [[ -d "$d" && ! -L "$d" ]] || die "$d changed while being created: refusing to start (D-13b)"
-        chmod 700 -- "$d" || die "cannot set mode 700 on $d"
-    done
+    msg=$(python3 -I -c "$AUTH_PY" "$AUTH_DIR" 2>&1) || die "${msg:-cannot prepare $AUTH_DIR (D-13b)}"
 }
 # auth_id: "device inode" of the host store mount source (compared from inside by check).
 auth_id() { stat -c '%d %i' -- "$AUTH_DIR" 2>/dev/null || echo "missing"; }
@@ -852,7 +911,7 @@ cmd_check() {
     local rc=0
     podman exec -i -u dev -e HOST_IPS="$(host_ips)" -e HOST_PORTS="$(host_ports)" -e DNS_SERVER="${DNS_SERVER:-192.168.0.1}" -e CHECK_PROFILE=dev \
         -e CHECK_MODE="${MODE:-normal}" -e CHECK_NAME="$NAME" -e OTHER_IPS="$OTHER_IPS" \
-        -e CHECK_AUTH="${CLAUDE_AUTH:-shared}" -e CHECK_AUTH_ID="$(auth_id)" \
+        -e CHECK_AUTH="$(auth_shared && echo shared || echo none)" -e CHECK_AUTH_ID="$(auth_shared && auth_id || true)" \
         -e PULSE_RAW_TEST="$(cat "$ROOT/container/pulse-raw-record.py")" "$DEV" \
         bash -s < "$ROOT/container/check-sandbox.sh" || rc=1
     podman exec -i -u 0 "$DEV" bash -s < "$ROOT/container/check-root.sh" || rc=1
