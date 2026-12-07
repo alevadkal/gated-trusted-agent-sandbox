@@ -155,14 +155,14 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-5..D-10, D-12..D-13, O-1..O-4, O-6, O-9 | `[ ]` D-8c, D-9b, D-10b, D-13b, D-13c, D-13d, O-1b, O-2b, O-3b, O-4b, O-5, O-6b, O-7; `[-]` D-11, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-3 | `[ ]` A-3b; `[-]` A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-15, S-12b, S-13b |
-| [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-9, N-11, N-13..N-15 | `[ ]` N-2c, N-3b, N-8b, N-8c, N-10, N-12, N-11b |
+| [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-9, N-11, N-13..N-16 | `[ ]` N-2c, N-3b, N-8b, N-8c, N-10, N-12, N-11b |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4..P-6 | `[ ]` P-2, P-6b; `[-]` P-3, P-5b |
 | [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-6c, X-1..X-15 | `[ ]` X-9b, X-14b, X-15b, X-16, X-17 |
 | [host-package.md](host-package.md) | Host components | H-1..H-7 | `[-]` H-8 |
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
 | [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4e, M-4d, M-6b, M-14b, M-19c, M-2..M-7, M-12..M-20, M-22 | `[~]` M-19d; `[ ]` M-6c, M-8, M-12b, M-17b, M-18b, M-21; `[-]` M-1, M-4b, M-7b, M-9, M-10, M-11, M-19b |
-| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-5b, G-6b, G-7b, G-1..G-17, G-19..G-21 | `[ ]` G-0, D-1b, G-1b, G-2b, G-4b; `[-]` G-18, G-20b |
+| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-5b, G-6b, G-7b, G-1..G-17, G-19..G-21 | `[ ]` G-0, G-0a, G-0b, G-0c, D-1b, G-1b, G-2b, G-4b; `[-]` G-18, G-20b |
 | [toolchain.md](toolchain.md) | Toolchain | T-7b, T-1..T-10 | `[ ]` T-6b, T-7c, T-9b |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |
@@ -181,7 +181,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **D-8c** End-to-end cycle with files ([agents.md](agents.md)). Left: a result taken out as files (`pull-files`) and the task container leg under Podman. After: X-6c, P-6b.
 - `[ ]` **D-9b** Fresh-session test of the renamed `sandbox-task` skill ([agents.md](agents.md)). Left: repeat the fresh-session test with the renamed `sandbox-task` skill: it is picked up in a new session and invoked for a suitable task. Priority: 2.
 - `[ ]` **D-10b** Provider warning in the rebuilt image and sessions ([agents.md](agents.md)). Left: after the image rebuild, check the warning text is in managed memory/OpenCode instructions and loaded into the sessions. After: O-4b. Priority: 2.
-- `[ ]` **D-13b** Shared Claude login store ([agents.md](agents.md)). Left: F6 and F8 fix (code agent, tests on `agent/d13b-tests2`), F14 in D-13d; the live check D-13d (`./install.sh` by the user, `up` of the sandboxes, one `/login`, the login seen in a second container); deferred by the user 2026-12-07 (not at the computer). After: D-13.
+- `[ ]` **D-13b** Shared Claude login store ([agents.md](agents.md)). Left: F14 in D-13d; the live check D-13d (`./install.sh` by the user, `up` of the sandboxes, one `/login`, the login seen in a second container); deferred by the user 2026-12-07 (not at the computer). After: D-13.
 - `[ ]` **D-13c** Store watcher ([agents.md](agents.md)). Left: the user's decisions (F4 pause owner), the row rewritten (N-15 criteria), then code and tests by two agents. After: D-13b.
 - `[ ]` **D-13d** Live check of the shared store ([agents.md](agents.md)). Left: one `/login`, 2-3 sandboxes with agents working through several access-token refreshes, nobody logged out; the watcher pauses the sandboxes on a planted file in an own test sandbox (an ordinary test, not a red team). After: D-13b, D-13c.
 - `[ ]` **O-1b** OpenCode pin: freshness, size and a non-cached build ([agents.md](agents.md)). Left: the version is current at the time of the next build; binary path; no optional runtime deps / size; a real non-cached `podman build` of the pin. After: N-8b. Priority: 2.
@@ -221,7 +221,10 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **M-18b** The user's `ask` rule for `agnt-snbx root` ([sandboxes.md](sandboxes.md)). Left: the user's `ask` rule `Bash(agnt-snbx root:*)` in `~/.claude/settings.json` (a second layer; not edited by agents). Priority: 2.
 - `[~]` **M-19d** Other weak spots of the tests ([sandboxes.md](sandboxes.md)). Left: that test with a fresh registered sandbox without a profile.
 - `[ ]` **M-21** Terms and structure cleanup ([sandboxes.md](sandboxes.md)). Left: rename in requirements and code; split `sandbox.sh` when step 4 lands.
-- `[ ]` **G-0** No sudo in the containers; root work is done from the host ([sudo-gate.md](sudo-gate.md)). Left: the user's confirmation of (a)-(c), then the step rows.
+- `[ ]` **G-0** No sudo in the containers; root work is done from the host ([sudo-gate.md](sudo-gate.md)). Left: G-0a, G-0b, G-0c.
+- `[ ]` **G-0a** No sudo in the images ([sudo-gate.md](sudo-gate.md)). Left: all.
+- `[ ]` **G-0b** Host side without the gate ([sudo-gate.md](sudo-gate.md)). Left: all.
+- `[ ]` **G-0c** Docs without sudo ([sudo-gate.md](sudo-gate.md)). Left: all.
 - `[ ]` **D-1b** `check` for NOSETENV, empty `env_keep` and the locked root p ([sudo-gate.md](sudo-gate.md)). Left: add checks for NOSETENV/empty env_keep (`sudo -l`) and a locked root password.
 - `[ ]` **G-1b** Checks of the gate plugin's environment and entry points ([sudo-gate.md](sudo-gate.md)). Left: checks: caller's PYTHONPATH/PYTHONHOME ignored, `sudo -l`/`-v` do not reach the plugin; drop the pam_exec fallback text.
 - `[ ]` **G-2b** A real parent chain in `gate show`, live ([sudo-gate.md](sudo-gate.md)). Left: a live look at a real chain in the console (`gate show`). Priority: 2.
