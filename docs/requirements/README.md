@@ -155,7 +155,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-5..D-10, D-12..D-13, O-1..O-4, O-6, O-9 | `[ ]` D-8c, D-9b, D-10b, D-13b, D-13c, D-13d, O-1b, O-2b, O-3b, O-4b, O-5, O-6b, O-7; `[-]` D-11, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-3 | `[ ]` A-3b; `[-]` A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-15, S-12b, S-13b |
-| [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-9, N-11, N-13..N-16 | `[ ]` N-2c, N-3b, N-8b, N-8c, N-10, N-12, N-11b |
+| [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-9, N-11, N-13..N-16 | `[ ]` N-2c, N-3b, N-8b, N-8c, N-10, N-12, N-17, N-11b |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4..P-6 | `[ ]` P-2, P-6b; `[-]` P-3, P-5b |
 | [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-6c, X-1..X-15 | `[ ]` X-9b, X-14b, X-15b, X-16, X-17 |
 | [host-package.md](host-package.md) | Host components | H-1..H-7 | `[-]` H-8 |
@@ -201,6 +201,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **N-8c** `--display` run of the live pass ([checks.md](checks.md)). Left: `tests/manual/podman-live.sh --display` (N-3b, A-3b); save the full run output in the log dir. Priority: 2.
 - `[ ]` **N-10** Python linters ([checks.md](checks.md)). Left: the choice of linters and their config, the lint command and the pre-commit hook. After: D-7.
 - `[ ]` **N-12** Security scanning of the engine ([checks.md](checks.md)). Left: choose security linters/scanners for the shell and Python code (e.g. shellcheck already runs; bandit, semgrep or similar) and when they run; package freshness stays the main measure for host git/rsync.
+- `[ ]` **N-17** Coordinator in a sandbox ([checks.md](checks.md)). Left: a first pilot on a parallel group, then the outcome recorded here and in AGENTS_BRIEF "Iterations".
 - `[ ]` **N-11b** Tag the remaining tests, then strict coverage ([checks.md](checks.md)). Left: tag the other tests and give the remaining rows `.
 - `[ ]` **P-2** [to verify]: Vulkan (RADV) and GL (EGL) in the container ren ([display.md](display.md)). Left: experiment: Vulkan/GL frames via Weston linux-dmabuf without CPU copies, frame rate/vsync vs native.
 - `[ ]` **P-6b** Task container commands live ([display.md](display.md)). Left: live `task down|shell|reset`, `put-files --task` (X-11) and `pull-files --task` (X-6), the task pids limit. Priority: 2.
