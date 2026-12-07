@@ -120,5 +120,48 @@ with tempfile.TemporaryDirectory() as d:
     rc, out = tool("--repo", d, "--changes", "refs/remotes/none/x")
     ok(rc == 3 and "internal error" in out, "a failing git diff is an internal error (exit 3), not findings", out)
 
-print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")
+# X-18 (docs review 2026-12-07, D10): the HOST CODE list after G-0. In the engine repo (--engine)
+# a changed file that runs on the host, or anything under container/ (built into the image as
+# root or run as root in a container), is marked with the line
+# "HOST CODE (runs on the host or as root in a sandbox): PATH"; a doc is not.
+# req: X-18
+NEW_LINE = "HOST CODE (runs on the host or as root in a sandbox): "
+HOST_PATHS = ["host/task/task-hook", "install.sh", "sandbox.sh", "tools/check-text.py",
+              ".githooks/pre-commit", "compose.yaml", ".claude/settings.json"]
+CONTAINER_PATHS = ["container/check-root.sh", "container/no-sudo", "container/harden.sh",
+                   "container/Dockerfile.base", "container/netguard/rules.sh", "container/entrypoint.sh",
+                   "container/agents/AGENTS.md", "container/capture/pipewire.conf.d/10-x.conf"]
+PLAIN_PATHS = ["docs/x.md", "README.md", "tests/test-x.py"]
+with tempfile.TemporaryDirectory() as d:
+    git(d, "init", "-q", "-b", "main")
+    for p in HOST_PATHS + CONTAINER_PATHS + PLAIN_PATHS:
+        write(d, p, b"old\n")
+    git(d, "add", "-A")
+    git(d, "commit", "-q", "-m", "base")
+    git(d, "switch", "-q", "-c", "agent")
+    for p in HOST_PATHS + CONTAINER_PATHS + PLAIN_PATHS:
+        write(d, p, b"new\n")
+    git(d, "add", "-A")
+    git(d, "commit", "-q", "-m", "agent")
+    git(d, "switch", "-q", "main")
+    rc, out = tool("--repo", d, "--engine", "--changes", "agent")
+    lines = out.splitlines()
+    ok(rc == 0, "X-18: --engine --changes with only clean text files: exit 0", out)
+    for p in ("container/check-root.sh", "container/no-sudo"):
+        ok(NEW_LINE + p in lines, f"X-18: a changed {p} is marked HOST CODE (row test)", out)
+    ok(not any("docs/x.md" in l and "HOST CODE" in l for l in lines),
+       "X-18: a changed docs/x.md is not marked HOST CODE (row test)", out)
+    for p in CONTAINER_PATHS:
+        ok(NEW_LINE + p in lines, f"X-18: everything under container/ is HOST CODE: {p}", out)
+    for p in HOST_PATHS:
+        ok(NEW_LINE + p in lines, f"X-18: host code keeps its mark, in the new wording: {p}", out)
+    for p in PLAIN_PATHS:
+        ok(not any(p in l and "HOST CODE" in l for l in lines), f"X-18: not host code: {p}", out)
+    ok(sum(l.startswith(NEW_LINE) for l in lines) == len(HOST_PATHS + CONTAINER_PATHS),
+       "X-18: exactly one HOST CODE line per marked path", out)
+    ok("after ./install.sh" not in out, "X-18: the old HOST CODE wording is gone", out)
+    rc, out = tool("--repo", d, "--changes", "agent")
+    ok(rc == 0 and "HOST CODE" not in out, "X-18: without --engine (a project repo) nothing is HOST CODE", out)
+
+print(f"=== Result:{'FAIL' if fails else 'OK'} ({fails} failed)")
 sys.exit(1 if fails else 0)
