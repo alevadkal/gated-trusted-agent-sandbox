@@ -9,6 +9,10 @@ work freely on a project while the host is protected. Each sandbox has its own d
 this repo (`agnt-snbx.conf` there); the project code, if any, is a separate repository (`REPO` in
 `agnt-snbx.conf`, optional). Requirements and all decisions: [docs/requirements/](docs/requirements/README.md) (by subsystem).
 
+**"Gated"** in the name means: every channel across the container boundary (exchange, store,
+display, sound, agent runs, freeze) goes through the host. The earlier sudo gate in the
+containers was removed (G-0) and is history only.
+
 > The environment was designed and written with the help of AI agents (Claude Code, OpenCode) under the guidance
 > and with the review of a human. Decisions and their history are in the requirements document and in the git history.
 
@@ -20,7 +24,7 @@ Diagrams (components, trust boundaries, the delegation cycle): [docs/architectur
   The original on the host is not mounted. Only you push outward, from the host.
 - Network: the internet is open; the host's addresses (taken at `up`) and the private and special-use
   ranges (LAN, link-local, CGNAT, multicast, ...) are closed by a deny list (container `agnt-snbx-netguard`).
-- No sudo gate, no modes and no root command (G-0, G-0d): nothing runs as root in a container on an
+- No sudo, no modes and no root command (G-0, G-0d): nothing runs as root in a container on an
   agent's request. A system package that is needed goes into the image recipe (`container/Dockerfile`,
   the top layer, T-9) and `up` rebuilds; the sandbox agent says in its answer what it needs and why.
 - Profiles: `headless` (a virtual X screen inside, no viewer; no ports published) and
@@ -232,7 +236,7 @@ opening the project in regular VS Code or building it on the host. Especially:
 `.vscode/`, `.devcontainer/`, `CMakeLists.txt`, `CMakePresets.json`, `Makefile`, `.envrc`,
 `.gitmodules` (`ext::`, `file://`), `.gitattributes` with filters.
 
-**Root work in a sandbox** (G-0, G-0d): there is no sudo gate and no root command; the engine runs
+**Root work in a sandbox** (G-0, G-0d): there is no sudo and no root command; the engine runs
 nothing chosen by an agent or typed by you as root in a container (only its fixed scripts: the image
 build and the root part of `check`). A package that is needed goes into the image recipe
 (`container/Dockerfile`, the top layer) and `up` rebuilds (minutes). Root in a running container
@@ -254,7 +258,8 @@ change the volume, but cannot record sound or load modules.
 ## If something is wrong
 
 - Closed the Weston window -> `agnt-snbx up display`.
-- The container stayed paused -> `agnt-snbx thaw`.
+- `up` refuses, `check` says `frozen` -> the sandbox was frozen (`freeze`, G-13); find out why,
+  then `agnt-snbx thaw` (task container: `agnt-snbx task thaw`).
 - `check` shows deviations from the reference -> `agnt-snbx reset --all`.
 - "no agnt-snbx.conf in ... or above" -> `cd` into the sandbox directory or add `-C DIR` (`agnt-snbx list`).
 
