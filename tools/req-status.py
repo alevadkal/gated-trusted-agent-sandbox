@@ -65,6 +65,7 @@ PRIO = re.compile(r"(?<!`)\*{0,2}Priority:\*{0,2}\s*(\S+?)[.;|]?(?:\s|$)")
 NORMAL = 3
 TAG = re.compile(r"(?:#|<!--)\s*req:\s*((?:[A-Z]{1,2}-\d+[a-z]?[ ,]*)+)")
 KINDS = (("tests", lambda f: f.endswith(".py"), "offline"),
+         ("tests/host", lambda f: f.endswith(".py"), "offline"),
          ("tests/manual", lambda f: True, "live"),
          ("container", lambda f: f.startswith("check-") and f.endswith(".sh"), "check"))
 
