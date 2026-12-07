@@ -144,7 +144,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [host-package.md](host-package.md) | Host components | H-1..H-7 | `[-]` H-8 |
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4e, M-4d, M-6b, M-14b, M-19c, M-19d, M-2..M-7, M-12, M-14..M-19, M-22 | `[ ]` M-6c, M-8, M-12b, M-17b, M-19e, M-21; `[-]` M-1, M-4b, M-7b, M-9, M-10, M-11, M-13, M-18b, M-19b, M-20 |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4e, M-4d, M-6b, M-14b, M-19c, M-19d, M-2..M-7, M-12, M-14..M-19, M-22 | `[ ]` M-6c, M-8, M-12b, M-17b, M-19e, M-21, M-23; `[-]` M-1, M-4b, M-7b, M-9, M-10, M-11, M-13, M-18b, M-19b, M-20 |
 | [sudo-gate.md](sudo-gate.md) | User, no sudo and the pause | G-0a, G-14, D-2..D-4 | `[ ]` G-0, G-0b, G-0c, G-0d, D-1, G-13; `[-]` D-1b, G-1, G-1b, G-2, G-2b, G-3, G-4, G-4b, G-5, G-5b, G-6, G-6b, G-7, G-7b, G-8, G-9, G-10, G-11, G-12, G-15, G-16, G-17, G-18, G-19, G-20, G-20b, G-21 |
 | [toolchain.md](toolchain.md) | Toolchain | T-7b, T-1..T-10 | `[ ]` T-6b, T-7c, T-9b |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
@@ -166,7 +166,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **D-9b** Fresh-session test of the renamed `sandbox-task` skill ([agents.md](agents.md)). Left: repeat the fresh-session test with the renamed `sandbox-task` skill: it is picked up in a new session and invoked for a suitable task. Priority: 2.
 - `[ ]` **D-10b** Provider warning in the rebuilt image and sessions ([agents.md](agents.md)). Left: after the image rebuild, check the warning text is in managed memory/OpenCode instructions and loaded into the sessions. After: O-4b. Priority: 2.
 - `[ ]` **D-13b** Shared Claude login store ([agents.md](agents.md)). Left: F14 in D-13d; the live check D-13d (`./install.sh` by the user, `up` of the sandboxes, one `/login`, the login seen in a second container); deferred by the user 2026-12-07 (not at the computer). After: D-13.
-- `[ ]` **D-13c** Store watcher ([agents.md](agents.md)). Left: the future-mtime fix (row text, then tests and code); the manual host test. After: D-13b.
+- `[ ]` **D-13c** Store watcher ([agents.md](agents.md)). Left: tests, then code for the future mtime; the manual host test. After: D-13b.
 - `[ ]` **D-13d** Live check of the shared store ([agents.md](agents.md)). Left: one `/login`, 2-3 sandboxes with agents working through several access-token refreshes, nobody logged out; the watcher pauses the sandboxes on a planted file in an own test sandbox (an ordinary test, not a red team). After: D-13b, D-13c.
 - `[ ]` **O-1b** OpenCode pin: freshness, size and a non-cached build ([agents.md](agents.md)). Left: the version is current at the time of the next build; binary path; no optional runtime deps / size; a real non-cached `podman build` of the pin. After: N-8b. Priority: 2.
 - `[ ]` **O-2b** A project config cannot weaken the OpenCode system policies ([agents.md](agents.md)). Left: test that a project `opencode.json` in `/work` cannot weaken the system `policies` deny in the target execution mode (`opencode debug config`).
@@ -204,9 +204,10 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **M-17b** Rows still stale after the M-5 names ([sandboxes.md](sandboxes.md)). Left: N-1 (first launch without `install.sh` and `agnt-snbx new`), X-12/X-13 (`agnt-snbx-task` program name next to `sandbox-task`), open.md (old container and volume names, `sandbox.sh` wording); re-check the other rows M-17 listed when their area changes.
 - `[ ]` **M-19e** The VS Code check covers a sandbox without a profile ([sandboxes.md](sandboxes.md)). Left: that test with a fresh registered sandbox without a profile. After: M-19d.
 - `[ ]` **M-21** Terms and structure cleanup ([sandboxes.md](sandboxes.md)). Left: rename in requirements and code; split `sandbox.sh` when step 4 lands.
+- `[ ]` **M-23** `agnt-snbx help` is a command ([sandboxes.md](sandboxes.md)). Left: tests, then code.
 - `[ ]` **G-0** No sudo in the containers; root work is done from the host ([sudo-gate.md](sudo-gate.md)). Left: the live check of G-0b.
 - `[ ]` **G-0b** Host side without the gate ([sudo-gate.md](sudo-gate.md)). Left: live check after the next `./install.sh` and `up` (with D-13d). Priority: 2.
-- `[ ]` **G-0c** Docs without sudo ([sudo-gate.md](sudo-gate.md)). Left: the gate wording outside `docs/requirements/` found by the docs review 2026-12-07: README (U10, U11, U15), the AGENTS_BRIEF status legend and deferral rule (D18, D19).
+- `[ ]` **G-0c** Docs without sudo ([sudo-gate.md](sudo-gate.md)). Left: the gate wording outside `docs/requirements/` found by the docs review 2026-12-07: README (U10 frozen instead of paused, U11 the "gated" definition and gate phrasing, U15 `sandbox-task help` without a root switch), the AGENTS_BRIEF status legend with `[-]` and one deferral rule (D18, D19).
 - `[ ]` **G-0d** No root command ([sudo-gate.md](sudo-gate.md)). Left: live check with D-13d (`./install.sh`, `up`: `sudo` prints the new hint, `root`/`task root` refused; `tests/manual/podman-live.sh` step 8). After: G-0b. Priority: 2.
 - `[ ]` **D-1** A single user dev (uid/gid 1000) for agents and VS Code. No ([sudo-gate.md](sudo-gate.md)). Left: live check (G-0b).
 - `[ ]` **G-13** Manual pause ([sudo-gate.md](sudo-gate.md)). Left: live check (G-0b).
