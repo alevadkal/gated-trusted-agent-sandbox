@@ -92,10 +92,7 @@ if [[ "${1:-}" == -C ]]; then           # git order: agnt-snbx -C DIR SUBCOMMAND
 fi
 CMD=${1:-}; (( $# )) && shift
 while (( $# )); do
-    # G-0b: for root and task root everything after -- is CMD (its own -C included)
-    if [[ "$1" == -- && ( "$CMD" == root || "$CMD" == task ) ]]; then
-        ARGS+=("$@"); break
-    elif [[ "$1" == -C ]]; then
+    if [[ "$1" == -C ]]; then
         (( $# >= 2 )) || die "-C needs a directory"
         [[ -z "$SBX_ARG" ]] || die "-C given twice"
         [[ -n "$2" ]] || die "-C needs a directory"
@@ -850,29 +847,13 @@ cmd_shell() {
     esac
 }
 
-# G-0b: root work in a sandbox is done from the host (no sudo in the containers, G-0): CMD runs
-# as root in the container (podman exec -u 0, argv as given, no shell, its exit code passed
-# through). Refused while the container is paused or frozen. The host agent's hook always asks
-# for it (install.sh, task-hook). An interactive root shell: agnt-snbx root -- bash
-# root_exec CONTAINER FLAG-NAME [--] CMD...
-root_exec() {
-    local ctr=$1 flag=$FROZEN_DIR/$2 st tty=(-i)
-    shift 2
-    [[ "${1:-}" == -- ]] && (( $# >= 2 )) \
-        || die "usage: ${ROOT_USAGE:-root} -- CMD [ARG...] (CMD runs as root in $ctr, no shell; a shell: -- bash)"
-    shift
-    [[ -e "$flag" ]] && die "$ctr is frozen (agnt-snbx freeze): no root command until the pause is lifted by thaw"
-    st=$(podman inspect -f '{{.State.Status}}' "$ctr" 2>/dev/null) || die "no container $ctr (start it first)"
-    [[ "$st" == paused ]] && die "$ctr is paused: no root command while paused"
-    [[ "$st" == running ]] || die "$ctr is $st, not running"
-    [[ -t 0 && -t 1 ]] && tty=(-it)
-    exec podman exec "${tty[@]}" -u 0 -w /root "$ctr" "$@"
-}
-cmd_root() { root_exec "$DEV" "$NAME" "$@"; }
+# G-0d: no root command. No engine command runs an agent-chosen or user-typed command as root
+# in a container; `root` and `task root` are unknown subcommands. A package that is needed goes
+# into the image recipe (T-9 top layer) and `up` rebuilds.
 
 # G-13 (kept by G-0 without the gate daemon): emergency pause. freeze sets a host flag (survives a
 # reboot) and pauses dev; only thaw lifts the pause and clears the flag; up refuses while it is
-# set, check reports it, root refuses. The task container's flag would be "task" (task is a
+# set, check reports it. The task container's flag would be "task" (task is a
 # reserved sandbox name).
 FROZEN_DIR="$HOME/.local/state/agnt-snbx/frozen"
 frozen() { [[ -e "$FROZEN_DIR/$NAME" ]]; }
@@ -985,7 +966,6 @@ cmd_task() {
             echo "agnt-snbx-task is up: agnt-snbx task shell; for agents on the host: sandbox-task help" ;;
         down)  task_compose down ;;
         shell) exec podman exec -it -u dev -w /work "$TASK" bash -c 'umask 022; exec tmux new -A -s task' ;;
-        root) shift; ROOT_USAGE="task root" root_exec "$TASK" task "$@" ;;
         freeze | thaw)       # G-0b/G-13: the same pause as freeze/thaw of a sandbox (flag frozen/task)
             (( $# == 1 )) || die "usage: task freeze | task thaw (no arguments)"
             task_pause "$1" ;;
@@ -1014,7 +994,7 @@ cmd_task() {
             podman volume rm agnt-snbx-task-work
             [[ "$all" == --all ]] && podman volume rm agnt-snbx-task-home
             echo "done; next: agnt-snbx task up" ;;
-        *) die "usage: task {up|down|shell|root -- CMD...|check|freeze|thaw|reset [--all]}" ;;
+        *) die "usage: task {up|down|shell|check|freeze|thaw|reset [--all]}" ;;
     esac
 }
 
@@ -1216,7 +1196,6 @@ case "$CMD" in
     down)     cmd_down ;;
     stop-host) cmd_stop_host ;;
     shell)    cmd_shell "$@" ;;
-    root)     cmd_root "$@" ;;
     freeze)   cmd_freeze ;;
     thaw)     cmd_thaw ;;
     check)    cmd_check ;;
@@ -1224,11 +1203,11 @@ case "$CMD" in
 usage: agnt-snbx SUBCOMMAND [args] [-C DIR]   (DIR: sandbox directory; default: found upwards from .)
   sandboxes:   new DIR --name NAME [--repo PATH] | list | rm [NAME]
   store watch: auth-watch status   (D-13c: the last events and the unit state)
-  a sandbox:   up [headless|display] | down | shell [--plain] | root -- CMD... | code | check
+  a sandbox:   up [headless|display] | down | shell [--plain] | code | check
                init | push [branch] | fetch | pull-files [--all] <path> | put-files [--force] <dir> [name]
                agent run [--model M] TOPIC TASK   (Claude Code in /work/trees/TOPIC, branch agent/TOPIC; D-7)
                freeze | thaw | reset [--all]
-  engine-wide: task {up|down|shell|root -- CMD...|check|freeze|thaw|reset [--all]} | pull-files --task [--all] <path>
+  engine-wide: task {up|down|shell|check|freeze|thaw|reset [--all]} | pull-files --task [--all] <path>
                put-files --task [--force] <dir> [name] | stop-host
 USAGE
        exit 2 ;;

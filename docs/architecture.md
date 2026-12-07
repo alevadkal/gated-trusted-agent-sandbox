@@ -21,7 +21,7 @@ flowchart LR
         repo[("REPO<br/>project git repo<br/>(never mounted)")]
         weston["Weston + pipewire-pulse<br/>per sandbox<br/>(profile display only)"]
         out[("sandbox-out/<br/>files and agent answers")]
-        user -- "root work:<br/>agnt-snbx root -- CMD<br/>(you approve each call)" --> cli
+        user -- "a needed package:<br/>image recipe, up rebuilds<br/>(no root command, G-0d)" --> cli
         user -- "review, merge,<br/>./install.sh" --> repo
         hagent -- "allowed by the hook:<br/>agent run, fetch" --> cli
         hagent -. "any other podman /<br/>agnt-snbx: asks you" .-> cli
@@ -50,7 +50,7 @@ flowchart LR
     work -- "fetch: branches into<br/>sandbox-NAME/*, checked<br/>(X-8, HOST CODE, fsck)" --> repo
     cli -- "put-files / pull-files<br/>(copies, no mounts)" --> work
     work -- "pull-files, agent answers" --> out
-    cli -- "root -- CMD: podman exec -u 0<br/>(no sudo inside, G-0);<br/>freeze / thaw: emergency pause" --> agent
+    cli -- "exec as dev only<br/>(no sudo inside, G-0; no root command, G-0d);<br/>freeze / thaw: emergency pause" --> agent
     weston -- "Wayland + sound sockets<br/>(read-only binds)" --> agent
     agent --> fw
     fw --> internet
@@ -79,7 +79,7 @@ What protects what (details: threat model, `boundary.md`):
 | Copy instead of mount (push/fetch/put/pull) | the host files and REPO | an agent changing what you later run |
 | netguard (iptables in its own container) | the host and the LAN | an agent reaching host services or the network |
 | rootless container, no engine socket, no host secrets | the host user | root inside the container |
-| no sudo inside (G-0): root work only from the host, approved by you | the agent's guardrails and checks inside | an agent or foreign code becoming root in the container |
+| no sudo inside, no root command (G-0, G-0d): packages only through the image recipe | the agent's guardrails and checks inside | an agent or foreign code becoming root in the container |
 | review of returned code (`fetch` checks, `HOST CODE`) | the host, after merge | harmful code coming back |
 | hooks of the host agent | your attention | accidental host commands (speed bumps, not a boundary) |
 

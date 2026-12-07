@@ -6,11 +6,9 @@
   Just commit to your branch. `host/*` branches are what the user sent; do not change them.
 - **Commit messages** end with a `Co-Authored-By:` trailer naming you (harness and model), unless
   your harness adds one itself (the user's decision 2026-12-06: agent commits are marked).
-- **No sudo** (G-0): root work (installing a package, a root-only debug step) is done from the host
-  by the user (`agnt-snbx root -- CMD`). Ask for it in your answer: the exact command and why.
-  Prefer installing without root (pip --user, npm in $HOME, build in $HOME/.local).
-- Packages installed via zypper are lost on image rebuild; for anything needed permanently --
-  ask the user to add it to the Dockerfile.
+- **No sudo, no root** (G-0, G-0d): nothing runs as root in the sandbox. If a system package is
+  needed, say in your answer which package and why: the user adds it to the image recipe and
+  rebuilds. Prefer installing without root (pip --user, npm in $HOME, build in $HOME/.local).
 - Do not work around the restrictions of the sandbox; do not look for host secrets/tokens.
 - **Third-party AI providers.** Before sending data to another provider's model (API,
   CLI agent, free model) or connecting agents of different providers, consider the legal

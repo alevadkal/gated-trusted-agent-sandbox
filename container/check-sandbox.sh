@@ -115,7 +115,8 @@ if (( ! task )); then
 fi
 
 echo "== No sudo (G-0a)"
-# `sudo` (whatever PATH finds) prints one line naming agnt-snbx root, fails, asks nothing:
+# `sudo` (whatever PATH finds) prints the one hint line (G-0d: ask the user to add the package
+# to the image recipe, no root command), fails, asks nothing:
 # stdin is a pipe that stays open for 30 s, so a prompt or a read shows up as a slow answer.
 exec 9< <(sleep 30); sp=$!
 t0=$SECONDS
@@ -124,8 +125,8 @@ dt=$((SECONDS - t0))
 exec 9<&-; kill "$sp" 2>/dev/null
 (( rc != 0 )) && ok "sudo true -> fails (exit $rc)" || bad "sudo true succeeded (root on request)"
 (( rc != 124 && dt < 10 )) && ok "sudo -> answers at once, asks nothing" || bad "sudo waited ${dt} s (a prompt?)"
-[[ -n "$out" && "$out" != *$'\n'* && "$out" == *"agnt-snbx root -- "* ]] \
-    && ok "sudo -> one line: root work from the host (agnt-snbx root -- CMD)" \
+[[ "$out" == "sudo: no root in this sandbox: ask the user to add the package to the image recipe" ]] \
+    && ok "sudo -> one line: ask the user to add the package to the image recipe" \
     || bad "sudo output is not the G-0a hint line: $(printf '%s' "${out:0:200}" | LC_ALL=C tr -c ' -~' '?')"
 # No program that runs a command as root is setuid (the full scan is in check-root.sh).
 suid=()

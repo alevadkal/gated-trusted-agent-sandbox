@@ -43,8 +43,8 @@ RUN groupadd -g "${USER_GID}" dev \
  && passwd -l root \
  && mkdir -p /work && chown dev:dev /work
 
-# No sudo (G-0a): no sudo package, sudoers, sudo.conf or gate plugin; `sudo` only says that
-# root work is done from the host by the user (agnt-snbx root -- CMD). Not setuid (harden.sh).
+# No sudo (G-0a): no sudo package, sudoers, sudo.conf or gate plugin; `sudo` only says to ask
+# the user to add the package to the image recipe (no root command, G-0d). Not setuid (harden.sh).
 COPY --chown=root:root --chmod=755 no-sudo /usr/local/bin/sudo
 # Hints for the agents (D-5, O-4, M-11): one common file for every harness; Claude Code gets
 # it as /etc/claude-code/CLAUDE.md = AGENTS.md + its own additions (built below).
