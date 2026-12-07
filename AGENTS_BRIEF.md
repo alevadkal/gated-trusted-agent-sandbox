@@ -17,7 +17,7 @@ any other agent working on this repo.
 - **Cold review**: the reviewer gets the code and the requirements, not our conclusions (an
   agent handed a hypothesis tends to confirm it). Every finding of a reviewer or a weaker model is
   verified against the code by the agent who applies it. Findings go into the requirements: what
-  was fixed, which attacks were checked and do **not** work, accepted residual risk (example X-14).
+  was fixed, which attacks were checked and do **not** work, known residual issues, deferred (example X-14).
 - **Coverage** (N-11, user 2026-12-06): every `[x]`/`[~]` row is covered by a test (`# req: ID` next to
   the check) or says `No test:` and why; `tools/req-status.py --coverage`. A new test is run once on
   the code before the fix and must fail there (say so in the commit). Cross-references by ID only.
