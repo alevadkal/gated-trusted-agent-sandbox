@@ -2,7 +2,7 @@
 # A SEPARATE compose project: own netguard (same rules), own network, own volumes - it neither
 # shares localhost with dev (agent servers) nor touches dev's /work and home; the one shared
 # mount is the Claude login store (D-13b).
-# No GPU, no display, no audio, no sudo gate directories (sudo always denies).
+# No GPU, no display, no audio, no sudo (G-0: root work only from the host, `agnt-snbx task root`).
 # Start only via ./sandbox.sh task up.
 name: agnt-snbx-task
 

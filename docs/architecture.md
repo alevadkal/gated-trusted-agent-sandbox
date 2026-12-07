@@ -7,7 +7,7 @@ diagrams only summarize them. GitHub renders the Mermaid blocks; elsewhere read 
 
 ## 1. Components and trust boundaries
 
-Solid arrows: data or commands; dotted arrows: blocked. One sandbox is shown (`NAME`); every
+Solid arrows: data or commands; dotted arrows: blocked or asking you. Colors: green trusted (host), red untrusted (sandbox and task container), yellow the network guard, gray the outside world. One sandbox is shown (`NAME`); every
 sandbox has its own copy of everything inside the dashed "sandbox NAME" box and its own host
 units. The task container is one for all sandboxes.
 
@@ -19,10 +19,9 @@ flowchart LR
         hagent["Host agent<br/>(Claude Code + hooks:<br/>task-hook, edit-scope-hook)"]
         cli["agnt-snbx CLI<br/>(~/.agnt-snbx = installed copy<br/>of the engine, M-2)"]
         repo[("REPO<br/>project git repo<br/>(never mounted)")]
-        gate["Gate daemon<br/>agnt-snbx-NAME-sudo-gate<br/>(systemd --user unit)"]
         weston["Weston + pipewire-pulse<br/>per sandbox<br/>(profile display only)"]
         out[("sandbox-out/<br/>files and agent answers")]
-        user -- "decides sudo<br/>(4-letter code)" --> gate
+        user -- "root work:<br/>agnt-snbx root -- CMD<br/>(you approve each call)" --> cli
         user -- "review, merge,<br/>./install.sh" --> repo
         hagent -- "allowed by the hook:<br/>agent run, fetch" --> cli
         hagent -. "any other podman /<br/>agnt-snbx: asks you" .-> cli
@@ -51,13 +50,26 @@ flowchart LR
     work -- "fetch: branches into<br/>sandbox-NAME/*, checked<br/>(X-8, HOST CODE, fsck)" --> repo
     cli -- "put-files / pull-files<br/>(copies, no mounts)" --> work
     work -- "pull-files, agent answers" --> out
-    agent -- "sudo = a request file<br/>(XDG_RUNTIME_DIR bind:<br/>requests rw, answers ro)" --> gate
-    gate -- "allow / deny" --> agent
+    cli -- "root -- CMD: podman exec -u 0<br/>(no sudo inside, G-0);<br/>freeze / thaw: emergency pause" --> agent
     weston -- "Wayland + sound sockets<br/>(read-only binds)" --> agent
     agent --> fw
     fw --> internet
     fw -. "dropped" .-> HOST
     hagent -- "sandbox-task run/put/pull<br/>(risky work of the host agent)" --> tw
+
+    classDef trusted fill:#d8f0d8,stroke:#2e7d32,color:#1b1b1b
+    classDef untrusted fill:#fde2d4,stroke:#c62828,color:#1b1b1b
+    classDef guard fill:#fff3c4,stroke:#b7950b,color:#1b1b1b
+    classDef outside fill:#e6e6e6,stroke:#616161,color:#1b1b1b
+    class user,hagent,cli,repo,weston,out trusted
+    class agent,work,home,vnc,tw untrusted
+    class fw guard
+    class internet outside
+    style HOST fill:#f1f9f1,stroke:#2e7d32,color:#1b1b1b
+    style SBX fill:#fff5f0,stroke:#c62828,stroke-dasharray:5 5,color:#1b1b1b
+    style DEV fill:#fff5f0,stroke:#c62828,color:#1b1b1b
+    style NG fill:#fffbe8,stroke:#b7950b,color:#1b1b1b
+    style TASK fill:#fff5f0,stroke:#c62828,color:#1b1b1b
 ```
 
 What protects what (details: threat model, `boundary.md`):
@@ -67,7 +79,7 @@ What protects what (details: threat model, `boundary.md`):
 | Copy instead of mount (push/fetch/put/pull) | the host files and REPO | an agent changing what you later run |
 | netguard (iptables in its own container) | the host and the LAN | an agent reaching host services or the network |
 | rootless container, no engine socket, no host secrets | the host user | root inside the container |
-| gate (`MODE=strict` only, G-21) | root inside the container | an unapproved privileged command |
+| no sudo inside (G-0): root work only from the host, approved by you | the agent's guardrails and checks inside | an agent or foreign code becoming root in the container |
 | review of returned code (`fetch` checks, `HOST CODE`) | the host, after merge | harmful code coming back |
 | hooks of the host agent | your attention | accidental host commands (speed bumps, not a boundary) |
 

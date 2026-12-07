@@ -16,7 +16,7 @@ Diagrams of the components, boundaries and the delegation cycle: [../architectur
 
 Agents (Claude Code in `bypassPermissions`, OpenCode in the sandbox autonomous mode, and any others
 they install for themselves) work inside the container almost without restrictions on C/C++/graphics/games.
-Security restrictions are enforced by the boundaries of the container/network/display/sudo gate and by root-owned
+Security restrictions are enforced by the boundaries of the container/network/display, by no sudo inside (G-0) and by root-owned
 agent configs, not by trust in the agent's prompt.
 
 What we protect, by priority:
@@ -28,8 +28,8 @@ What we protect, by priority:
 
 **Threat model, two levels of strictness:**
 - **Default: agent error** (misunderstood task, `rm -rf` in the wrong place). Barriers of the "cannot be done by accident" kind are enough.
-- **Exception: the container boundary, the network (`boundary.md`), the display (`display.md`) and the sudo gate (`sudo-gate.md`)** must withstand **deliberate circumvention** by an *unapproved* process (prompt injection from the internet is possible).
-- **A root command approved by the user is considered trusted in full.** We are not a CTF: we do not build expensive integrity-checking mechanisms (only the manual check N-4).
+- **Exception: the container boundary, the network (`boundary.md`), the display (`display.md`) and the absence of sudo inside (G-0, `sudo-gate.md`)** must withstand **deliberate circumvention** by an *unapproved* process (prompt injection from the internet is possible).
+- **A root command run by the user from the host (`agnt-snbx root -- CMD`, G-0) is considered trusted in full.** We are not a CTF: we do not build expensive integrity-checking mechanisms (only the manual check N-4).
 - Container escape via a kernel vulnerability is not part of the model.
 - **How we verify** (user's decision 2026-12-02): we design the boundary against deliberate circumvention and verify it by **code review**, including by a cold reviewer in the attacker role (only reading code and checks in a temporary directory, it does not touch containers). **We do not perform live escape attempts (red team)**: holes are found in the course of review and work. Review findings are recorded in the requirements: what was found and fixed, verified attacks that do not succeed, and known residual issues, deferred (example - X-14).
 
@@ -44,9 +44,11 @@ What we protect, by priority:
 - **Recovery**: "rebuild the container" does not cure volumes (`/work`, `/home/dev` without `nosuid`, survive a rebuild together with implants in `~/.bashrc`, `~/.claude/`, `~/.config/opencode`/OpenCode XDG data **[to verify]**, `.git/hooks`, setuid files). Full recovery = `sandbox.sh reset --all`, plus removing the shared Claude login store `~/.local/share/agnt-snbx/claude-auth/` (D-13b; `reset --all` and `rm` do not touch it; everyone logs in again).
 - **Shared Claude login store** (D-13b, D-13): every container that mounts it (each `AGENT=claude` sandbox and the task container, where foreign code runs) can log all of them out, take the token, plant a token of another account (the others then silently work under it) or plant text that other agents read by `grep -r`; the watcher D-13c is a tripwire, not a barrier.
 - **Sandbox volumes are readable by the host user** (S-15, found 2026-12-06): with keep-id `dev` is the host user, so what an agent writes in `/work` and `/home/dev` lies readable under `~/.local/share/containers/storage/volumes/`; an accidental `grep -r ~` by the host agent reads agent-written text, no hook sees it; the same holds for the shared Claude login store `~/.local/share/agnt-snbx/claude-auth/` (writable from every container that mounts it, D-13b). Measures: the H-7 deny entries of `install.sh` (volumes and the store); the host agent does not search the volumes directory; answers and reports move to a root-owned dir (X-17); dropping keep-id is under research (S-15).
-- **Host DoS**: `dev` can fill the shared tmpfs `/run/user/1000` via the gate directory; S-4 limits CPU/RAM/pids.
+- **Host DoS**: S-4 limits CPU/RAM/pids; the shared login store (D-13b) is the one host directory every Claude container can write (before G-0 the gate directory on `/run/user/1000` was another).
 
-**Two modes (user's decision 2026-12-06, after the architecture review below).** The engine serves
+**No sudo, no modes (G-0, user 2026-12-07; supersedes the two modes below).** No container runs anything as root on an agent's request: `sudo` only prints a hint, root work (a package, a root-only debug step) is done from the host by the user, or by the host agent with the user's approval of each call (`agnt-snbx root -- CMD`); packages that stay needed go into the image. Why: the sudo denylist of the gate was never complete (cold review 2026-12-07b F1-F4), and a container without root keeps the agent's guardrails and the checks inside intact and the kernel surface smaller, the reasons the gate had (below). The emergency pause stays: `freeze`/`thaw` (G-13). The rest of this section is the history of the two modes (2026-12-06 .. 2026-12-07); its points on channels, the internet and system development still hold, with "strict mode" and "gate requests" gone.
+
+**Two modes (user's decision 2026-12-06, after the architecture review below; superseded by G-0 2026-12-07).** The engine serves
 any agent (Claude Code, OpenCode, others: "quacks, flies and swims, each moderately"), so the
 boundary is the container, not a feature of one agent. One sandbox = one agent (Claude and
 OpenCode in different sandboxes, D-10).
@@ -152,7 +154,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | File | Subsystem | Done `[x]` | Open (each listed) |
 |---|---|---|---|
 | [agent-observability.md](agent-observability.md) | Observability for the agent: picture and sound | OB-1..OB-11 | `[ ]` OB-4b |
-| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-5..D-10, D-12..D-13, O-1..O-4, O-6, O-9 | `[ ]` D-8c, D-9b, D-10b, D-13b, D-13c, D-13d, O-1b, O-2b, O-3b, O-4b, O-5, O-6b, O-7; `[-]` D-11, O-8 |
+| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-5..D-10, D-12..D-13, O-1..O-4, O-6, O-9 | `[ ]` D-8c, D-9b, D-10b, D-13b, D-13c, D-13d, O-1b, O-2b, O-3b, O-4b, O-6b, O-7; `[-]` D-11, O-5, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-3 | `[ ]` A-3b; `[-]` A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-15, S-12b, S-13b |
 | [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-9, N-11, N-13..N-16 | `[ ]` N-2c, N-3b, N-8b, N-8c, N-10, N-12, N-17, N-11b |
@@ -161,8 +163,8 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [host-package.md](host-package.md) | Host components | H-1..H-7 | `[-]` H-8 |
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4e, M-4d, M-6b, M-14b, M-19c, M-2..M-7, M-12..M-20, M-22 | `[~]` M-19d; `[ ]` M-6c, M-8, M-12b, M-17b, M-18b, M-21; `[-]` M-1, M-4b, M-7b, M-9, M-10, M-11, M-19b |
-| [sudo-gate.md](sudo-gate.md) | User and sudo gate | G-0a, G-5b, G-6b, G-7b, G-1..G-17, G-19..G-21, D-1..D-4 | `[ ]` G-0, G-0b, G-0c, D-1b, G-1b, G-2b, G-4b; `[-]` G-18, G-20b |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4e, M-4d, M-6b, M-14b, M-19c, M-2..M-7, M-12, M-14..M-19, M-22 | `[~]` M-19d; `[ ]` M-6c, M-8, M-12b, M-17b, M-18b, M-21; `[-]` M-1, M-4b, M-7b, M-9, M-10, M-11, M-13, M-19b, M-20 |
+| [sudo-gate.md](sudo-gate.md) | User and sudo gate | G-0a, G-0c, G-2, G-4, G-12..G-14, D-1..D-4 | `[ ]` G-0, G-0b; `[-]` D-1b, G-1, G-1b, G-2b, G-3, G-4b, G-5, G-5b, G-6, G-6b, G-7, G-7b, G-8, G-9, G-10, G-11, G-15, G-16, G-17, G-18, G-19, G-20, G-20b, G-21 |
 | [toolchain.md](toolchain.md) | Toolchain | T-7b, T-1..T-10 | `[ ]` T-6b, T-7c, T-9b |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |
@@ -172,7 +174,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 `tools/req-status.py`): 1 very high - to run a single agent in a sandbox; 2 high - needs the host.
 
 - 1 very high: none
-- 2 high: D-9b, G-2b, L-5b, M-12b, M-18b, N-2c, N-8b, G-4b, N-8c, A-3b, N-3b, O-1b, O-4b (via After), D-10b, P-6b, S-6b, S-10b, T-9b, X-14b, X-15b, X-9b
+- 2 high: D-9b, L-5b, M-12b, M-18b, N-2c, N-8b, N-8c, A-3b, N-3b, O-1b, O-4b (via After), D-10b, P-6b, S-6b, S-10b, T-9b, X-14b, X-15b, X-9b
 
 **Open requirements** (ID, what it is, what is left; dependency order and graph:
 `tools/req-status.py`; local Graphviz graph: `tools/req-status.py --dot`):
@@ -188,7 +190,6 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **O-2b** A project config cannot weaken the OpenCode system policies ([agents.md](agents.md)). Left: test that a project `opencode.json` in `/work` cannot weaken the system `policies` deny in the target execution mode (`opencode debug config`).
 - `[ ]` **O-3b** OpenCode push deny in a real session; bypasses recorded ([agents.md](agents.md)). Left: a real autonomous/non-interactive OpenCode session trying `git push` is blocked; record the bypasses (non-shell publish paths, direct API via an arbitrary script) covered by S-13 and the network boundaries. After: O-2b, S-13b.
 - `[ ]` **O-4b** OpenCode instructions reach the prompt ([agents.md](agents.md)). Left: prove in a real OpenCode V2 session that AGENTS.md reaches the prompt (debug config shows the config but does not guarantee injection into the prompt). Priority: 2.
-- `[ ]` **O-5** OpenCode does not weaken the sudo gate ([agents.md](agents.md)). Left: OpenCode `sudo` goes through the gate; `check` scans OpenCode config/XDG dirs for sockets, tokens, bypass instructions. After: O-2, S-13b.
 - `[ ]` **O-6b** OpenCode checks: version pin, policy reference, credential s ([agents.md](agents.md)). Left: compare the version with the pin, deny/policy files with the image reference, scan XDG/OpenCode dirs for credentials.
 - `[ ]` **O-7** OpenCode documentation ([agents.md](agents.md)). Left: README section: running OpenCode, config/logs, updating the pin, differences from Claude Code. After: O-1, O-2, O-3.
 - `[ ]` **A-3b** `check` covers all A-3 audio cases ([audio.md](audio.md)). Left: `check-sandbox.sh` tests only `load-module` and `set-default-sink` (and recording): add `pactl kill-client` of another client and `paplay` of the allowed case; then a live `display` run. After: N-8c. Priority: 2.
@@ -211,7 +212,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **X-16** Task container without network by default ([exchange.md](exchange.md)). Left: a `sandbox-task run` mode without network (e.g. a netguard rule set or `--network none` per run), the hook may then allow offline runs; downloads only with the user's yes.
 - `[ ]` **X-17** Untrusted agent text stays in podman, the OS denies the host ([exchange.md](exchange.md)). Left: the user's decisions: a separate reader login per sandbox (or the reader as `dev` with dev's login: dev could tamper with it); the constants (haiku, 200 KB in, 40x160 out); then implementation (live check of `--tools ""` and `--strict-mcp-config` in the installed Claude Code), offline tests (test-agent, test-fetch, test-task-hook, test-install, test-sandbox-rm), a live run. After: D-7.
 - `[ ]` **L-4b** A non-vacuous check of the `/work` layout ([layout.md](layout.md)). Left: a check that is not vacuous (`/work/trees` is created by `init` right before the test looks), owner `dev` on `/work`, `/work/main` after `init`.
-- `[ ]` **L-5b** Recovery cases live ([layout.md](layout.md)). Left: a real logout/reboot (stale gate dir: detected by `check`, G-8; fixed by `up` with `--force-recreate dev`), stopped task container, netguard crashed while dev stays. Priority: 2.
+- `[ ]` **L-5b** Recovery cases live ([layout.md](layout.md)). Left: a real logout/reboot (stale gate dir: detected by `check`, G-8; fixed by `up` with `--force-recreate dev`), stopped task container, netguard crashed while dev stays. (G-0b 2026-12-07: no gate dir any more; the stale-dir case is left for the display and audio dirs.). Priority: 2.
 - `[ ]` **S-6b** iptables backend and probes of the remaining ranges ([network.md](network.md)). Left: verify the backend next to netavark; probes of 100.64/10, 169.254/16, 224/4, 240/4. Priority: 2.
 - `[ ]` **S-6c** `HOST_IPS` is a snapshot at `up` ([network.md](network.md)). Left: host addresses added after `up` (VPN, public IPv4) are reachable until the next `up` (`check` would catch it); decide on a measure or defer it as a known issue.
 - `[ ]` **S-10b** `ALLOW_HOST` live test ([network.md](network.md)). Left: one live test: `ALLOW_HOST` opens only the given ip:port. After: S-6b. Priority: 2.
@@ -222,13 +223,8 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **M-18b** The user's `ask` rule for `agnt-snbx root` ([sandboxes.md](sandboxes.md)). Left: the user's `ask` rule `Bash(agnt-snbx root:*)` in `~/.claude/settings.json` (a second layer; not edited by agents). Priority: 2.
 - `[~]` **M-19d** Other weak spots of the tests ([sandboxes.md](sandboxes.md)). Left: that test with a fresh registered sandbox without a profile.
 - `[ ]` **M-21** Terms and structure cleanup ([sandboxes.md](sandboxes.md)). Left: rename in requirements and code; split `sandbox.sh` when step 4 lands.
-- `[ ]` **G-0** No sudo in the containers; root work is done from the host ([sudo-gate.md](sudo-gate.md)). Left: G-0c; the G-0b task-container pause question.
-- `[ ]` **G-0b** Host side without the gate ([sudo-gate.md](sudo-gate.md)). Left: decide whether the task container needs freeze/thaw (D-13c pauses it too); live check after the next `./install.sh` and `up` (with D-13d).
-- `[ ]` **G-0c** Docs without sudo ([sudo-gate.md](sudo-gate.md)). Left: all.
-- `[ ]` **D-1b** `check` for NOSETENV, empty `env_keep` and the locked root p ([sudo-gate.md](sudo-gate.md)). Left: add checks for NOSETENV/empty env_keep (`sudo -l`) and a locked root password.
-- `[ ]` **G-1b** Checks of the gate plugin's environment and entry points ([sudo-gate.md](sudo-gate.md)). Left: checks: caller's PYTHONPATH/PYTHONHOME ignored, `sudo -l`/`-v` do not reach the plugin; drop the pam_exec fallback text.
-- `[ ]` **G-2b** A real parent chain in `gate show`, live ([sudo-gate.md](sudo-gate.md)). Left: a live look at a real chain in the console (`gate show`). Priority: 2.
-- `[ ]` **G-4b** N-4 on a rebuilt image; the PAM config hash ([sudo-gate.md](sudo-gate.md)). Left: live N-4 run on the rebuilt image showing plugin/sudoers/sudo.conf/managed settings unmodified; decide on the PAM config hash. After: N-8b. Priority: 2.
+- `[ ]` **G-0** No sudo in the containers; root work is done from the host ([sudo-gate.md](sudo-gate.md)). Left: G-0b (`task freeze`/`task thaw`, live check).
+- `[ ]` **G-0b** Host side without the gate ([sudo-gate.md](sudo-gate.md)). Left: `task freeze`/`task thaw` (tests first, then code); live check after the next `./install.sh` and `up` (with D-13d).
 - `[ ]` **T-6b** Shader-language extension for VS Code ([toolchain.md](toolchain.md)). Left: add a shader-language extension to the attached config (choose the extension ID).
 - `[ ]` **T-7c** Two interactive agents in tmux windows ([toolchain.md](toolchain.md)). Left: one recorded run of two agents started by hand in parallel worktrees and tmux windows (not `agent run`). After: T-7b, L-4b.
 - `[ ]` **T-9b** Build cache under Podman: reset command and timing ([toolchain.md](toolchain.md)). Left: the command to reset the buildah cache mounts (to verify); rebuild timing under Podman. After: N-8b. Priority: 2.
@@ -237,6 +233,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 **Deferred requirements** (`[-]`, put off on purpose; ID, what it is, why deferred):
 
 - `[-]` **D-11** More harnesses ([agents.md](agents.md)). Deferred: waits for M-11 (user 2026-12-07); left then: which harnesses (the user's choice), their adapters. After: M-11.
+- `[-]` **O-5** (superseded by G-0) OpenCode does not weaken the sudo gate ([agents.md](agents.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns. After: O-2, S-13b.
 - `[-]` **O-8** OpenCode writes its own requirements ([agents.md](agents.md)). Deferred: waits for parallel sandboxes and a decision on cross-provider runs (user 2026-12-07); left then: the run and the decision on the draft. After: M-12, D-10.
 - `[-]` **A-4** Fallback options ([audio.md](audio.md)). Deferred: needed only if A-3 fails (user 2026-12-07); left then: fallback only if A-3 fails; close as not needed once A-3b passes. After: A-3b.
 - `[-]` **P-3** X-only clients (if needed): rootful Xwayland inside the cont ([display.md](display.md)). Deferred: only if X-only clients are needed (user 2026-12-07); left then: Xwayland inside the container if needed.
@@ -248,9 +245,33 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[-]` **M-9** Distro-specific code only in environment recipes ([sandboxes.md](sandboxes.md)). Deferred: part of the multi-environment restructuring (M-10), not now (user 2026-12-07, follows the deferred rows); left then: move distro-specific code into `environments/` and per-base adapters; offline grep test. After: M-8, M-10.
 - `[-]` **M-10** Where environments live and how images are built ([sandboxes.md](sandboxes.md)). Deferred: a large restructuring of the images, not now (user 2026-12-07); left then: `environments/tumbleweed`, engine-appended final stage (gate parts, hints, harden), image tags, task image on the same final stage; rewrite the rows this changes (from M-17): T-1, T-9 (base digest, zypper cache: into `environments/tumbleweed`), T-8 (image names, harden), N-4 (reference per image), the image part of S-4. After: M-8, M-21.
 - `[-]` **M-11** Agent harnesses are pluggable ([sandboxes.md](sandboxes.md)). Deferred: a large restructuring (harness adapters), not now (user 2026-12-07); left then: harness adapter boundary; harness checks from the adapter; rewrite the rows this changes (from M-17): D-4, D-6, O-1, O-6 (harness checks move to the adapter). After: M-8.
+- `[-]` **M-13** (superseded by G-0) Gate per sandbox (MODE=strict): one daem ([sandboxes.md](sandboxes.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns. After: M-4, M-7.
 - `[-]` **M-19b** M-2 and M-11 offline tests; tests per built-in recipe ([sandboxes.md](sandboxes.md)). Deferred: tests of the deferred M-11 and of recipes (M-10); the M-2 offline test exists (test-install) (user 2026-12-07, follows the deferred rows); left then: M-2 and M-11 offline tests; tests per built-in recipe (M-21). After: M-11, M-21.
+- `[-]` **M-20** (superseded by G-0) Test sandbox for gate tests (user's deci ([sandboxes.md](sandboxes.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **D-1b** (superseded by G-0) check for NOSETENV, empty env_keep and t ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-1** (superseded by G-0) The control point is a sudo approval plu ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-1b** (superseded by G-0) Checks of the gate plugin's environment ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-2b** (superseded by G-0) A real parent chain in gate show, live ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-3** (superseded by G-0) Auto-deny (no prompt, no pause): <br>- a ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-4b** (superseded by G-0) N-4 on a rebuilt image; the PAM config h ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns. After: N-8b.
+- `[-]` **G-5** (superseded by G-0) Request: file /run/sudo-gate/requests/<n ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-5b** (superseded by G-0) Offline test of gate request writing. Do ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-6** (superseded by G-0) Waiting: polling /run/sudo-gate/answers/ ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-6b** (superseded by G-0) Live gate sequence under Podman (Podman ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-7** (superseded by G-0) Auto-deny is notified via a root file <n ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-7b** (superseded by G-0) Checks of the other deny hints and the ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-8** (superseded by G-0) Directories: $XDG_RUNTIME_DIR/agnt-snbx- ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-9** (superseded by G-0) File checks (uid 1000 is the same in the ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-10** (superseded by G-0) Daemon: transient systemd --user unit ag ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-11** (superseded by G-0) No window (decision 2026-12-06, user; it ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-15** (superseded by G-0) Decision from any channel (user's decisi ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-16** (superseded by G-0) Console: agnt-snbx gate list \| show <no ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-17** (superseded by G-0) No mode (decision 2026-12-06: console on ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
 - `[-]` **G-18** Agent reviewers - architecture only, not implemented ([sudo-gate.md](sudo-gate.md)). Deferred: scanner/decider agents later (user 2026-12-07); left then: scanner/decider agents later; keep the hooks (`show --json` untrusted, `by` field).
+- `[-]` **G-19** (superseded by G-0) Confirmation code instead of y (user's d ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
+- `[-]` **G-20** (superseded by G-0) Programs and options that run other code ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
 - `[-]` **G-20b** More programs and options that run other code ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in containers, user 2026-12-07); needed again only if sudo returns.
+- `[-]` **G-21** (superseded by G-0) Two modes: MODE=normal (default) has no ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
 <!-- /index -->
 
 Each file is self-contained within its subsystem. A new requirement goes into the file of its subsystem; if there is no such subsystem - a new file (its `# ` heading = the subsystem name). The table above is generated (`tools/req-status.py --write-index`, N-7), never edited by hand.

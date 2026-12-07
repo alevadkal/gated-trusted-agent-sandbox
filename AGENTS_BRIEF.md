@@ -33,10 +33,8 @@ any other agent working on this repo.
   generated index lists every open row with its title and `Left:`.
 - **Asking the user to verify something**: restate the requirement (ID + one line), exactly what
   they should see (text, where) and what each answer leads to; never a bare "did X appear?".
-- **Manual tests are minimized** (N-6). An agent never approves or denies sudo gate requests of
-  real agents (G-18). A gate test without model calls is an ordinary test (user 2026-12-06): the
-  script plays the user, an agent may run it, if it runs in its own throwaway sandbox (M-20) and
-  decides only on its own requests (marker of the run + exact command). **A test touches no
+- **Manual tests are minimized** (N-6). Root work in a sandbox (`agnt-snbx root`, G-0) is approved
+  by the user for each call; an agent never approves it for itself or for other agents. **A test touches no
   working sandbox** (user 2026-12-06): it makes its own throwaway sandbox, never runs `install.sh`
   or `stop-host` (they stop the gate daemons of all sandboxes), and only checks a running task
   container (N-6).
