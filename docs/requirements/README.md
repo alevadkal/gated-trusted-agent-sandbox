@@ -140,11 +140,11 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-15, S-12b, S-13b |
 | [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-3, N-5..N-9, N-11, N-13..N-16 | `[ ]` N-2c, N-3b, N-4, N-8b, N-8c, N-10, N-12, N-11b |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4..P-6 | `[ ]` P-2, P-6b; `[-]` P-3, P-5b |
-| [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-6c, X-1..X-15 | `[ ]` X-9b, X-14b, X-15b, X-16, X-17 |
+| [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-6c, X-1..X-15 | `[ ]` X-9b, X-14b, X-15b, X-16, X-17, X-18 |
 | [host-package.md](host-package.md) | Host components | H-1..H-7 | `[-]` H-8 |
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4e, M-4d, M-6b, M-14b, M-19c, M-19d, M-2..M-7, M-12, M-14..M-19, M-22..M-23 | `[ ]` M-6c, M-8, M-12b, M-17b, M-19e, M-21; `[-]` M-1, M-4b, M-7b, M-9, M-10, M-11, M-13, M-18b, M-19b, M-20 |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4e, M-4d, M-6b, M-14b, M-19c, M-19d, M-2..M-7, M-12, M-14..M-19, M-22..M-23 | `[ ]` M-6c, M-8, M-12b, M-17b, M-19e, M-21, M-24, M-25; `[-]` M-1, M-4b, M-7b, M-9, M-10, M-11, M-13, M-18b, M-19b, M-20 |
 | [sudo-gate.md](sudo-gate.md) | User, no sudo and the pause | G-0a, G-14, D-2..D-4 | `[ ]` G-0, G-0b, G-0c, G-0d, D-1, G-13; `[-]` D-1b, G-1, G-1b, G-2, G-2b, G-3, G-4, G-4b, G-5, G-5b, G-6, G-6b, G-7, G-7b, G-8, G-9, G-10, G-11, G-12, G-15, G-16, G-17, G-18, G-19, G-20, G-20b, G-21 |
 | [toolchain.md](toolchain.md) | Toolchain | T-7b, T-1..T-10 | `[ ]` T-6b, T-7c, T-9b |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
@@ -193,6 +193,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **X-15b** `sandbox-task` help after Podman; system packages in task ([exchange.md](exchange.md)). Left: confirm `sandbox-task help`/skill text after Podman and G-0d (system packages for the task container go into the image recipe, G-0d). After: G-0d. Priority: 2.
 - `[ ]` **X-16** Task container without network by default ([exchange.md](exchange.md)). Left: a `sandbox-task run` mode without network (e.g. a netguard rule set or `--network none` per run), the hook may then allow offline runs; downloads only with the user's yes.
 - `[ ]` **X-17** Untrusted agent text stays in podman, the OS denies the host ([exchange.md](exchange.md)). Left: the user's decisions: a separate reader login per sandbox (or the reader as `dev` with dev's login: dev could tamper with it); the constants (haiku, 200 KB in, 40x160 out); then implementation (live check of `--tools ""` and `--strict-mcp-config` in the installed Claude Code), offline tests (test-agent, test-fetch, test-task-hook, test-install, test-sandbox-rm), a live run. After: D-7.
+- `[ ]` **X-18** The HOST CODE list matches the engine after G-0 ([exchange.md](exchange.md)). Left: tests, then code.
 - `[ ]` **L-4b** A non-vacuous check of the `/work` layout ([layout.md](layout.md)). Left: a check that is not vacuous (`/work/trees` is created by `init` right before the test looks), owner `dev` on `/work`, `/work/main` after `init`.
 - `[ ]` **L-5b** Recovery cases live ([layout.md](layout.md)). Left: a real logout/reboot with a sandbox in `display` (its display and audio dirs on the host tmpfs go away: what `check` and `up` do then), a stopped task container, netguard crashed while dev stays. Priority: 2.
 - `[ ]` **S-6b** iptables backend and probes of the remaining ranges ([network.md](network.md)). Left: verify the backend next to netavark; probes of 100.64/10, 169.254/16, 224/4, 240/4, 0/8, 192.0.0/24, 198.18/15. Priority: 2.
@@ -204,6 +205,8 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **M-17b** Rows still stale after the M-5 names ([sandboxes.md](sandboxes.md)). Left: N-1 (first launch without `install.sh` and `agnt-snbx new`), X-12/X-13 (`agnt-snbx-task` program name next to `sandbox-task`), open.md (old container and volume names, `sandbox.sh` wording); re-check the other rows M-17 listed when their area changes.
 - `[ ]` **M-19e** The VS Code check covers a sandbox without a profile ([sandboxes.md](sandboxes.md)). Left: that test with a fresh registered sandbox without a profile. After: M-19d.
 - `[ ]` **M-21** Terms and structure cleanup ([sandboxes.md](sandboxes.md)). Left: rename in requirements and code; split `sandbox.sh` when step 4 lands.
+- `[ ]` **M-24** README from the user's view ([sandboxes.md](sandboxes.md)). Left: the text.
+- `[ ]` **M-25** Architecture diagram is current ([sandboxes.md](sandboxes.md)). Left: the diagram.
 - `[ ]` **G-0** No sudo in the containers; root work is done from the host ([sudo-gate.md](sudo-gate.md)). Left: the live check of G-0b.
 - `[ ]` **G-0b** Host side without the gate ([sudo-gate.md](sudo-gate.md)). Left: live check after the next `./install.sh` and `up` (with D-13d). Priority: 2.
 - `[ ]` **G-0c** Docs without sudo ([sudo-gate.md](sudo-gate.md)). Left: the gate wording outside `docs/requirements/` found by the docs review 2026-12-07: README (U10 frozen instead of paused, U11 the "gated" definition and gate phrasing, U15 `sandbox-task help` without a root switch), the AGENTS_BRIEF status legend with `[-]` and one deferral rule (D18, D19).
