@@ -557,11 +557,9 @@ reset_store()
 
 # ====================================================================================================
 # req: D-13b
-# (2) the compose config of each container. Stubs for the gate daemon and the display units: the
-# directories and sockets they would create exist beforehand.
+# (2) the compose config of each container. Stubs for the display units: the directories and
+# sockets they would create exist beforehand (no gate daemon any more: G-0b, no MODE).
 for n in ("alpha", "beta"):
-    for sub in ("requests", "answers"):
-        os.makedirs(os.path.join(RUN, f"agnt-snbx-{n}-sudo-gate", sub), exist_ok=True)
     for d, s in ((f"agnt-snbx-{n}-display", "agnt-snbx-wayland"), (f"agnt-snbx-{n}-audio", "native")):
         os.makedirs(os.path.join(RUN, d), exist_ok=True)
         so = socket.socket(socket.AF_UNIX)
@@ -582,20 +580,17 @@ def dev_config(sbx, profile):
 for auth in ("shared", None, "none"):
     label = "CLAUDE_AUTH=" + (auth or "unset (default shared)")
     set_conf(A, "CLAUDE_AUTH", auth)
-    for mode_ in ("normal", "strict"):
-        set_conf(A, "MODE", mode_)
-        for profile in ("headless", "display"):
-            cfg = dev_config(A, profile)
-            if cfg is None:
-                continue
-            what = f"dev ({label}, {mode_}, {profile})"
-            ok("dev" in cfg and "netguard" in cfg, f"{what}: compose has dev and netguard", list(cfg))
-            if "dev" in cfg:
-                (check_none if auth == "none" else check_shared)(cfg["dev"], what)
-            for name, svc in cfg.items():
-                if name != "dev":
-                    check_none(svc, f"{name} of {what}")
-set_conf(A, "MODE", "normal")
+    for profile in ("headless", "display"):
+        cfg = dev_config(A, profile)
+        if cfg is None:
+            continue
+        what = f"dev ({label}, {profile})"
+        ok("dev" in cfg and "netguard" in cfg, f"{what}: compose has dev and netguard", list(cfg))
+        if "dev" in cfg:
+            (check_none if auth == "none" else check_shared)(cfg["dev"], what)
+        for name, svc in cfg.items():
+            if name != "dev":
+                check_none(svc, f"{name} of {what}")
 set_conf(A, "CLAUDE_AUTH", None)
 
 # (2) F6: only the dev container of a sandbox with AGENT=claude gets the store; AGENT=opencode
@@ -605,22 +600,19 @@ for agent in ("opencode", "claude"):
     for auth in ("shared", None, "none"):
         label = f"AGENT={agent}, CLAUDE_AUTH=" + (auth or "unset (default shared)")
         set_conf(A, "CLAUDE_AUTH", auth)
-        for mode_ in ("normal", "strict"):
-            set_conf(A, "MODE", mode_)
-            for profile in ("headless", "display"):
-                cfg = dev_config(A, profile)
-                if cfg is None:
-                    continue
-                what = f"dev ({label}, {mode_}, {profile})"
-                if "dev" in cfg:
-                    (check_shared if agent == "claude" and auth != "none" else check_none)(cfg["dev"], what)
-                else:
-                    ok(False, f"{what}: compose has dev", list(cfg))
-                for name, svc in cfg.items():
-                    if name != "dev":
-                        check_none(svc, f"{name} of {what}")
+        for profile in ("headless", "display"):
+            cfg = dev_config(A, profile)
+            if cfg is None:
+                continue
+            what = f"dev ({label}, {profile})"
+            if "dev" in cfg:
+                (check_shared if agent == "claude" and auth != "none" else check_none)(cfg["dev"], what)
+            else:
+                ok(False, f"{what}: compose has dev", list(cfg))
+            for name, svc in cfg.items():
+                if name != "dev":
+                    check_none(svc, f"{name} of {what}")
 set_conf(A, "AGENT", None)
-set_conf(A, "MODE", "normal")
 set_conf(A, "CLAUDE_AUTH", None)
 
 # one store for all sandboxes: beta's dev mounts the same host directory as alpha's

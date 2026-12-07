@@ -6,7 +6,6 @@ so no real unit is touched. The engine under test is a scratch git repo made fro
 # req: M-2 D-7 H-7 D-13b
 import json
 import os
-import re
 import shutil
 import subprocess
 import sys
@@ -19,16 +18,11 @@ atexit.register(shutil.rmtree, T, True)
 HOME, STUB, LOG, REPO = (os.path.join(T, x) for x in ("home", "bin", "calls.log", "repo"))
 os.makedirs(HOME)
 os.makedirs(STUB)
-EXEC = os.path.join(T, "execstart")          # what `systemctl show -p ExecStart` of the gate unit prints
 for tool in ("systemctl", "podman", "systemd-run"):
     with open(os.path.join(STUB, tool), "w") as f:
         f.write('#!/bin/sh\necho "%s $*" >> "%s"\n' % (tool, LOG))
         if tool == "podman":
             f.write('[ "$1 $2" = "volume exists" ] && exit 1\n')    # no leftover volumes (M-4c)
-        if tool == "systemctl":
-            f.write('case "$*" in *"show -p ExecStart"*) cat "%s" 2>/dev/null;;\n'
-                    '  *"stop agnt-snbx-alpha-sudo-gate"*) touch "%s.stopped";;\n'
-                    '  *"is-active -q agnt-snbx-alpha-sudo-gate"*) [ ! -e "%s.stopped" ];; esac\n' % (EXEC, EXEC, EXEC))
     os.chmod(os.path.join(STUB, tool), 0o755)
 ENV = {"PATH": STUB + ":/usr/bin:/bin", "HOME": HOME, "XDG_RUNTIME_DIR": T, "LANG": "C",
        "GIT_CONFIG_GLOBAL": "/dev/null", "GIT_AUTHOR_NAME": "t", "GIT_AUTHOR_EMAIL": "t@t",
@@ -76,7 +70,7 @@ ok(os.path.isfile(os.path.join(INST, "task", "edit-scope-hook"))
    and os.path.realpath(os.path.join(INST, "task")) == os.path.join(INST, "host", "task"),
    "old hook path ~/.agnt-snbx/task/* still works (running sessions keep the edit guard)")
 ok(os.path.isfile(os.path.join(INST, "sandbox.sh")) and os.path.isfile(os.path.join(INST, "compose.yaml"))
-   and os.access(os.path.join(INST, "host", "sudo-gate", "agnt-snbx-sudo-gate"), os.X_OK)
+   and os.access(os.path.join(INST, "host", "task", "task-hook"), os.X_OK)
    and os.path.isfile(os.path.join(INST, "container", "check-sandbox.sh")), "the whole engine is copied, not only host/")
 ok(not os.path.exists(os.path.join(INST, ".git")) and not os.path.exists(os.path.join(INST, "untracked.txt")),
    "no .git and no untracked files in the copy")
@@ -135,54 +129,6 @@ os.chmod(os.path.join(INST, "README.md"), 0o755)
 rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
 ok("WARN installed engine differs" in out, "check: WARN for a changed mode", out)
 os.chmod(os.path.join(INST, "README.md"), 0o644)
-
-# finding 1: a gate daemon of another engine (./sandbox.sh of a repo) is detected and replaced
-# (strict mode: the only mode with a gate, README section 0 "Two modes")
-with open(os.path.join(SB, "agnt-snbx.conf")) as f:
-    c = re.sub(r"(?m)^MODE=.*$", "MODE=strict", f.read())
-with open(os.path.join(SB, "agnt-snbx.conf"), "w") as f:
-    f.write(c)
-GATE = os.path.join(INST, "host", "sudo-gate", "agnt-snbx-sudo-gate")
-with open(EXEC, "w") as f:
-    f.write(f"ExecStart={{ path={GATE} ; argv[]={GATE} ; }}\n")
-rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
-ok(f"OK   gate daemon is running ({INST}/host)" in out, "check: gate daemon of the installed engine", out)
-with open(EXEC, "w") as f:
-    f.write(f"ExecStart={{ path={REPO}/host/sudo-gate/agnt-snbx-sudo-gate ; }}\n")
-rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
-ok("FAIL gate daemon runs another engine's code" in out, "check: FAIL for a gate daemon of a repo engine", out)
-open(LOG, "w").close()
-rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "up", cwd=SB)
-with open(LOG) as f:
-    calls = f.read()
-ok("runs another engine's code - restarting" in out and "systemctl --user stop agnt-snbx-alpha-sudo-gate.service" in calls
-   and "systemd-run" in calls and GATE in calls.split("systemd-run", 1)[-1],
-   "up: the foreign gate daemon is stopped, the installed one started", out + calls)
-gl = [l for l in calls.splitlines() if "systemd-run" in l and GATE in l]
-ok(gl and "DISPLAY=" not in gl[0] and "XAUTHORITY=" not in gl[0],
-   "the gate unit gets no host DISPLAY/XAUTHORITY (review 2 F15)", "\n".join(gl))
-
-# Two modes (user 2026-12-06): MODE=normal has no gate - no daemon, the gate-off overlay instead
-with open(os.path.join(SB, "agnt-snbx.conf")) as f:
-    c = re.sub(r"(?m)^MODE=.*$", "MODE=normal", f.read())
-with open(os.path.join(SB, "agnt-snbx.conf"), "w") as f:
-    f.write(c)
-os.remove(EXEC + ".stopped")
-open(LOG, "w").close()
-rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "up", cwd=SB)
-with open(LOG) as f:
-    calls = f.read()
-with open(os.path.join(SB, "compose.vars")) as f:
-    cv = f.read()
-ok("systemctl --user stop agnt-snbx-alpha-sudo-gate.service" in calls and GATE not in calls
-   and "compose.normal.yaml" in cv and "compose.strict.yaml" not in cv,
-   "MODE=normal: the gate daemon is stopped, not started; the gate-off overlay is used", out + calls + cv)
-rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
-ok("INFO MODE=normal: no sudo gate" in out and "FAIL a gate daemon runs" not in out, "check (normal): INFO, no gate FAIL", out)
-os.remove(EXEC + ".stopped")                  # the stub's gate unit is active again
-rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
-ok("FAIL a gate daemon runs in normal mode" in out,
-   "check (normal): a still running gate daemon is a FAIL", out)
 
 rc, out = run(os.path.join(INST, "install.sh"))
 ok(rc != 0 and "not from" in out, "install.sh of the copy refuses to install itself", out)

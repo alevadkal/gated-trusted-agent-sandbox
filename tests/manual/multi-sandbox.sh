@@ -1,8 +1,7 @@
 #!/bin/bash
 # Live test of several sandboxes at once (M-12, M-14, M-19): two throwaway headless sandboxes
 # t<random>a/b side by side with ourgame or whatever else is running. Description: tests/manual/README.md.
-# Run on the host: tests/manual/multi-sandbox.sh. No questions; it approves no gate request
-# (the only sudo calls are the auto-denied ones of `check`), and removes both sandboxes at the end.
+# Run on the host: tests/manual/multi-sandbox.sh. No questions; it removes both sandboxes at the end.
 set -u
 cd "$(dirname "$0")/../.." || exit 1
 R=$((RANDOM % 9000 + 1000))
@@ -40,14 +39,13 @@ for n in "$A" "$B"; do
     [[ -e "$REG/$n" || -L "$REG/$n" ]] && { echo "sandbox $n is already registered: refusing (not ours)"; exit 1; }
     if ./sandbox.sh new "$TOP/$n" --name "$n" >/dev/null; then CREATED+=" $n"; else bad "new $n"; fi
 done
-sed -i "s/^MODE=.*/MODE=strict/" "$TOP/$A/agnt-snbx.conf" "$TOP/$B/agnt-snbx.conf"   # M-13 gate per sandbox: strict mode
 for c in "$TOP/$A/agnt-snbx.conf" "$TOP/$B/agnt-snbx.conf"; do   # D-13b: throwaway sandboxes: no shared login store
     sed -i "/^CLAUDE_AUTH=/d" "$c" && echo "CLAUDE_AUTH=none" >> "$c"
 done
 check_log "up-$A" sb "$A" up
 check_log "up-$B" sb "$B" up
 
-# req: M-5 M-13
+# req: M-5
 step "2. Derived names and labels (M-5)"
 for n in "$A" "$B"; do
     for c in "agnt-snbx-$n-dev" "agnt-snbx-$n-netguard"; do
@@ -58,7 +56,7 @@ for n in "$A" "$B"; do
         [[ $(podman volume inspect -f '{{index .Labels "agnt-snbx.sandbox"}}' "$v" 2>/dev/null) == "$n" ]] \
             && ok "volume $v, label $n" || bad "volume $v missing or wrong label"
     done
-    systemctl --user is-active -q "agnt-snbx-$n-sudo-gate.service" && ok "gate daemon of $n runs (M-13)" || bad "no gate daemon for $n"
+    systemctl --user is-active -q "agnt-snbx-$n-sudo-gate.service" && bad "a gate daemon runs for $n (gone: G-0b)" || ok "no gate daemon for $n (G-0b)"
 done
 
 # req: M-14
@@ -86,7 +84,6 @@ podman container exists "agnt-snbx-$A-dev" || podman container exists "agnt-snbx
 podman volume exists "agnt-snbx-$A-work" || podman volume exists "agnt-snbx-$A-home" \
     && bad "rm $A left volumes" || ok "rm $A removed its volumes"
 podman network exists "agnt-snbx-$A" && bad "rm $A left the network" || ok "rm $A removed the network"
-systemctl --user is-active -q "agnt-snbx-$A-sudo-gate.service" && bad "rm $A left the gate daemon" || ok "rm $A stopped its gate daemon"
 [[ ! -L "$REG/$A" && -f "$TOP/$A/agnt-snbx.conf" ]] && ok "rm $A: registry entry gone, directory kept" || bad "rm $A registry/directory"
 [[ $(podman inspect -f '{{.State.Running}}' "agnt-snbx-$B-dev" 2>/dev/null) == true ]] && ok "$B unaffected by rm $A" || bad "$B affected by rm $A"
 echo yes | ./sandbox.sh rm "$B" >"$LOG/rm-$B.log" 2>&1
