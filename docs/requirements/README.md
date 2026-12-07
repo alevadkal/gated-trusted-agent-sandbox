@@ -160,7 +160,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [host-package.md](host-package.md) | Host components | H-1..H-7 | `[-]` H-8 |
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4d, M-6b, M-14b, M-19c, M-2..M-7, M-12..M-20, M-22 | `[~]` M-4e, M-19d; `[ ]` M-6c, M-8, M-12b, M-17b, M-18b, M-21; `[-]` M-1, M-4b, M-7b, M-9, M-10, M-11, M-19b |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4e, M-4d, M-6b, M-14b, M-19c, M-2..M-7, M-12..M-20, M-22 | `[~]` M-19d; `[ ]` M-6c, M-8, M-12b, M-17b, M-18b, M-21; `[-]` M-1, M-4b, M-7b, M-9, M-10, M-11, M-19b |
 | [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-5b, G-6b, G-7b, G-1..G-17, G-19..G-21 | `[ ]` D-1b, G-1b, G-2b, G-4b, G-20b; `[-]` G-18 |
 | [toolchain.md](toolchain.md) | Toolchain | T-7b, T-1..T-10 | `[ ]` T-6b, T-7c, T-9b |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
@@ -213,7 +213,6 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **S-6b** iptables backend and probes of the remaining ranges ([network.md](network.md)). Left: verify the backend next to netavark; probes of 100.64/10, 169.254/16, 224/4, 240/4. Priority: 2.
 - `[ ]` **S-6c** `HOST_IPS` is a snapshot at `up` ([network.md](network.md)). Left: host addresses added after `up` (VPN, public IPv4) are reachable until the next `up` (`check` would catch it); decide on a measure or defer it as a known issue.
 - `[ ]` **S-10b** `ALLOW_HOST` live test ([network.md](network.md)). Left: one live test: `ALLOW_HOST` opens only the given ip:port. After: S-6b. Priority: 2.
-- `[~]` **M-4e** Failed `new` leaves created parent directories ([sandboxes.md](sandboxes.md)). Left: a test with a missing registry dir (test agent).
 - `[ ]` **M-6c** Refusals say what to do ([sandboxes.md](sandboxes.md)). Left: refusals without what-to-do: `./install.sh`, `./sandbox.sh up` hints from a sandbox directory, `compose.yaml` "run via ./sandbox.sh up"; the re-point prompt dies silently at EOF; the copied-directory refusal does not list state and volumes.
 - `[ ]` **M-8** Image contract ([sandboxes.md](sandboxes.md)). Left: the contract written as the engine's own document (from the audit) and `check` verifying it.
 - `[ ]` **M-12b** Own Weston/pulse per sandbox in `display`, live ([sandboxes.md](sandboxes.md)). Left: live: two sandboxes in `display` at once (two windows, two pulse instances with their D-Bus names, `down` of one keeps the other) - `podman-live.sh --display` while a working sandbox is in `display`, at the desk. Priority: 2.
