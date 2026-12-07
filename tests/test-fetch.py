@@ -124,9 +124,17 @@ with open(os.path.join(STUB, "podman"), "w") as f:      # beta's container is th
     f.write('#!/bin/sh\n[ "$1" = exec ] || exit 1\nshift 5\n[ "$1" = git ] || exit 1\n'
             'case "$*" in *) d=%s;; esac\nexec git "$2" "$d"\n' % ENGCTR)
 rc, out = run(SH, "fetch", "--print", "-C", B)
-ok("HOST CODE (runs on the host after ./install.sh): host/task/task-hook" in out and "!! HOST CODE: changed files" in out
-   and "HOST CODE (runs on the host after ./install.sh): docs/x.md" not in out,
+ok("HOST CODE (runs on the host or as root in a sandbox): host/task/task-hook" in out and "!! HOST CODE: changed files" in out
+   and "HOST CODE (runs on the host or as root in a sandbox): docs/x.md" not in out,
    "engine branch changing host code: HOST CODE line and warning (review item 1)", out)
+# X-18: the engine-repo warning names no part removed by G-0 (sudoers, sudo.conf, the gate, the modes)
+# req: X-18
+import re
+eng = [l for l in out.splitlines() if l.startswith("!! engine repo")]
+ok(len(eng) == 1, "X-18: one engine-repo warning line", out)
+ok(eng and not re.search(r"sudoers|sudo\.conf|sudo[-_ ]gate|\bgate\b|gate-off|compose\.(strict|normal)|\bMODE\b",
+                         eng[0], re.I),
+   "X-18: the engine-repo warning names no removed part (today: sudoers)", repr(eng))
 with open(os.path.join(STUB, "podman"), "w") as f:
     f.write('#!/bin/sh\n[ "$1" = exec ] || exit 1\nshift 5\n[ "$1" = git ] || exit 1\n'
             'exec git "$2" "%s"\n' % CTR)
