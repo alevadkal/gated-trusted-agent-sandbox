@@ -943,9 +943,26 @@ task_vars() {
 }
 task_compose() { task_vars; pcompose --project-directory "$ROOT" --env-file "$TASK_VARS" -f "$ROOT/compose.task.yaml" "$@"; }
 
+task_pause() {
+    if [[ $1 == freeze ]]; then
+        mkdir -p "$FROZEN_DIR"
+        touch "$FROZEN_DIR/task"
+        local paused
+        paused=$(podman inspect -f '{{.State.Paused}}' "$TASK" 2>/dev/null) || die "no container $TASK to pause (the flag is set; task thaw clears it)"
+        [[ $paused == true ]] || podman pause "$TASK" >/dev/null
+        echo "task container frozen: $TASK paused (it stays paused until: agnt-snbx task thaw)"
+    else
+        rm -f -- "$FROZEN_DIR/task"
+        [[ $(podman inspect -f '{{.State.Paused}}' "$TASK" 2>/dev/null) == true ]] && podman unpause "$TASK" >/dev/null
+        echo "task container thawed: $TASK unpaused"
+    fi
+    return 0
+}
+
 cmd_task() {
     case "${1:-}" in
         up)
+            [[ -e "$FROZEN_DIR/task" ]] && die "$TASK is frozen (agnt-snbx task freeze): lift it with: agnt-snbx task thaw"
             ensure_auth          # D-13b: the task container always gets the shared store
             task_vars
             build_base
@@ -962,7 +979,16 @@ cmd_task() {
         down)  task_compose down ;;
         shell) exec podman exec -it -u dev -w /work "$TASK" bash -c 'umask 022; exec tmux new -A -s task' ;;
         root) shift; ROOT_USAGE="task root" root_exec "$TASK" task "$@" ;;
+        freeze | thaw)       # G-0b/G-13: the same pause as freeze/thaw of a sandbox (flag frozen/task)
+            (( $# == 1 )) || die "usage: task freeze | task thaw (no arguments)"
+            task_pause "$1" ;;
         check)
+            if [[ -e "$FROZEN_DIR/task" ]]; then
+                # G-13: nothing is run in the task container while frozen
+                echo "== Task container (G-13)"
+                echo "  FAIL frozen (agnt-snbx task freeze): $TASK stays paused while the cause is investigated; lift it with: agnt-snbx task thaw"
+                return 1
+            fi
             task_vars
             other_sandboxes
             local rc=0
@@ -981,7 +1007,7 @@ cmd_task() {
             podman volume rm agnt-snbx-task-work
             [[ "$all" == --all ]] && podman volume rm agnt-snbx-task-home
             echo "done; next: agnt-snbx task up" ;;
-        *) die "usage: task {up|down|shell|root -- CMD...|check|reset [--all]}" ;;
+        *) die "usage: task {up|down|shell|root -- CMD...|check|freeze|thaw|reset [--all]}" ;;
     esac
 }
 
@@ -1178,7 +1204,7 @@ usage: agnt-snbx SUBCOMMAND [args] [-C DIR]   (DIR: sandbox directory; default: 
                init | push [branch] | fetch | pull-files [--all] <path> | put-files [--force] <dir> [name]
                agent run [--model M] TOPIC TASK   (Claude Code in /work/trees/TOPIC, branch agent/TOPIC; D-7)
                freeze | thaw | reset [--all]
-  engine-wide: task {up|down|shell|root -- CMD...|check|reset [--all]} | pull-files --task [--all] <path>
+  engine-wide: task {up|down|shell|root -- CMD...|check|freeze|thaw|reset [--all]} | pull-files --task [--all] <path>
                put-files --task [--force] <dir> [name] | stop-host
 USAGE
        exit 2 ;;
