@@ -1,6 +1,7 @@
 # Task container agnt-snbx-task (P-6, D-8): analysis, tools, experiments next to agnt-snbx-dev.
 # A SEPARATE compose project: own netguard (same rules), own network, own volumes - it neither
-# shares localhost with dev (agent servers) nor touches dev's /work and logins.
+# shares localhost with dev (agent servers) nor touches dev's /work and home; the one shared
+# mount is the Claude login store (D-13b).
 # No GPU, no display, no audio, no sudo gate directories (sudo always denies).
 # Start only via ./sandbox.sh task up.
 name: agnt-snbx-task
@@ -44,6 +45,8 @@ services:
         condition: service_healthy
     environment:
       XDG_RUNTIME_DIR: /run/user/1000
+      # D-13b: the shared Claude login store (the same as every sandbox's dev container)
+      CLAUDE_SECURESTORAGE_CONFIG_DIR: /var/lib/agnt-snbx/claude-auth/store
     tmpfs:
       - /run/user/1000:mode=700,U   # U: owned by the container user (dev)
     cap_drop: [MKNOD, NET_RAW]
@@ -52,11 +55,18 @@ services:
       - type: volume
         source: work
         target: /work
-      # Own HOME (P-6 decision): infected data never touches the logins of agnt-snbx-dev;
-      # the agent in the task container logs in separately.
+      # Own HOME (P-6 decision): infected data never touches the home of agnt-snbx-dev; the
+      # Claude login itself is the shared store below (D-13b, user 2026-12-07).
       - type: volume
         source: home
         target: /home/dev
+      # D-13b: the parent of store/ (the CLI keeps a lock store.lock next to it); created and
+      # checked by sandbox.sh task up. Known issues: foreign code here can blank, swap or take
+      # the login of all sandboxes and plant text for their agents (D-13b (a)-(d)).
+      - type: bind
+        source: "${AUTH_DIR:?run via ./sandbox.sh task up}"
+        target: /var/lib/agnt-snbx/claude-auth
+        bind: {create_host_path: false}
 
 volumes:
   work:
