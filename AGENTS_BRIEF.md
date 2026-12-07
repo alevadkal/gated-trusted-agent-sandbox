@@ -13,7 +13,7 @@ any other agent working on this repo.
   fresh agent -> findings into the requirements -> next step. Commit after each step, one topic
   per commit. **Push (and any force-push) only when the user says so.**
 - **Stages.** Before a new stage look at `tools/req-status.py` (N-7); a stage is closed only when
-  its rows are `[x]` or deferred to open.md. A closed stage may get a git tag.
+  its rows are `[x]` or `[-]`. A closed stage may get a git tag.
 - **Cold review**: the reviewer gets the code and the requirements, not our conclusions (an
   agent handed a hypothesis tends to confirm it). Every finding of a reviewer or a weaker model is
   verified against the code by the agent who applies it. Findings go into the requirements: what
@@ -64,6 +64,9 @@ any other agent working on this repo.
   - `[~]` -- partially implemented, or implemented but not fully verified.
   - `[ ]` -- not implemented / not verified.
   - `[!]` -- the requirement is contradictory, outdated or blocked; needs analysis.
+  - `[-]` -- deferred or superseded: not worked on now; the row says `Deferred:` why instead of
+    `Left:` (N-14). **One deferral rule**: a row put off on purpose stays in its file as `[-]`
+    with `Deferred:`; `open.md` keeps only questions and ideas that are not rows.
 - **When a requirement changes, its checkmark is removed** (`[x]/[~] -> [ ]` or `[~]`) until it is
   re-verified against the code. A change of wording, boundaries, threats, paths, file/service names,
   commands or verification criteria counts as a change of the requirement.
@@ -84,11 +87,11 @@ any other agent working on this repo.
   showed "almost done" everywhere): a step ends with the rows it touched `[x]`, or the done part
   closed and the remainder split into a new row with its own `Left:` and priority; no new `[~]`
   from a step. Among tasks of the same priority, take the one that closes a `[~]` row first.
-- **No lost requirements (N-7).** Every row that is not `[x]` has `Left:` (what is missing, or
-  `deferred (open.md)`) and, if it waits for others, `After: ID, ...`. After editing requirements:
+- **No lost requirements (N-7).** Every open row (`[ ]`, `[~]`, `[!]`) has `Left:` (what is
+  missing), a `[-]` row has `Deferred:`, and, if it waits for others, `After: ID, ...`. After editing requirements:
   `tools/req-status.py --write-index` (the index table is generated) and `--check` must pass.
   **Before starting a new stage**, look at `tools/req-status.py` (open rows, ready first): a stage
-  is closed only when its rows are `[x]` or explicitly deferred to open.md.
+  is closed only when its rows are `[x]` or `[-]`.
 
 ## Interaction
 
