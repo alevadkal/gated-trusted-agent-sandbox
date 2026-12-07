@@ -1,4 +1,4 @@
-# agnt-snbx-base image (T-8): toolchain, agents, sudo gate, common tools - NO graphics/audio/display.
+# agnt-snbx-base image (T-8): toolchain, agents, common tools (no sudo, G-0) - NO graphics/audio/display.
 # Used directly by agnt-snbx-task (P-6); agnt-snbx-dev is built FROM it. Requirements: docs/requirements/README.md
 # Base image pinned by digest (T-1). To update: docker pull + put the new digest here.
 FROM docker.io/opensuse/tumbleweed@sha256:e2e21eb6f551a3e5682538530facc198aa9fa753dc84a4f9845b3134777afd8d
@@ -11,7 +11,7 @@ RUN --mount=type=cache,target=/var/cache/zypp,sharing=locked \
  && zypper --non-interactive mr --keep-packages --all \
  && zypper --non-interactive install -y --no-recommends \
       # base
-      sudo sudo-plugin-python tmux git-core ripgrep fd findutils rsync diffutils procps iproute2 bind-utils which less vim \
+      tmux git-core ripgrep fd findutils rsync diffutils procps iproute2 bind-utils which less vim \
       tar gzip unzip curl ca-certificates-mozilla libcap-progs ShellCheck \
       # C/C++ (T-2)
       gcc gcc-c++ clang clang-tools lldb gdb cmake ninja meson make pkgconf \
@@ -43,10 +43,9 @@ RUN groupadd -g "${USER_GID}" dev \
  && passwd -l root \
  && mkdir -p /work && chown dev:dev /work
 
-# sudo gate (section 4): own sudoers, approval plugin, mount points for gate directories.
-COPY --chown=root:root --chmod=440 sudo/sudoers /etc/sudoers
-COPY --chown=root:root --chmod=644 sudo/sudo.conf /etc/sudo.conf
-COPY --chown=root:root --chmod=644 sudo/sudo_gate.py /usr/libexec/agnt-snbx/sudo_gate.py
+# No sudo (G-0a): no sudo package, sudoers, sudo.conf or gate plugin; `sudo` only says that
+# root work is done from the host by the user (agnt-snbx root -- CMD). Not setuid (harden.sh).
+COPY --chown=root:root --chmod=755 no-sudo /usr/local/bin/sudo
 # Hints for the agents (D-5, O-4, M-11): one common file for every harness; Claude Code gets
 # it as /etc/claude-code/CLAUDE.md = AGENTS.md + its own additions (built below).
 COPY --chown=root:root --chmod=644 agents/AGENTS.md /usr/share/agnt-snbx/AGENTS.md
@@ -54,14 +53,12 @@ COPY --chown=root:root --chmod=644 claude/CLAUDE.md /usr/share/agnt-snbx/claude/
 COPY --chown=root:root --chmod=644 claude/managed-settings.json /etc/claude-code/managed-settings.json
 # OpenCode: system config (O-2/O-3), reads the common AGENTS.md (O-4). Root-owned.
 COPY --chown=root:root --chmod=644 opencode/opencode.jsonc /etc/opencode/opencode.jsonc
-# Runtime dirs, umask, permissions of agent config dirs, sudoers syntax check.
-RUN mkdir -p -m 755 /run/sudo-gate/requests /run/sudo-gate/answers \
- && install -d -m 1777 /run/tmux \
+# Runtime dirs, umask, permissions of agent config dirs.
+RUN install -d -m 1777 /run/tmux \
  && echo 'umask 022' >> /etc/bash.bashrc.local \
  && cat /usr/share/agnt-snbx/AGENTS.md /usr/share/agnt-snbx/claude/CLAUDE.md > /etc/claude-code/CLAUDE.md \
  && chmod 644 /etc/claude-code/CLAUDE.md \
- && chmod 755 /etc/claude-code /etc/opencode /usr/share/agnt-snbx/claude \
- && visudo -c -f /etc/sudoers
+ && chmod 755 /etc/claude-code /etc/opencode /usr/share/agnt-snbx/claude
 
 # HOME is not set globally: it comes from passwd (D-4).
 ENV LANG=C.UTF-8

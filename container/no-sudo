@@ -1,0 +1,5 @@
+#!/bin/sh
+# Installed as /usr/local/bin/sudo in every image (G-0a, G-0): there is no root on an agent's
+# request in a sandbox. One line, a non-zero exit, nothing read from stdin, nothing asked.
+echo "sudo: no root in this sandbox; root work is done from the host by the user: ask the user to run agnt-snbx root -- CMD" >&2
+exit 1
