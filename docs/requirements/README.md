@@ -207,7 +207,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **G-0** No sudo in the containers; root work is done from the host ([sudo-gate.md](sudo-gate.md)). Left: the live check of G-0b.
 - `[ ]` **G-0b** Host side without the gate ([sudo-gate.md](sudo-gate.md)). Left: live check after the next `./install.sh` and `up` (with D-13d). Priority: 2.
 - `[ ]` **G-0c** Docs without sudo ([sudo-gate.md](sudo-gate.md)). Left: the gate wording outside `docs/requirements/` found by the docs review 2026-12-07: README (U10, U11, U15), the AGENTS_BRIEF status legend and deferral rule (D18, D19).
-- `[ ]` **G-0d** No root command ([sudo-gate.md](sudo-gate.md)). Left: code. After: G-0b. Priority: 2.
+- `[ ]` **G-0d** No root command ([sudo-gate.md](sudo-gate.md)). Left: live check with D-13d (`./install.sh`, `up`: `sudo` prints the new hint, `root`/`task root` refused; `tests/manual/podman-live.sh` step 8). After: G-0b. Priority: 2.
 - `[ ]` **D-1** A single user dev (uid/gid 1000) for agents and VS Code. No ([sudo-gate.md](sudo-gate.md)). Left: live check (G-0b).
 - `[ ]` **G-13** Manual pause ([sudo-gate.md](sudo-gate.md)). Left: live check (G-0b).
 - `[ ]` **T-6b** Shader-language extension for VS Code ([toolchain.md](toolchain.md)). Left: add a shader-language extension to the attached config (choose the extension ID).
