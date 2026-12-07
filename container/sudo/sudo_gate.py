@@ -2,6 +2,7 @@
 # Loaded from /etc/sudo.conf. Runs as root (euid 0) inside sudo.
 # Any error = deny (fail-closed).
 import os
+import re
 import secrets
 import shlex
 import time
@@ -27,8 +28,18 @@ FORBIDDEN = (
     "make gmake cmake ninja meson npm* npx* pip* vi vim view less more man find "
     "perf valgrind git "
     # terminal multiplexers: `sudo tmux` = a root shell in a new window (G-20)
-    "tmux screen"
+    "tmux screen "
+    # run a command given as an argument or load code chosen by the caller (G-20)
+    "lldb-server ccache watch scan-build apitrace renderdoccmd"
 ).split()
+
+# G-20 (1): a trailing version (optional '-', then digits and dots starting with a digit:
+# lldb-23, gcc16, perl5.40, clang-16.2.1) is removed and the base name is checked too.
+_VERSION = re.compile(r"-?[0-9][0-9.]*$")
+
+
+def _base_name(name):
+    return _VERSION.sub("", name)
 
 
 # --- G-20: programs that run another command through one of their options ----------------
@@ -86,7 +97,7 @@ def _exec_rsync(args):
     # the remote side (a shell command line; local with a local or loopback "remote").
     opts = _options(args)
     for i, a in enumerate(opts):
-        hit = _long_hit(a, ("rsh", "rsync-path"))
+        hit = _long_hit(a, ("rsh", "rsync-path", "remote-option"))
         if hit == "rsync-path":
             if "=" in a:
                 value = a.split("=", 1)[1]
@@ -94,8 +105,14 @@ def _exec_rsync(args):
                 value = opts[i + 1] if i + 1 < len(opts) else ""
             if value != "rsync":     # exactly the default (remote PATH lookup): harmless
                 return "rsync --rsync-path"
-        elif hit or _short_hit(a, "e", "BfTM@"):
+        elif hit == "remote-option":
+            return "rsync -M/--remote-option"
+        elif hit:
             return "rsync -e/--rsh"
+        else:
+            c = _short_hit(a, "eM", "BfT@")
+            if c:
+                return "rsync -e/--rsh" if c == "e" else "rsync -M/--remote-option"
     return None
 
 
@@ -130,24 +147,52 @@ def _exec_ssh(args):
     return None
 
 
-def _exec_cc(args):
+LINKERS = ("ld", "ld.bfd", "ld.gold", "ld.lld", "lld", "mold", "gold")
+
+
+def _exec_ld(args, name="ld"):
+    # -plugin/--plugin X (and lld --load-pass-plugin etc.): a shared object loaded as root;
+    # mold -run/--run CMD: runs CMD; @FILE: more options from a file. A linker has no `--`
+    # end of options worth trusting here, so all arguments are scanned.
+    for a in args:
+        if a.startswith("@"):
+            return name + " @file (options from a file)"
+        if a.startswith("-") and "plugin" in a.lower():
+            return name + " -plugin (linker plugin)"
+        if _long_hit(a, ("run",), single_dash=True):
+            return name + " --run (runs a command)"
+    return None
+
+
+def _exec_cc(args, clang=False):
     # -wrapper PROG: every compiler stage runs through PROG; -B DIR / -fplugin= / -specs= load
     # programs, plugins or specs (which can run commands); @FILE reads more options from a file.
-    # --prefix DIR is an alias of -B; -Wl,-plugin,X / -Xlinker -plugin=X make the linker load a
-    # shared object (any linker argument naming a plugin is denied).
+    # --prefix DIR is an alias of -B; arguments passed to the linker (-Wl,..., -Xlinker X) get
+    # the linker rules (-plugin, mold --run). clang: also -fpass-plugin=, -Xclang -load/-plugin,
+    # --config FILE, a linker given by path (-fuse-ld=/path, --ld-path).
+    linker_args = []
     for i, a in enumerate(args):
+        nxt = args[i + 1] if i + 1 < len(args) else ""
         if a in ("-wrapper", "--wrapper") or a.startswith(("-wrapper=", "--wrapper=")):
             return "gcc -wrapper"
-        if a.startswith(("-B", "-fplugin", "-specs", "--specs")):
-            return "gcc " + a.split("=", 1)[0][:8]
+        if a.startswith(("-B", "-fplugin", "-fpass-plugin", "-specs", "--specs")):
+            return "gcc " + a.split("=", 1)[0][:14]
         if a.startswith("--prefix"):
             return "gcc --prefix"
         if a.startswith("@"):
             return "gcc @file (options from a file)"
-        if a.startswith("-Wl,") and any("plugin" in x.lower() for x in a[4:].split(",")):
-            return "gcc -Wl,-plugin (linker plugin)"
-        if a == "-Xlinker" and i + 1 < len(args) and "plugin" in args[i + 1].lower():
-            return "gcc -Xlinker -plugin (linker plugin)"
+        if a.startswith("-Wl,"):
+            linker_args += a[4:].split(",")
+        if a == "-Xlinker":
+            linker_args.append(nxt)
+        if a == "-Xclang" and nxt.lower().lstrip("-").startswith(("load", "plugin", "add-plugin")):
+            return "clang -Xclang " + nxt
+        if a.startswith(("--config", "--ld-path")) or \
+                (a.startswith("-fuse-ld=") and "/" in a):
+            return "clang " + a.split("=", 1)[0]
+    hit = _exec_ld(linker_args, "linker")
+    if hit:
+        return "-Wl/-Xlinker: " + hit
     return None
 
 
@@ -189,9 +234,100 @@ def _exec_tar(args):
     return None
 
 
+def _exec_sort(args):
+    # --compress-program PROG: sort runs PROG for its temporary files.
+    for a in _options(args):
+        if _long_hit(a, ("compress-program",)):
+            return "sort --compress-program"
+    return None
+
+
+def _long_name(arg, names):
+    """getopt_long: the option named by --arg (exact or an unambiguous prefix), else None."""
+    key = arg[2:].split("=", 1)[0]
+    if key in names:
+        return key
+    cand = [n for n in names if n.startswith(key)]
+    return cand[0] if len(cand) == 1 and key else None
+
+
+SED_LONG_VALUE = ("expression", "file", "line-length")
+SED_LONG = SED_LONG_VALUE + ("in-place", "quiet", "silent", "debug", "posix", "regexp-extended",
+                             "separate", "sandbox", "unbuffered", "null-data", "zero-terminated",
+                             "follow-symlinks", "binary", "help", "version")
+
+
+def _exec_sed(args):
+    # GNU sed runs commands by `e` (command and s///e flag) and writes files by `w`/`r`... unless
+    # --sandbox. Options are permuted (getopt_long), so they count anywhere before `--`.
+    i = 0
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if a == "--":
+            break
+        if a.startswith("--"):
+            n = _long_name(a, SED_LONG)
+            if n in ("sandbox", "help", "version"):
+                return None
+            if n in SED_LONG_VALUE and "=" not in a:
+                i += 1
+        elif a.startswith("-") and len(a) > 1:
+            for j, c in enumerate(a[1:]):
+                if c in "efl":
+                    if j == len(a) - 2:
+                        i += 1          # value is the next argument
+                    break
+                if c == "i":
+                    break               # the rest is the backup suffix
+    return "sed without --sandbox (a sed script can run commands by `e` and write files by `w`; " \
+           "use sed --sandbox)"
+
+
+JOURNALCTL_NOVALUE_SHORT = "hefalqmkrxN"
+JOURNALCTL_NOVALUE_LONG = (
+    "help", "version", "no-pager", "pager-end", "follow", "all", "full", "no-full", "quiet",
+    "merge", "reverse", "this-boot", "dmesg", "system", "user", "list-boots", "list-catalog",
+    "dump-catalog", "update-catalog", "catalog", "header", "disk-usage", "flush", "rotate",
+    "sync", "relinquish-var", "smart-relinquish-var", "verify", "new-id128", "fields",
+    "list-namespaces", "no-tail", "utc", "no-hostname", "show-cursor", "lines", "boot",
+    "case-sensitive", "force", "setup-keys", "list-fields", "list-invocations")
+
+
+def _exec_journalctl(args):
+    # journalctl pipes its output to a pager (less: `!cmd` = a root shell) unless --no-pager.
+    # An unknown long option without '=' is assumed to take the next argument (conservative).
+    i = 0
+    while i < len(args):
+        a = args[i]
+        i += 1
+        if a == "--":
+            break
+        if a.startswith("--"):
+            key = a[2:].split("=", 1)[0]
+            if len(key) >= 4 and "no-pager".startswith(key):   # "no-p": unambiguous
+                return None
+            if "=" not in a and not any(n.startswith(key) for n in JOURNALCTL_NOVALUE_LONG):
+                i += 1
+        elif a.startswith("-") and len(a) > 1:
+            for j, c in enumerate(a[1:]):
+                if c in "nb":
+                    break               # optional value, glued only
+                if c not in JOURNALCTL_NOVALUE_SHORT:
+                    if j == len(a) - 2:
+                        i += 1
+                    break
+    return "journalctl without --no-pager (its pager runs commands)"
+
+
 def _cc_name(name):
     return (name in ("cc", "c++", "gcc", "g++") or name.startswith(("gcc-", "g++-"))
-            or name.endswith(("-gcc", "-g++", "-cc", "-c++")) or "-gcc-" in name or "-g++-" in name)
+            or name.endswith(("-gcc", "-g++", "-cc", "-c++")) or "-gcc-" in name or "-g++-" in name
+            or _clang_name(name))
+
+
+def _clang_name(name):
+    return name in ("clang", "clang++", "clang-cpp", "clang-cl") or name.endswith(("-clang", "-clang++"))
 
 
 def _exec_option(name, args):
@@ -202,6 +338,14 @@ def _exec_option(name, args):
         return _exec_ssh(args)
     if _cc_name(name):
         return _exec_cc(args)
+    if name in LINKERS:
+        return _exec_ld(args, name)
+    if name == "sort":
+        return _exec_sort(args)
+    if name == "sed":
+        return _exec_sed(args)
+    if name == "journalctl":
+        return _exec_journalctl(args)
     if name == "rpm":
         return _exec_rpm(args)
     if name in ("tar", "gtar", "bsdtar"):
@@ -354,15 +498,18 @@ class SudoGate(sudo.Plugin):
             raise Reject("symlink-path", f"use the real path to the command: {real}")
         names = {os.path.basename(command), os.path.basename(real),
                  os.path.basename(run_argv[0]) if run_argv else ""}
-        for name in names:
+        names |= {_base_name(n) for n in names}    # G-20 (1): lldb-23 -> lldb, clang-23 -> clang
+        for name in sorted(names):
             if _forbidden(name):
-                raise Reject("interpreter", f"shells, interpreters and wrappers under sudo are not allowed: {name}")
-        # G-20: options that make the program run another command (as root)
-        for name in names:
+                raise Reject("interpreter", "shells, interpreters, wrappers and programs that run other "
+                             f"commands or code are not allowed under sudo: {name}")
+        # G-20: options that make the program run another command or load code (as root)
+        for name in sorted(names):
             for args in (list(run_argv[1:]), list(argv[2:])):
                 hit = _exec_option(name, args)
                 if hit:
-                    raise Reject("exec-option", f"options that run another command are not allowed under sudo: {hit}")
+                    raise Reject("exec-option", "options that run another command or load code are not "
+                                 f"allowed under sudo: {hit}")
         path = real
         while True:
             if _writable_by_nonroot(path):
