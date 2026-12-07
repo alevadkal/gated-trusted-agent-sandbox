@@ -69,6 +69,7 @@ any other agent working on this repo.
 
 - **Source of truth** -- `docs/requirements/` (one file per subsystem). Any new/changed
   technical decision is recorded there, not only in chat/a commit.
+- **Known issues, not accepted risks (user 2026-12-07)**: a risk we leave unfixed is written as "known issue, deferred" with its consequences, never as "accepted" or "harmless": a reader (an agent studying the repo for its own use) must weigh it, not inherit our verdict.
 - **Row style (N-15, user 2026-12-07)**: plain prose, necessary and sufficient, minimal in meaning
   (no unneeded items; cases are examples, the claim is a property). New rows and bug-fix rows are
   checked against ISO/IEC/IEEE 29148: necessary, singular, unambiguous, verifiable, feasible.
