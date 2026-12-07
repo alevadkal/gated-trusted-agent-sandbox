@@ -438,8 +438,8 @@ fetch_summary() {      # only values counted here, never agent text
     (( F_BAD == 0 )) || echo "!! findings (hidden/non-ASCII characters, binary or huge files) - inspect before merging"
     (( F_ERR == 0 )) || echo "!! the check did NOT run on some branches - do not merge them unchecked"
     (( F_NEW == 0 )) || echo "Accepted code runs on the host without a sandbox: review it before opening or building (X-8)"
-    (( F_ENG == 0 || F_NEW == 0 )) || echo "!! engine repo: agent branches change the sandbox itself (Dockerfile, sudoers, netguard) - review with extra care"
-    (( F_HOST == 0 )) || echo "!! HOST CODE: changed files run on the host (hooks, CLI) after ./install.sh - read every line before merging and installing"
+    (( F_ENG == 0 || F_NEW == 0 )) || echo "!! engine repo: agent branches change the sandbox itself (Dockerfile, container scripts, netguard) - review with extra care"
+    (( F_HOST == 0 )) || echo "!! HOST CODE: changed files run on the host or as root in a sandbox - read every line before merging and installing"
 }
 cmd_fetch() {
     local print=0 out

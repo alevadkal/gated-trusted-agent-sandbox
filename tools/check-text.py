@@ -12,7 +12,7 @@ Usage:
       not hide text from the check), and changed files a host tool runs or reads as
       instructions are listed for review (host/task/pull-exclude + build files)
   --engine (with --changes): REF is a branch of the engine repo (M-3); changed files that run on
-      the host after ./install.sh are listed as HOST CODE (architecture review 2026-12-06, item 1)
+      the host or as root in a sandbox (all of container/) are listed as HOST CODE (X-18)
 Options only before `--` or the first path (a file named --repo is a path, review S4).
 Findings show only file:line:column and the byte, never the line itself; names are printed
 with non-printable characters as '?'.
@@ -32,10 +32,13 @@ import sys
 BUILD = ["CMakeLists.txt", "CMakePresets.json", "CMakeUserPresets.json", "*.cmake", "Makefile",
          "makefile", "GNUmakefile", "*.mk", "meson.build", "configure", ".gitattributes", ".githooks",
          "opencode.json", ".devcontainer.json"]
-# Engine files that run on the host (as the user) after ./install.sh, or decide what the host
-# agent may do: a branch changing them must be reviewed before install (review 2026-12-06, item 1).
-HOST_CODE = ["host/*", "install.sh", "sandbox.sh", "tools/*", ".githooks/*", "container/sudo/*",
-             "container/netguard/*", "container/Dockerfile*", "compose*.yaml", ".claude/*"]
+# X-18 (review 2026-12-06 item 1, docs review 2026-12-07 D10): engine files that run on the host
+# (as the user) after ./install.sh or decide what the host agent may do, and everything under
+# container/ (built into the image as root or run as root in a container; literally all of it,
+# KISS, one rule): a branch changing them must be reviewed before install. fnmatch's * also
+# matches '/', so "dir/*" covers the whole subtree.
+HOST_CODE = ["host/*", "install.sh", "sandbox.sh", "tools/*", ".githooks/*", "compose*.yaml",
+             ".claude/*", "container/*"]
 EXCLUDE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "host", "task", "pull-exclude")
 MAX_SIZE = 50 * 1024 * 1024       # a bigger blob is a finding, not read (review: fetch stall)
 INTERNAL = 3                      # exit code of an internal error (not "findings")
@@ -188,7 +191,7 @@ def main(argv):
         if engine:
             for p in paths:
                 if any(fnmatch.fnmatchcase(p, g) for g in HOST_CODE):
-                    print(f"HOST CODE (runs on the host after ./install.sh): {shown(p)}")
+                    print(f"HOST CODE (runs on the host or as root in a sandbox): {shown(p)}")
     return 1 if findings else 0
 
 
