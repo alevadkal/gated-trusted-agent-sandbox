@@ -10,7 +10,8 @@
 #   ~/.local/bin/agnt-snbx          -> ~/.agnt-snbx/sandbox.sh (the installed engine, M-7)
 #   ~/.local/bin/sandbox-task       -> ~/.agnt-snbx/host/task/sandbox-task
 #   ~/.claude/skills/sandbox-task   -> ~/.agnt-snbx/host/skills/sandbox-task
-#   ~/.claude/settings.json         PreToolUse hooks task-hook (Bash), edit-scope-hook (Edit|Write|...)
+#   ~/.claude/settings.json         PreToolUse hooks task-hook (Bash; it also asks for every
+#                                   `agnt-snbx root` / `task root`: G-0b), edit-scope-hook (Edit|Write|...)
 #                                   and answer-read-hook (Read|Grep|Glob: sandbox agent text, D-7);
 #                                   permissions.deny entry Read(~/.local/share/containers/storage/volumes/**)
 #                                   (H-7) and Read(~/.local/share/agnt-snbx/claude-auth/**) (D-13b: the
@@ -82,10 +83,9 @@ PY
 }
 
 stop_host() {
-    # gate units of all sandboxes (M-13) and the old single-sandbox unit name
-    systemctl --user stop 'agnt-snbx-*-sudo-gate.service' 'agnt-snbx-*-weston.service' 'agnt-snbx-*-pulse.service' \
-        agnt-snbx-sudo-gate.service agnt-snbx-weston.service agnt-snbx-pulse.service \
-        2>/dev/null || true
+    # display units of all sandboxes (M-12) and the old single-sandbox unit names
+    systemctl --user stop 'agnt-snbx-*-weston.service' 'agnt-snbx-*-pulse.service' \
+        agnt-snbx-weston.service agnt-snbx-pulse.service 2>/dev/null || true
 }
 
 case "${1:-}" in
@@ -121,11 +121,10 @@ case "${1:-}" in
         hooks add
         if [[ -L "$HOST_HOME" ]]; then echo "installed: $HOST_HOME -> $(readlink -f "$HOST_HOME") (link)"
         else echo "installed: $HOST_HOME (copy of the engine $(tail -1 "$SOURCE") from $ROOT)"; fi
-        echo "running sandboxes keep their gate daemons stopped until: agnt-snbx up (in each)"
         command -v sandbox-task >/dev/null || echo "note: ~/.local/bin is not on PATH (task-hook needs sandbox-task there)"
         echo "restart Claude Code sessions to pick up the hooks; then: agnt-snbx new DIR --name NAME, cd DIR, agnt-snbx up" ;;
     --uninstall)
-        # M-6: sandboxes would lose their gate daemon and CLI; list them and say how to remove them.
+        # M-6: sandboxes would lose their CLI; list them and say how to remove them.
         if [[ -d "$REG" && -n "$(ls -A "$REG")" ]]; then
             echo "install: sandboxes are still registered:" >&2
             "$ROOT/sandbox.sh" list >&2 || true

@@ -12,6 +12,10 @@
 # H-5: any command mentioning docker/podman/nerdctl/sandbox.sh/agnt-snbx (also wrapped: env docker,
 # bash -c "docker ...", docker.sock) gets "ask": the docker group is root on the host. Text
 # matching only: a script that calls docker inside is not caught (until rootless docker).
+# G-0b: every `agnt-snbx root -- CMD` / `agnt-snbx task root -- CMD` (root in a sandbox) gets "ask",
+# never "allow", in every mode: a command naming agnt-snbx or sandbox.sh with a word `root`, judged
+# after removing quotes and backslashes (agnt\-snbx, agnt-snb''x count). Known gap: a name built at
+# run time (x=agnt-snbx; $x root) passes (a guardrail, not a barrier).
 # H-6: any command mentioning sudo/su/pkexec/doas/run0 as a program gets "ask" (also wrapped:
 # bash -c "sudo ...", a second sudo after ;). The root password (sudo -k -A) is the real guard.
 # D-7 answers (user 2026-12-06): sandbox-out/agent-*.txt and sandbox-out/fetch-*.txt (untrusted
@@ -50,6 +54,9 @@ SO = "sandbox-out"
 PLAIN_LS = re.compile(r"ls(?: +-[A-Za-z0-9=-]+)*(?: +[A-Za-z0-9_./~+-]+)?")
 UNTRUSTED_REASON = "untrusted sandbox agent text: read it via the sandbox-answer-reader subagent"
 ROOTISH = re.compile(r"(?<![A-Za-z0-9_.-])(?:sudo|sudoedit|su|pkexec|doas|run0)(?![A-Za-z0-9_./-])")
+# G-0b: applied to the command with quotes and backslashes removed
+ROOT_PROG = re.compile(r"(?<![A-Za-z0-9_.-])agnt-snbx(?![A-Za-z0-9_.-])|sandbox\.sh")
+ROOT_WORD = re.compile(r"(?<![^\s;&|()<>`])root(?![^\s;&|()<>`])")
 UNQUOTED_BAD = set(";&|<>()$`\\{}*?[]~!#\n\r\t")   # anything the host shell would interpret
 DQUOTED_BAD = set("$`\\!\n\r")
 
@@ -88,6 +95,12 @@ def words(cmd):
     if have:
         out.append("".join(cur))
     return out
+
+
+def root_call(cmd):
+    """G-0b: the command may run `agnt-snbx root` or `agnt-snbx task root` (root in a sandbox)."""
+    t = re.sub(r"[\"'\\]", "", cmd)
+    return bool(ROOT_PROG.search(t) and ROOT_WORD.search(t))
 
 
 def inside(path, root):
@@ -228,6 +241,8 @@ def main():
     if (SO in cmd or SO in cwd.split("/")) and not PLAIN_LS.fullmatch(cmd) \
             and not (d and d[0] != "defer" and (words(cmd) or [""])[0] == "agnt-snbx"):
         d = ("deny", UNTRUSTED_REASON)
+    if root_call(cmd) and not (d and d[0] == "deny"):
+        d = ("ask", "agnt-snbx root: a command as root in a sandbox (G-0); the human approves each call")
     if not d:
         if INVOKES.search(cmd):
             d = ("ask", "sandbox-task: not auto-allowed by the X-13 policy, the human decides")
