@@ -157,15 +157,16 @@ else
     bad "/etc/claude-code/CLAUDE.md does not start with $c"
 fi
 
-# D-13b: the shared Claude login store. The host passes CHECK_AUTH (shared|none: the throwaway
-# sandboxes of automated tests) and CHECK_AUTH_ID ("device inode" of its claude-auth/ directory).
+# D-13b: the shared Claude login store. The host passes CHECK_AUTH (shared, or none: a sandbox
+# without the store - AGENT other than claude, or CLAUDE_AUTH=none, the throwaway sandboxes of
+# automated tests) and CHECK_AUTH_ID ("device inode" of its claude-auth/ directory).
 echo "== Claude login store (D-13b)"
 at=/var/lib/agnt-snbx/claude-auth
 lines=$(awk -v t="$at" '$5 == t' /proc/self/mountinfo 2>/dev/null)
 if [[ "${CHECK_AUTH:-shared}" == none ]]; then
-    [[ -z "$lines" ]] && ok "CLAUDE_AUTH=none: no store mounted at $at" || bad "CLAUDE_AUTH=none but $at is mounted"
-    [[ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}" ]] && ok "CLAUDE_AUTH=none: CLAUDE_SECURESTORAGE_CONFIG_DIR is not set" \
-        || bad "CLAUDE_AUTH=none but CLAUDE_SECURESTORAGE_CONFIG_DIR is set"
+    [[ -z "$lines" ]] && ok "no store for this sandbox: nothing mounted at $at" || bad "no store for this sandbox (AGENT, CLAUDE_AUTH) but $at is mounted"
+    [[ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}" ]] && ok "no store for this sandbox: CLAUDE_SECURESTORAGE_CONFIG_DIR is not set" \
+        || bad "no store for this sandbox (AGENT, CLAUDE_AUTH) but CLAUDE_SECURESTORAGE_CONFIG_DIR is set"
 else
     if [[ "${CLAUDE_SECURESTORAGE_CONFIG_DIR-}" == "$at/store" && "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}" ]]; then
         ok "CLAUDE_SECURESTORAGE_CONFIG_DIR=$at/store"
@@ -186,8 +187,10 @@ else
         else
             bad "the login store at $at is read-only ($mopts)"
         fi
+        # F11: the property is "the host claude-auth/ itself": device and inode only (its path in
+        # the source fs is not used: a host dir that is a file-system root has the path "/")
         id=$(stat -c '%d %i' -- "$at" 2>/dev/null)
-        if [[ "$root" == */claude-auth && -n "$id" && "$id" == "${CHECK_AUTH_ID:-?}" ]]; then
+        if [[ -n "$id" && "$id" == "${CHECK_AUTH_ID:-?}" ]]; then
             ok "the login store comes from the host claude-auth/ directory"
         else
             bad "the login store at $at comes from another host directory ($(printf '%s' "${root:0:120}" | LC_ALL=C tr -c ' -~' '?'))"
