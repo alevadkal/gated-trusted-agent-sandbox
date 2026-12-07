@@ -17,6 +17,8 @@
 #                                   (H-7) and Read(~/.local/share/agnt-snbx/claude-auth/**) (D-13b: the
 #                                   shared Claude login store of the sandboxes); uninstall removes
 #                                   exactly these entries, other entries are kept
+# It also installs and starts the user unit agnt-snbx-auth-watch.service (D-13c, the store watcher);
+# uninstall stops and removes it.
 # Host services are stopped; the next `./sandbox.sh up` starts them from the new copy.
 set -euo pipefail
 
@@ -28,6 +30,8 @@ CLI_LINK="$HOME/.local/bin/agnt-snbx"
 REG="$HOME/.config/agnt-snbx/sandboxes"      # M-6 registry (written by sandbox.sh)
 SKILL_LINK="$HOME/.claude/skills/sandbox-task"
 SETTINGS="$HOME/.claude/settings.json"
+WATCH_UNIT="agnt-snbx-auth-watch.service"      # D-13c: the store watcher, a systemd user unit
+WATCH_UNIT_FILE="$HOME/.config/systemd/user/$WATCH_UNIT"
 
 die() { echo "install: $*" >&2; exit 1; }
 
@@ -82,6 +86,32 @@ os.replace(tmp, path)
 PY
 }
 
+# D-13c: write the user unit of the store watcher (the installed copy), enable and (re)start it
+install_watch_unit() {
+    mkdir -p "$(dirname "$WATCH_UNIT_FILE")"
+    cat > "$WATCH_UNIT_FILE" <<UNIT
+[Unit]
+Description=agnt-snbx store watcher (D-13c: tripwire on the shared Claude login store)
+
+[Service]
+ExecStart=$HOST_HOME/host/auth-watch/agnt-snbx-auth-watch
+Restart=on-failure
+RestartSec=2
+
+[Install]
+WantedBy=default.target
+UNIT
+    systemctl --user daemon-reload \
+        && systemctl --user enable "$WATCH_UNIT" \
+        && systemctl --user restart "$WATCH_UNIT" \
+        || echo "note: could not start $WATCH_UNIT (no user systemd?): up and task up refuse until it is active"
+}
+remove_watch_unit() {
+    systemctl --user disable --now "$WATCH_UNIT" 2>/dev/null || systemctl --user stop "$WATCH_UNIT" 2>/dev/null || true
+    rm -f -- "$WATCH_UNIT_FILE"
+    systemctl --user daemon-reload 2>/dev/null || true
+}
+
 stop_host() {
     # display units of all sandboxes (M-12) and the old single-sandbox unit names
     systemctl --user stop 'agnt-snbx-*-weston.service' 'agnt-snbx-*-pulse.service' \
@@ -119,6 +149,7 @@ case "${1:-}" in
         link "$HOST_HOME/host/task/sandbox-task" "$BIN_LINK"
         link "$HOST_HOME/host/skills/sandbox-task" "$SKILL_LINK"
         hooks add
+        install_watch_unit
         if [[ -L "$HOST_HOME" ]]; then echo "installed: $HOST_HOME -> $(readlink -f "$HOST_HOME") (link)"
         else echo "installed: $HOST_HOME (copy of the engine $(tail -1 "$SOURCE") from $ROOT)"; fi
         command -v sandbox-task >/dev/null || echo "note: ~/.local/bin is not on PATH (task-hook needs sandbox-task there)"
@@ -132,6 +163,7 @@ case "${1:-}" in
         fi
         stop_host
         hooks remove
+        remove_watch_unit
         unlink_ours "$CLI_LINK"
         unlink_ours "$BIN_LINK"
         unlink_ours "$SKILL_LINK"

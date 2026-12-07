@@ -204,6 +204,12 @@ compose_files() {
 # in agnt-snbx.conf: the throwaway sandboxes of automated tests (no store, no shared login).
 AUTH_DIR="$HOME/.local/share/agnt-snbx/claude-auth"
 auth_shared() { [[ "${AGENT:-claude}" == claude && "${CLAUDE_AUTH:-shared}" == shared ]]; }
+# D-13c: the store watcher (host user unit, installed by install.sh) must run while a container gets the store
+AUTH_WATCH_UNIT=agnt-snbx-auth-watch.service
+need_auth_watch() {
+    systemctl --user is-active --quiet "$AUTH_WATCH_UNIT" \
+        || die "the store watcher is not active ($AUTH_WATCH_UNIT): start it with systemctl --user start $AUTH_WATCH_UNIT (or run install.sh); status: agnt-snbx auth-watch status"
+}
 # ensure_auth: create what is missing (mode 700); refuse (and leave alone) a symlink, a
 # non-directory or a path of another owner. Everything is checked before anything is created.
 # F8: claude-auth/ is writable from every container that mounts it, so store/ may be swapped for
@@ -794,7 +800,7 @@ cmd_up() {
         PROFILE=$profile
     fi
     load_env
-    auth_shared && ensure_auth
+    auth_shared && { need_auth_watch; ensure_auth; }
     [[ -n "$profile" ]] && set_conf PROFILE "$profile"
     write_vars
     # M-12: own units; leaving display (up headless) closes this sandbox's window
@@ -964,6 +970,7 @@ cmd_task() {
         up)
             [[ -e "$FROZEN_DIR/task" ]] && die "$TASK is frozen (agnt-snbx task freeze): lift it with: agnt-snbx task thaw"
             ensure_auth          # D-13b: the task container always gets the shared store
+            need_auth_watch      # D-13c
             task_vars
             build_base
             # Always (cached): a changed rules.sh must not leave the task with stale rules.
@@ -1118,6 +1125,20 @@ cmd_new() {
 }
 
 # list: registered sandboxes with the state of their dev container.
+cmd_auth_watch() {
+    [[ "${1:-}" == status && $# -eq 1 ]] || die "usage: auth-watch status"
+    local log="$HOME/.local/state/agnt-snbx/auth-watch.log"
+    if [[ -f "$log" ]]; then
+        echo "last events (newest last; time, reason, name, frozen, failed):"
+        tail -n 20 -- "$log" | LC_ALL=C tr -c '\n -~' '?'
+    else
+        echo "no events logged"
+    fi
+    if systemctl --user is-active --quiet "$AUTH_WATCH_UNIT"; then echo "watcher unit: active"
+    else echo "watcher unit: inactive ($AUTH_WATCH_UNIT)"; fi
+    echo "resume after a freeze: agnt-snbx thaw (each sandbox), agnt-snbx task thaw"
+}
+
 cmd_list() {
     local link n d st
     printf '%-16s %-10s %s\n' NAME STATE DIRECTORY
@@ -1126,6 +1147,7 @@ cmd_list() {
         n=${link##*/} d=$(readlink "$link")
         st=$(podman inspect -f '{{.State.Status}}' "agnt-snbx-$n-dev" 2>/dev/null) || st=none
         [[ -d "$d" ]] || d="$d (missing)"
+        [[ -e "$FROZEN_DIR/$n" ]] && st+=" frozen"
         printf '%-16s %-10s %s\n' "$n" "$st" "$d"
     done
 }
@@ -1173,12 +1195,13 @@ cmd_rm() {
 }
 
 case "$CMD" in
-    new|list|rm|task|stop-host|pull-files|put-files|"") ;;
+    new|list|rm|task|stop-host|pull-files|put-files|auth-watch|"") ;;
     *) need_name ;;
 esac
 case "$CMD" in
     new)      cmd_new "$@" ;;
     list)     cmd_list ;;
+    auth-watch) cmd_auth_watch "$@" ;;
     rm)       cmd_rm "$@" ;;
     init)     cmd_init "$@" ;;
     push)     cmd_push "$@" ;;
@@ -1200,6 +1223,7 @@ case "$CMD" in
     *) cat >&2 <<'USAGE'
 usage: agnt-snbx SUBCOMMAND [args] [-C DIR]   (DIR: sandbox directory; default: found upwards from .)
   sandboxes:   new DIR --name NAME [--repo PATH] | list | rm [NAME]
+  store watch: auth-watch status   (D-13c: the last events and the unit state)
   a sandbox:   up [headless|display] | down | shell [--plain] | root -- CMD... | code | check
                init | push [branch] | fetch | pull-files [--all] <path> | put-files [--force] <dir> [name]
                agent run [--model M] TOPIC TASK   (Claude Code in /work/trees/TOPIC, branch agent/TOPIC; D-7)
