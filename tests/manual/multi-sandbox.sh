@@ -41,6 +41,9 @@ for n in "$A" "$B"; do
     if ./sandbox.sh new "$TOP/$n" --name "$n" >/dev/null; then CREATED+=" $n"; else bad "new $n"; fi
 done
 sed -i "s/^MODE=.*/MODE=strict/" "$TOP/$A/agnt-snbx.conf" "$TOP/$B/agnt-snbx.conf"   # M-13 gate per sandbox: strict mode
+for c in "$TOP/$A/agnt-snbx.conf" "$TOP/$B/agnt-snbx.conf"; do   # D-13b: throwaway sandboxes: no shared login store
+    sed -i "/^CLAUDE_AUTH=/d" "$c" && echo "CLAUDE_AUTH=none" >> "$c"
+done
 check_log "up-$A" sb "$A" up
 check_log "up-$B" sb "$B" up
 

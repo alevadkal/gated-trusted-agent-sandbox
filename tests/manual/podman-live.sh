@@ -62,6 +62,7 @@ done
 ./sandbox.sh new "$SBX" --name "$NAME" >"$LOG/new.log" 2>&1 || { echo "new failed"; cat "$LOG/new.log"; exit 1; }
 CREATED=1
 sed -i "s/^MODE=.*/MODE=strict/" "$CONF"     # the gate checks need strict mode (README "Two modes")
+sed -i "/^CLAUDE_AUTH=/d" "$CONF" && echo "CLAUDE_AUTH=none" >> "$CONF"   # D-13b: a throwaway sandbox: no shared login store
 OTHERS0=$(systemctl --user list-units --state=active --plain --no-legend 'agnt-snbx-*-weston.service' | awk '{print $1}')
 
 step "1. Build and start (N-4 rebuilt reference, T-8 two images, L-5 lifecycle)"

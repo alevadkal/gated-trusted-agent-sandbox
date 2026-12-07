@@ -354,9 +354,14 @@ with open(os.path.join(W, "compose.vars")) as f:
 lines = v.splitlines()
 want = ['PROFILE="headless"', 'MODE="normal"', 'PIDS_LIMIT="500"', 'ALLOW_HOST="192.0.2.1:80 192.0.2.2:443"',
         "NAME=wvars", 'HOST_IPS="192.0.2.7"', f"GATE_DIR={T}/agnt-snbx-wvars-sudo-gate",
-        f"DISPLAY_DIR={T}/agnt-snbx-wvars-display", f"AUDIO_DIR={T}/agnt-snbx-wvars-audio",
-        f"COMPOSE_FILE={ROOT}/compose.yaml:{ROOT}/compose.normal.yaml"]
+        f"DISPLAY_DIR={T}/agnt-snbx-wvars-display", f"AUDIO_DIR={T}/agnt-snbx-wvars-audio"]
 ok(lines[0].startswith("# GENERATED") and all(w in lines for w in want), "write_vars: conf keys quoted, generated keys", v)
+# COMPOSE_FILE: the base first, the mode overlay; further overlays (D-13b: the login store, its
+# compose config is checked in test-claude-auth.py) are not pinned here.
+cf = [l[len("COMPOSE_FILE="):].split(":") for l in lines if l.startswith("COMPOSE_FILE=")]
+ok(len(cf) == 1 and cf[0][0] == f"{ROOT}/compose.yaml" and f"{ROOT}/compose.normal.yaml" in cf[0]
+   and not any(n.endswith(("/compose.strict.yaml", "/compose.display.yaml")) for n in cf[0]),
+   "write_vars: COMPOSE_FILE = the base and the normal-mode overlay, no strict or display overlay", v)
 ok(not any(l.startswith(("REPO=", "AGENT=", "DNS_SERVER=", "STALE=", 'NAME="')) for l in lines)
    and sum(l.startswith("NAME=") for l in lines) == 1,
    "write_vars: empty keys left out, NAME once and bare, old file replaced", v)
