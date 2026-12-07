@@ -22,6 +22,7 @@ os.makedirs(STUB)
 for tool in ("podman", "systemctl"):
     with open(os.path.join(STUB, tool), "w") as f:
         f.write('#!/bin/sh\necho "%s $*" >> "%s"\n'
+                'case "$*" in *is-active*agnt-snbx-auth-watch*) exit 0;; esac\n'
                 'if [ "$1 $2" = "volume exists" ] && grep -qx "$3" "%s/volumes" 2>/dev/null; then exit 0; fi\nexit 1\n'
                 % (tool, LOG, T))
     os.chmod(os.path.join(STUB, tool), 0o755)

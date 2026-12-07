@@ -70,7 +70,7 @@ with open({LOG!r}, "a") as f:
 sys.exit(1 if a[:2] in (["container", "exists"], ["volume", "exists"]) else 0)
 ''')
 with open(os.path.join(STUB, "systemctl"), "w") as f:
-    f.write('#!/bin/sh\ncase "$*" in *is-active*) exit 1;; esac\nexit 0\n')
+    f.write('#!/bin/sh\ncase "$*" in *is-active*agnt-snbx-auth-watch*) exit 0;; *is-active*) exit 1;; esac\nexit 0\n')
 with open(os.path.join(STUB, "systemd-run"), "w") as f:
     f.write("#!/bin/sh\nexit 0\n")
 with open(os.path.join(STUB, "ip"), "w") as f:
