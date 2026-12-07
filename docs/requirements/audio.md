@@ -2,7 +2,7 @@
 
 Part of the environment requirements; general (goal, threat model, risks) -- [README.md](README.md).
 
-Problem: the pulse protocol gives the client `LOAD_MODULE`. `module-ladspa-sink plugin=/abs/x.so` -> `dlopen` in the host pipewire-pulse (code running as the host user, CVE-2026-5674); `module-pipe-sink file=` writes host files; `module-native-protocol-tcp` opens a port. The container has places to put its own `.so` (for example, the gate's `requests/`). Therefore the main host pulse socket (`/run/user/1000/pulse/native`) is **never mounted** into the container.
+Problem: the pulse protocol gives the client `LOAD_MODULE`. `module-ladspa-sink plugin=/abs/x.so` -> `dlopen` in the host pipewire-pulse (code running as the host user, CVE-2026-5674); `module-pipe-sink file=` writes host files; `module-native-protocol-tcp` opens a port. The container has places to put its own `.so` (for example, its volumes, readable on the host, S-15). Therefore the main host pulse socket (`/run/user/1000/pulse/native`) is **never mounted** into the container.
 
 | Status | ID | Requirement |
 |--------|----|------------|
