@@ -20,9 +20,9 @@ Diagrams (components, trust boundaries, the delegation cycle): [docs/architectur
   The original on the host is not mounted. Only you push outward, from the host.
 - Network: the internet is open; the host's addresses (taken at `up`) and the private and special-use
   ranges (LAN, link-local, CGNAT, multicast, ...) are closed by a deny list (container `agnt-snbx-netguard`).
-- No `sudo` in the containers (G-0): `sudo` only prints a hint. Root work in a sandbox (installing a package,
-  a root-only debug step) is done by you from the host (`agnt-snbx root -- CMD`); packages that stay needed go
-  into the image recipe.
+- No sudo gate and no modes (G-0): root work in a sandbox (installing a package, a root-only debug step) is done
+  from the host, by you or by the host agent with your approval of each call: `agnt-snbx root -- CMD...`
+  (`agnt-snbx task root -- CMD...` for the task container).
 - Profiles: `headless` (a virtual X screen inside, no viewer; no ports published) and
   `display` (game windows in a nested Weston on the host, GPU, sound).
 
@@ -54,7 +54,7 @@ agnt-snbx check            # sandbox self-check
 `agnt-snbx` (a link to `sandbox.sh` of the installed engine) finds the sandbox by walking up from the current
 directory to `agnt-snbx.conf`; from elsewhere add `-C DIR` after the subcommand
 (`agnt-snbx check -C ~/sandboxes/ourgame`). `agnt-snbx list` shows all sandboxes, `agnt-snbx rm NAME`
-removes one (containers, volumes, gate unit; the directory stays). The sandbox directory may be
+removes one (containers, volumes, freeze flag; the directory stays). The sandbox directory may be
 kept in git; it must not lie inside the engine repo or inside its `REPO`.
 
 Nothing is installed into the host system (no root): `./install.sh` copies the whole engine (the
@@ -64,9 +64,9 @@ HEAD, so an agent branch is never installed unseen), links `~/.local/bin/agnt-sn
 `~/.local/bin/sandbox-task` and `~/.claude/skills/sandbox-task` into its `host/` and adds three hooks to
 `~/.claude/settings.json` (backup: `settings.json.agnt-snbx.bak`). `agnt-snbx check` warns when
 the copy differs from the repo it was made from. `./sandbox.sh` run in the repo uses the repo's
-engine (tests). The sudo gate daemon, the nested Weston and the separate
-sound instance run from the engine's `host/` as transient `systemd --user` units (`systemd-run`), started by
-`agnt-snbx up` on first use (one gate daemon per sandbox). The gate daemons stay until logout or `agnt-snbx stop-host`;
+engine (tests). The nested Weston and the separate
+sound instance (profile `display`) run from the engine's `host/` as transient `systemd --user` units (`systemd-run`), started by
+`agnt-snbx up`; they stay until logout or `agnt-snbx stop-host`;
 `down` stops the Weston window and sound of its sandbox (each sandbox in `display` has its own).
 
 **Memory and CPU limits are not set by the sandbox** (your call, not ours): only the number of
@@ -88,19 +88,18 @@ then log in again and add `mem_limit:`/`cpus:` to the `dev`/`task` services in a
 | Command | What it does |
 |---|---|
 | `new DIR --name NAME [--repo PATH]` / `list` / `rm [NAME]` | create a sandbox directory / list the sandboxes / remove a sandbox (asks; the directory stays) |
-| `up [headless\|display]` / `down` | start / stop the sandbox (and its Weston/sound; the gate daemon stays) |
-| `stop-host` | stop the host units of all sandboxes (gate daemons, Weston, sound) |
+| `up [headless\|display]` / `down` | start / stop the sandbox (and its Weston/sound); `up` refuses a frozen sandbox |
+| `stop-host` | stop the host units of all sandboxes (Weston, sound) |
 | `shell [--plain]` | tmux session `main` in the container as `dev` (survives closing the terminal); `--plain`: an ordinary bash without tmux |
-| `root` | root shell in the container **bypassing the gate** (for you only) |
+| `root -- CMD...` | run CMD as root in the container (`podman exec -u 0`, argv as given, no shell, its exit code; refused while paused or frozen); a root shell: `root -- bash`. The host agent's hook always asks you (G-0b) |
 | `code` | a separate VS Code connected to the container |
 | `init` / `push [branch]` | send a branch of `REPO` to the container as `host/<branch>` |
 | `fetch [--print]` | pull agent branches into `sandbox-NAME/*` of `REPO`; the report (branch names, commit subjects, findings: agent text) goes to `sandbox-out/fetch-*.txt`, the terminal gets only counts and warnings (`--print`: the report on the terminal, for you); review with `git diff`/`git show`, never check an agent branch out |
 | `agent run [--model M] TOPIC TASK` | give TASK to the sandbox's agent (`AGENT` in `agnt-snbx.conf`: `claude` or `opencode`; the host agent may do it only for `claude`, D-12; `--model M`, claude only: `claude --model M`, e.g. `haiku`, `sonnet` or a full id, for small tasks on a cheaper model): worktree `/work/trees/TOPIC`, branch `agent/TOPIC` from `host/<REPO's branch>` (again on the same TOPIC: the conversation continues); its answer goes to `sandbox-out/agent-TOPIC-*.txt` (untrusted), the terminal shows only the exit code and the number of commits; the result comes back by `fetch` (D-7) |
 | `pull-files [--task] [--all] <path>` | copy files from `/work/<path>` to `sandbox-out/` of the sandbox directory (`--task`: of the current directory); without the exec bit and, unless `--all`, without what host tools run or read as instructions (`.git`, `.claude`, `CLAUDE.md`, `.vscode`, ...: `host/task/pull-exclude`) |
 | `put-files [--task] [--force] <dir> [name]` | copy a host directory to `/work/inbox/<name>` (without symlinks and setuid) |
-| `task up\|down\|shell\|check\|reset [--all]` | **task container** `agnt-snbx-task` (one for all sandboxes; optional settings `~/.config/agnt-snbx/task.conf`: `DNS_SERVER`, `TASK_PIDS_LIMIT`): analysis of foreign code, archives, experiments. No GPU/display/sound, no `sudo`, its own `/work` and `$HOME`, its own network with the same rules. Thrown away as a whole |
-| `freeze` / `thaw` | pause / unpause the container manually |
-| `gate [list\|show N [--json]\|allow N CODE\|deny\|stop N\|watch [--all]]` | sudo requests (G-16, G-19): `watch --all` in a spare terminal shows each request of every sandbox and asks for its 4-letter code (Enter = deny, `s` = stop) |
+| `task up\|down\|shell\|root -- CMD...\|check\|reset [--all]` | **task container** `agnt-snbx-task` (one for all sandboxes; optional settings `~/.config/agnt-snbx/task.conf`: `DNS_SERVER`, `TASK_PIDS_LIMIT`): analysis of foreign code, archives, experiments. No GPU/display/sound, no `sudo`, its own `/work` and `$HOME`, its own network with the same rules. Thrown away as a whole |
+| `freeze` / `thaw` | emergency pause (G-13): `freeze` pauses the container and sets a host flag (`~/.local/state/agnt-snbx/frozen/NAME`); it stays paused (`up` refuses, `check` says `frozen`) until `thaw` |
 | `reset [--all]` | recreate `/work` (with `--all` -- also `/home/dev` with the agents' logins) |
 | `check` | all sandbox checks |
 
@@ -209,7 +208,7 @@ agents are read only by the `sandbox-answer-reader` subagent; `task-hook` denies
 Claude Code sessions after installing. Add by hand the rules `"ask": ["Edit(~/.*)", "Edit(~/.*/**)"]` for dot files in the home directory (they work without the hook too).
 
 And `ask` rules for docker/podman (H-5): `"Bash(docker:*)", "Bash(/usr/bin/docker:*)", "Bash(podman:*)", "Bash(/usr/bin/podman:*)", "Bash(./sandbox.sh root:*)",
-"Bash(agnt-snbx root:*)"` (the hook asks for any `agnt-snbx`/`sandbox.sh` command, except `agent run` into a Claude sandbox and plain `fetch`) -- membership in the `docker` group is root on the host (documented Docker behavior); the sandbox does not need it (rootless Podman).
+"Bash(agnt-snbx root:*)"` (the hook asks for any `agnt-snbx`/`sandbox.sh` command, except `agent run` into a Claude sandbox and plain `fetch`; for `root` and `task root` it always asks, G-0b) -- membership in the `docker` group is root on the host (documented Docker behavior); the sandbox does not need it (rootless Podman).
 
 Root on the host for the host agent (H-6, optional): `"ask": ["Bash(sudo:*)", "Bash(/usr/bin/sudo:*)"]`
 (not in `deny`), `"env": {"SUDO_ASKPASS": "/usr/libexec/ssh/gnome-ssh-askpass"}`. The agent runs
@@ -234,26 +233,11 @@ opening the project in regular VS Code or building it on the host. Especially:
 `.vscode/`, `.devcontainer/`, `CMakeLists.txt`, `CMakePresets.json`, `Makefile`, `.envrc`,
 `.gitmodules` (`ext::`, `file://`), `.gitattributes` with filters.
 
-**Approving sudo from the console** (G-15, G-16, G-19). Each `sudo` in the container waits for you
-(the container is paused, 300 s, then deny); a desktop notification says which sandbox waits.
-- `agnt-snbx gate watch --all` in a spare terminal (from any directory): prints each request of
-  every sandbox (sandbox name, who, where, command, the agent's reason marked UNVERIFIED, and a
-  random 4-letter **code**). To allow, type the code (case ignored; your input is echoed back,
-  so a wrong keyboard layout shows up and you are asked again). Enter or a wrong code = deny,
-  `s` = stop the container. `agnt-snbx gate watch` - only the current sandbox.
-- One-off: `agnt-snbx gate` (list), `gate show N`, `gate allow N CODE`, `gate deny|stop N`
-  (a nonce prefix is enough). The code is only in the console (not in the notification, not in `show --json`).
-
-There is no window any more; an old `GATE_UI` line in `agnt-snbx.conf` is refused: remove it.
-
-**Approving sudo**:
-- do not approve commands that read files writable by the agent (`Makefile`,
-  scripts and rpms from `/work`): their content is not visible in the request and may change after approval;
-- interactive commands (`vi`, `less`, `man`, `git`, `systemctl`, `journalctl`) after
-  approval are a root shell;
-- `s` (stop) -- denial and `podman stop`, if the agent behaves strangely;
-- while the container is paused, agents' API requests may break off -- they will retry;
-  a connected VS Code may ask to "Reload Window".
+**Root work in a sandbox** (G-0): there is no sudo gate; `agnt-snbx root -- CMD...` runs one
+command as root in the dev container (`task root` for the task container). Read the whole command
+before you approve it (the host agent's hook asks for each call); do not approve commands that run
+files writable by the agent (`Makefile`, scripts and rpms from `/work`); a package that stays
+needed belongs in the image recipe.
 
 **VS Code** is a trusted channel. Open it **only via `agnt-snbx code`**
 (otherwise your gpg agent gets into the container) and **keep the window closed while agents work

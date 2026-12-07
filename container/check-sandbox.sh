@@ -143,6 +143,10 @@ if (( task )); then
     [[ -n "$mnts" && "$mnts" == "$expected" ]] \
         && ok "only expected mounts: no host binds but the login store (D-13b)" \
         || bad "unexpected mount set: $(echo $mnts)"
+else
+    # G-0b: no gate on the host, so no gate directories in dev (the sudo part: G-0a)
+    awk '$5 ~ /^\/run\/sudo-gate\// {f=1} END {exit f}' /proc/self/mountinfo \
+        && ok "no gate directories mounted" || bad "gate directories are mounted"
 fi
 # Claude Code must be able to read managed-settings (directory with the x bit!), but not modify it.
 if python3 -I -c 'import json; json.load(open("/etc/claude-code/managed-settings.json"))' 2>/dev/null \

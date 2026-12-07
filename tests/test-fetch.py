@@ -140,8 +140,8 @@ for i, r in enumerate(run("git", "-C", ENG, "for-each-ref", "--format=%(refname)
 rc, out = run(SH, "fetch", "--print", "-C", B)
 ok(rc == 0 and "!! engine repo" not in out and "no new commits from the agents" in out,
    "engine repo, no new commits: no engine warning, says nothing new", out)
-ok(os.path.isfile(os.path.join(ROOT, "host", "sudo-gate", "agnt-snbx-sudo-gate")),
-   "the marker file exists in this engine (a rename must update engine_repo in sandbox.sh)")
+ok(run("git", "-C", ROOT, "rev-list", "--all", "-1", "--", "host/sudo-gate/agnt-snbx-sudo-gate")[1].strip() != "",
+   "the marker file is in the history of this engine (engine_repo in sandbox.sh; the file itself is gone, G-0b)")
 
 # A failing check is an error, not "clean" (review of a6d6094).
 with open(os.path.join(STUB, "git"), "w") as f:     # git diff fails inside check-text only

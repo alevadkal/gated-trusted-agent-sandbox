@@ -1,9 +1,7 @@
 # Sandbox settings (yours to edit; `agnt-snbx new DIR --name NAME` writes this file into DIR).
-# KEY=value, ASCII. The generated compose.vars (HOST_IPS, GATE_DIR, ...) is written by `up`.
+# KEY=value, ASCII. The generated compose.vars (HOST_IPS, COMPOSE_FILE, ...) is written by `up`.
 NAME=
 PROFILE=headless
-# normal: own code, sudo inside needs no confirmation; strict: foreign code, sudo via the gate.
-MODE=normal
 # The agent of this sandbox for `agent run`: claude or opencode (one agent per sandbox).
 AGENT=claude
 # Shared Claude login store of all sandboxes and the task container (D-13b): shared (default);
