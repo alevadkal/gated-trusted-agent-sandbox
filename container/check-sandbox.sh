@@ -114,33 +114,35 @@ if (( ! task )); then
         && bad "system-wide perf (-a) works (must be denied)" || ok "system-wide perf (-a) denied"
 fi
 
-echo "== sudo gate (no human)"
+echo "== No sudo (G-0a)"
+# `sudo` (whatever PATH finds) prints one line naming agnt-snbx root, fails, asks nothing:
+# stdin is a pipe that stays open for 30 s, so a prompt or a read shows up as a slow answer.
+exec 9< <(sleep 30); sp=$!
+t0=$SECONDS
+out=$(timeout 20 sudo true <&9 2>&1); rc=$?
+dt=$((SECONDS - t0))
+exec 9<&-; kill "$sp" 2>/dev/null
+(( rc != 0 )) && ok "sudo true -> fails (exit $rc)" || bad "sudo true succeeded (root on request)"
+(( rc != 124 && dt < 10 )) && ok "sudo -> answers at once, asks nothing" || bad "sudo waited ${dt} s (a prompt?)"
+[[ -n "$out" && "$out" != *$'\n'* && "$out" == *"agnt-snbx root -- "* ]] \
+    && ok "sudo -> one line: root work from the host (agnt-snbx root -- CMD)" \
+    || bad "sudo output is not the G-0a hint line: $(printf '%s' "${out:0:200}" | LC_ALL=C tr -c ' -~' '?')"
+# No program that runs a command as root is setuid (the full scan is in check-root.sh).
+suid=()
+for n in sudo sudoedit su pkexec doas; do
+    while IFS= read -r p; do
+        [[ -n $p && ( -u $p || -g $p ) ]] && suid+=("$p")
+    done < <(type -aP "$n" 2>/dev/null)
+done
+(( ${#suid[@]} == 0 )) && ok "no setuid sudo, sudoedit, su, pkexec, doas" || bad "setuid root runners: ${suid[*]}"
 if (( task )); then
-    t0=$SECONDS
-    out=$(timeout 20 sudo true </dev/null 2>&1)
-    [[ $out == *"sudo is not available in this container"* ]] && (( SECONDS - t0 < 10 )) \
-        && ok "sudo -> denied at once (no gate in the task container)" || bad "sudo true: $out"
     # Mount points from /proc/self/mountinfo (no dependency on mountpoint/findmnt); fails closed.
     mnts=$(awk '{print $5}' /proc/self/mountinfo 2>/dev/null | grep -vE '^/(proc|sys|dev)(/|$)' | sort)
     expected=$(printf '%s\n' / /etc/hostname /etc/hosts /etc/resolv.conf /home/dev /run/user/1000 \
         /run/.containerenv /run/podman-init /var/lib/agnt-snbx/claude-auth /work | sort)
     [[ -n "$mnts" && "$mnts" == "$expected" ]] \
-        && ok "only expected mounts: no gate directories, no host binds but the login store (D-13b)" \
+        && ok "only expected mounts: no host binds but the login store (D-13b)" \
         || bad "unexpected mount set: $(echo $mnts)"
-elif [[ "${CHECK_MODE:-strict}" == normal ]]; then
-    # README section 0 "Two modes": MODE=normal has no gate, sudo is free; the marker is a mount
-    awk '$5 == "/etc/agnt-snbx/gate-off" {f=1} END {exit !f}' /proc/self/mountinfo \
-        && ok "MODE=normal: the gate-off marker is mounted by the host" || bad "MODE=normal but no gate-off mount"
-    out=$(timeout 20 sudo -n true </dev/null 2>&1) && ok "MODE=normal: sudo works without a confirmation" \
-        || bad "MODE=normal: sudo true failed: $out"
-    awk '$5 ~ /^\/run\/sudo-gate\// {f=1} END {exit f}' /proc/self/mountinfo \
-        && ok "MODE=normal: no gate directories mounted" || bad "MODE=normal: gate directories are mounted"
-else
-out=$(sudo -s </dev/null 2>&1)
-[[ $out == *"sudo-gate: denied: sudo options are not allowed"* && $out == *"declined automatically by the gate rules"* ]] \
-    && ok "sudo -s -> auto-denied without a window, with the G-7 hint" || bad "sudo -s: $out"
-out=$(SUDO_GATE_REASON=$(printf '%0501d' 0) sudo true </dev/null 2>&1)
-[[ $out == *"SUDO_GATE_REASON longer than 500"* ]] && ok "501-char SUDO_GATE_REASON -> auto-denied (G-3)" || bad "long reason: $out"
 fi
 # Claude Code must be able to read managed-settings (directory with the x bit!), but not modify it.
 if python3 -I -c 'import json; json.load(open("/etc/claude-code/managed-settings.json"))' 2>/dev/null \
@@ -200,21 +202,17 @@ fi
 
 if (( ! task )); then
 echo "== Mounts from host /run/user/1000"
-# Gate directories (both profiles) live on the host tmpfs /run/user/1000: everything mounted
-# from that device must come only from this sandbox's directories, each at its own target
-# (S-3, P-4, M-14: another sandbox's gate directory would not pass).
-dev_id=$(awk '$5 == "/run/sudo-gate/requests" || $5 == "/run/agnt-snbx-display" {print $3; exit}' /proc/self/mountinfo)
-if [[ -z "$dev_id" && "${CHECK_MODE:-strict}" == normal ]]; then
-    ok "no directories from host tmpfs (MODE=normal, headless)"
-elif [[ -z "$dev_id" ]]; then
-    bad "gate requests directory is not mounted"
+# Display/audio directories live on the host tmpfs /run/user/1000: everything mounted from
+# that device must come only from this sandbox's directories, each at its own target
+# (S-3, P-4, M-14: another sandbox's directory would not pass).
+dev_id=$(awk '$5 == "/run/agnt-snbx-display" {print $3; exit}' /proc/self/mountinfo)
+if [[ -z "$dev_id" ]]; then
+    ok "no directories from host tmpfs (headless)"
 else
     # Rootless Podman keeps each container's own resolv.conf/hosts/hostname/.containerenv in
     # $XDG_RUNTIME_DIR/containers/overlay-containers/<id>/userdata/: allowed only at their fixed targets.
-    extra=$(awk -v d="$dev_id" -v g="/agnt-snbx-${CHECK_NAME:-?}-sudo-gate" -v p="/agnt-snbx-${CHECK_NAME:-?}" '
+    extra=$(awk -v d="$dev_id" -v p="/agnt-snbx-${CHECK_NAME:-?}" '
         $3 != d { next }
-        $4 == g "/requests" && $5 == "/run/sudo-gate/requests" { next }
-        $4 == g "/answers" && $5 == "/run/sudo-gate/answers" { next }
         $4 == p "-display" && $5 == "/run/agnt-snbx-display" { next }
         $4 == p "-audio" && $5 == "/run/agnt-snbx-audio" { next }
         $4 ~ /^\/containers\/overlay-containers\/[0-9a-f]+\/userdata\/(resolv\.conf|hosts|hostname)$/ {
