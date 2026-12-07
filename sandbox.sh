@@ -479,6 +479,7 @@ cmd_fetch() {
 # shellcheck disable=SC2016  # expanded by bash in the container, from its arguments
 AGENT_SCRIPT='set -eu
 work=$1 agent=$2 topic=$3 base=$4 task=$5 model=${6:-}
+export AGNT_SNBX_RUN=$7    # D-7b: every process of the run inherits it; REAP_SCRIPT finds them by it
 main=$work/main tree=$work/trees/$topic
 mkdir -p "$work/trees"
 exec 9>"$work/trees/.$topic.lock"
@@ -505,6 +506,36 @@ case $agent in
 esac
 echo
 echo "commits: $(git rev-list --count "$base..agent/$topic")"'
+# D-7b: after a run (done, failed or interrupted) stop every process of the container user whose
+# environment holds the run's marker AGNT_SNBX_RUN=$1 (own session or process group included):
+# TERM, then KILL after 5 s. Prints how many there were. The marker is an argument here, not in
+# this script's environment, so the reaper is not its own target. Known issue, deferred: a process
+# that clears its environment escapes; the top bash of AGENT_SCRIPT exports the marker only to its
+# children (it ends by itself when they are gone).
+# shellcheck disable=SC2016  # expanded by bash in the container, from its arguments
+REAP_SCRIPT='m=AGNT_SNBX_RUN=$1 seen=" "
+pids() { grep -lxzF "$m" /proc/[0-9]*/environ 2>/dev/null | cut -d/ -f3; }
+left=$(pids)
+for sig in TERM KILL; do
+    for _ in $(seq 50); do
+        [ -n "$left" ] || break
+        for p in $left; do case $seen in *" $p "*) ;; *) seen="$seen$p " ;; esac; done
+        kill -"$sig" $left 2>/dev/null || true
+        sleep 0.1
+        left=$(pids)
+    done
+done
+set -- $seen
+echo $#'
+agent_reap() {    # agent_reap TOPIC RUN: D-7b, stop what the run left in the container
+    local n
+    n=$(podman exec -i -u dev -w /work "$DEV" bash -c "$REAP_SCRIPT" reap "$2" </dev/null 2>/dev/null) || true
+    if [[ ! "$n" =~ ^[0-9]{1,6}$ ]]; then
+        echo "agent $1: could not check for leftover processes (marker AGNT_SNBX_RUN=$2)" >&2
+    elif [[ "$n" != 0 ]]; then
+        echo "agent $1: stopped $n leftover process(es)"
+    fi
+}
 cmd_agent() {
     local usage="usage: agent run [--model M] TOPIC TASK (M: e.g. sonnet, haiku, claude-sonnet-5-5; TOPIC: [a-z0-9-], TASK: one argument)"
     [[ "${1:-}" == run ]] || die "$usage"
@@ -518,7 +549,7 @@ cmd_agent() {
             || die "--model: a-z, 0-9, . and -, up to 64 characters (an alias like sonnet, haiku, opus or a full id like claude-sonnet-5-5)"
     fi
     [[ $# -eq 2 && -n "$2" ]] || die "$usage"
-    local topic=$1 task=$2 base out rc
+    local topic=$1 task=$2 base out rc run
     [[ "$topic" =~ ^[a-z0-9][a-z0-9-]{0,39}$ ]] || die "TOPIC: a-z, 0-9 and -, up to 40 characters"
     select_repo
     [[ -z "$model" || "${AGENT:-claude}" == claude ]] \
@@ -533,8 +564,12 @@ cmd_agent() {
     mkdir -p "$SBX/sandbox-out"
     echo "agent $topic: ${AGENT:-claude}${model:+ (model $model)} in $DEV (base $base) ..."
     rc=0
-    podman exec -i -u dev -w /work "$DEV" bash -c "$AGENT_SCRIPT" agent /work "${AGENT:-claude}" "$topic" "$base" "$task" "$model" </dev/null 2>&1 \
+    run=$topic-$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+    trap 'agent_reap "$topic" "$run"; exit 130' INT TERM HUP    # Ctrl-C: the container side goes on
+    podman exec -i -u dev -w /work "$DEV" bash -c "$AGENT_SCRIPT" agent /work "${AGENT:-claude}" "$topic" "$base" "$task" "$model" "$run" </dev/null 2>&1 \
         | head -c 1000000 | LC_ALL=C tr -c '\n -~' '?' > "$out" || rc=$?
+    agent_reap "$topic" "$run"
+    trap - INT TERM HUP
     # the last line is ours (commits: N); everything else is the agent's text
     local commits
     commits=$(tail -1 "$out" | sed -n 's/^commits: \([0-9]\{1,6\}\)$/\1/p')
