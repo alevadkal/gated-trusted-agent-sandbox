@@ -162,7 +162,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
 | [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4e, M-4d, M-6b, M-14b, M-19c, M-2..M-7, M-12..M-20, M-22 | `[~]` M-19d; `[ ]` M-6c, M-8, M-12b, M-17b, M-18b, M-21; `[-]` M-1, M-4b, M-7b, M-9, M-10, M-11, M-19b |
-| [sudo-gate.md](sudo-gate.md) | User and sudo gate | D-1..D-4, G-5b, G-6b, G-7b, G-1..G-17, G-19..G-21 | `[ ]` G-0, G-0a, G-0b, G-0c, D-1b, G-1b, G-2b, G-4b; `[-]` G-18, G-20b |
+| [sudo-gate.md](sudo-gate.md) | User and sudo gate | G-0a, G-5b, G-6b, G-7b, G-1..G-17, G-19..G-21, D-1..D-4 | `[ ]` G-0, G-0b, G-0c, D-1b, G-1b, G-2b, G-4b; `[-]` G-18, G-20b |
 | [toolchain.md](toolchain.md) | Toolchain | T-7b, T-1..T-10 | `[ ]` T-6b, T-7c, T-9b |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |
@@ -222,9 +222,8 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **M-18b** The user's `ask` rule for `agnt-snbx root` ([sandboxes.md](sandboxes.md)). Left: the user's `ask` rule `Bash(agnt-snbx root:*)` in `~/.claude/settings.json` (a second layer; not edited by agents). Priority: 2.
 - `[~]` **M-19d** Other weak spots of the tests ([sandboxes.md](sandboxes.md)). Left: that test with a fresh registered sandbox without a profile.
 - `[ ]` **M-21** Terms and structure cleanup ([sandboxes.md](sandboxes.md)). Left: rename in requirements and code; split `sandbox.sh` when step 4 lands.
-- `[ ]` **G-0** No sudo in the containers; root work is done from the host ([sudo-gate.md](sudo-gate.md)). Left: G-0a, G-0b, G-0c.
-- `[ ]` **G-0a** No sudo in the images ([sudo-gate.md](sudo-gate.md)). Left: all.
-- `[ ]` **G-0b** Host side without the gate ([sudo-gate.md](sudo-gate.md)). Left: all.
+- `[ ]` **G-0** No sudo in the containers; root work is done from the host ([sudo-gate.md](sudo-gate.md)). Left: G-0c; the G-0b task-container pause question.
+- `[ ]` **G-0b** Host side without the gate ([sudo-gate.md](sudo-gate.md)). Left: decide whether the task container needs freeze/thaw (D-13c pauses it too); live check after the next `./install.sh` and `up` (with D-13d).
 - `[ ]` **G-0c** Docs without sudo ([sudo-gate.md](sudo-gate.md)). Left: all.
 - `[ ]` **D-1b** `check` for NOSETENV, empty `env_keep` and the locked root p ([sudo-gate.md](sudo-gate.md)). Left: add checks for NOSETENV/empty env_keep (`sudo -l`) and a locked root password.
 - `[ ]` **G-1b** Checks of the gate plugin's environment and entry points ([sudo-gate.md](sudo-gate.md)). Left: checks: caller's PYTHONPATH/PYTHONHOME ignored, `sudo -l`/`-v` do not reach the plugin; drop the pam_exec fallback text.
