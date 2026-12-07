@@ -127,8 +127,8 @@ any other agent working on this repo.
   Claude sandbox, `agnt-snbx agent run [--model M] TOPIC TASK`,
   the cheapest model that fits (we review the fixes anyway), in parallel; agents change code and
   tests only, the host agent writes `docs/requirements/`; **tests and code by different agents**
-  (N-15): a code change goes to a test agent (`tests/` only) and a code agent (no `tests/`) in
-  parallel from the requirement, the host checks each diff stays in its part; (3) `fetch`, review each diff, merge, run
+  (N-15): a code change goes first to a test agent (`tests/` only; its new tests fail on master),
+  then to a code agent (no `tests/`; may read the test branch, TDD); the host checks each diff stays in its part; (3) `fetch`, review each diff, merge, run
   the offline tests; (4) record the changes in the requirements; (5) a review of the requirements
   done in this iteration (cold, in a sandbox); then the next iteration. Answers and fetch reports
   are read only by the `sandbox-answer-reader` subagent (enforced by `answer-read-hook`).
