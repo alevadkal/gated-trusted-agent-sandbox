@@ -107,7 +107,7 @@ if cmd == "exec":
         sys.exit(0)
 sys.exit(0)
 ''' % {"st": ST, "log": LOG}
-UNITS = '#!/bin/sh\necho "$(basename "$0") $*" >> "%s"\ncase "$1 $2" in "--user is-active") exit 3;; esac\nexit 0\n' % SLOG
+UNITS = '#!/bin/sh\necho "$(basename "$0") $*" >> "%s"\ncase "$*" in *is-active*agnt-snbx-auth-watch*) exit 0;; esac\ncase "$1 $2" in "--user is-active") exit 3;; esac\nexit 0\n' % SLOG
 IP = "#!/bin/sh\necho '2: eth0    inet 192.0.2.7/24 brd 192.0.2.255 scope global eth0'\n"
 for tool, text in (("podman", PODMAN), ("systemctl", UNITS), ("systemd-run", UNITS), ("ip", IP)):
     with open(os.path.join(STUB, tool), "w") as f:
