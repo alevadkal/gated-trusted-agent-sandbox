@@ -260,6 +260,11 @@ There is no window any more; an old `GATE_UI` line in `agnt-snbx.conf` is refuse
 on their own**: connecting after autonomous work = trusting everything the agent wrote to
 `/home/dev` and `/work`.
 
+**One Claude login for all sandboxes** (D-13b): every `AGENT=claude` sandbox and the task container share
+`~/.local/share/agnt-snbx/claude-auth/`; one of them can log out or swap the login of all
+(known issue, deferred: `docs/requirements/README.md`). After a suspected compromise remove that
+directory and log in again; `reset --all` and `rm` do not touch it.
+
 **Sound** (`display`) goes through a separate pipewire-pulse: the agent can play sound and
 change the volume, but cannot record sound or load modules.
 
@@ -275,10 +280,11 @@ change the volume, but cannot record sound or load modules.
 
 ```bash
 agnt-snbx list            # each sandbox: agnt-snbx rm NAME (code in /work and agent logins!)
+rm -r ~/.local/share/agnt-snbx/claude-auth   # the shared Claude login (D-13b); rm does not touch it
 agnt-snbx task down
 podman volume rm agnt-snbx-task-work agnt-snbx-task-home
 podman network rm agnt-snbx-task; podman rmi agnt-snbx-dev agnt-snbx-base agnt-snbx-netguard
-./install.sh --uninstall   # refuses while sandboxes exist; host units, ~/.agnt-snbx, the three links, the two hooks
+./install.sh --uninstall   # refuses while sandboxes exist; host units, ~/.agnt-snbx, the three links, the hooks, our deny entries
 git -C "$REPO" remote remove sandbox-NAME   # per sandbox with a REPO; the sandbox directories are yours
 ```
 
