@@ -28,8 +28,8 @@ with tempfile.TemporaryDirectory() as root:
     for cmd in ("docker ps", "/usr/bin/docker run -v /:/host x", "env docker ps", "bash -c 'docker ps'",
                 "ls; docker ps", "docker-compose up", "podman run x", "nerdctl ps",
                 "curl --unix-socket /var/run/docker.sock http://x/containers/json",
-                "./sandbox.sh up", "cd /x && ./sandbox.sh root", "DOCKER_HOST=x docker ps",
-                "agnt-snbx root", "cd /x && agnt-snbx up -C /y", "~/.local/bin/agnt-snbx shell", "bash -c 'agnt-snbx rm a'"):
+                "./sandbox.sh up", "cd /x && ./sandbox.sh down", "DOCKER_HOST=x docker ps",
+                "agnt-snbx check", "cd /x && agnt-snbx up -C /y", "~/.local/bin/agnt-snbx shell", "bash -c 'agnt-snbx rm a'"):
         expect("ask", cmd, mode="auto", **c)
     expect(None, "cat container/Dockerfile", mode="auto", **c)
     # H-6: root escalation on the host always asks
@@ -123,6 +123,11 @@ with tempfile.TemporaryDirectory() as root:
     expect("deny", "agnt-snbx agent run t1 x", mode="auto", cwd=sb_o)
     expect("ask", "agnt-snbx agent run t1 x -C " + sb_n, mode="auto", **c)
     expect("ask", "agnt-snbx agent run t1 x", mode="auto", cwd=root)
+    # G-0d: no root rule (agnt-snbx root is gone): the word root is an ordinary topic or task word
+    # req: G-0d
+    expect("allow", "agnt-snbx agent run root x", mode="auto", **c)
+    expect("allow", "agnt-snbx agent run t1 'why does the build need root'", mode="auto", **c)
+    expect("allow", "agnt-snbx agent run t1 root -C " + sb_c, mode="default", **c)
     # --model M (user 2026-12-06): the same rules, M checked as in sandbox.sh
     expect("allow", "agnt-snbx agent run --model haiku t1 x", mode="auto", **c)
     expect("allow", "agnt-snbx agent run --model claude-sonnet-5-5 t1 'do x' -C " + sb_c, mode="default", **c)
@@ -141,7 +146,7 @@ with tempfile.TemporaryDirectory() as root:
     expect("ask", "agnt-snbx agent run t1 'x'", mode="plan", **c)
     for cmd in ("agnt-snbx agent run Bad 'x'", "agnt-snbx agent run t1 \"$(id)\"", "agnt-snbx agent run t1 x; id",
                 "agnt-snbx agent run t1 a b", "agnt-snbx agent run t1 ''", "agnt-snbx agent run t1 -C",
-                "agnt-snbx agent run t1 x -C ~/s", "agnt-snbx fetch --env", "agnt-snbx root", "agnt-snbx up",
+                "agnt-snbx agent run t1 x -C ~/s", "agnt-snbx fetch --env", "agnt-snbx freeze", "agnt-snbx up",
                 "agnt-snbx agent run t1 x | sh", "env agnt-snbx fetch", "agnt-snbx -C /x fetch"):
         expect("ask", cmd, mode="auto", **c)
     expect(None, "sandbox-task help x", **c)
@@ -150,7 +155,7 @@ with tempfile.TemporaryDirectory() as root:
                 "grep -r x /home/u/sb/sandbox-out/agent-x.txt", "less sandbox-out/agent-*",
                 "cd /x && cat sandbox-out/fetch-2.txt", "sudo cat sandbox-out/agent-a.txt",
                 "docker cp sandbox-out/agent-a.txt c:/", "sandbox-task put sandbox-out/agent-a.txt",
-                "agnt-snbx fetch; cat sandbox-out/fetch-1.txt", "agnt-snbx root sandbox-out/agent-x",
+                "agnt-snbx fetch; cat sandbox-out/fetch-1.txt", "agnt-snbx pull-files sandbox-out/agent-x",
                 "python3 -c 'print(open(\"sandbox-out/agent-a.txt\").read())'"):
         for mode in ("auto", "default", "bypassPermissions"):
             expect("deny", cmd, mode=mode, **c)
@@ -165,7 +170,7 @@ with tempfile.TemporaryDirectory() as root:
                 "ls sandbox-out; cat sandbox-out/agent-x.txt", "ls sandbox-out | xargs cat",
                 "ls sandbox-out/ag*", "ls $HOME/sb/sandbox-out", "ls `pwd`/sandbox-out",
                 "ls sandbox-out > /tmp/l", "ls 'sandbox-out'", "ls sandbox-out other",
-                "grep -n sandbox-out README.md", "agnt-snbx root sandbox-out"):
+                "grep -n sandbox-out README.md", "agnt-snbx put-files sandbox-out"):
         expect("deny", cmd, mode="auto", **c)
     expect("deny", "cat agent-x.txt", mode="auto", cwd=os.path.join(proj, "sandbox-out"))
     expect("deny", "cat ../x", mode="auto", cwd=os.path.join(proj, "sandbox-out", "sub"))

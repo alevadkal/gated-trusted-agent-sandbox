@@ -171,7 +171,7 @@ fi
 check_log up-again sb up
 cx "test -f /work/$TAG.marker" && ok "D-3 /work survives recreation" || bad "D-3 /work marker lost"
 cx "test -f /home/dev/.$TAG.marker" && ok "D-4 /home/dev (agent logins) survives recreation" || bad "D-4 home marker lost"
-cx "test -e /var/tmp/$TAG.marker" && bad "D-3 /etc change survived (container not recreated?)" || ok "D-3 change outside the volumes is gone"
+cx "test -e /var/tmp/$TAG.marker" && bad "D-3 the /var/tmp marker outside the volumes survived (container not recreated?)" || ok "D-3 change outside the volumes is gone"
 cx 'test -d /home/dev/.claude' && ok "D-4 Claude state dir in the home volume" || echo "  INFO D-4 no ~/.claude yet (no login in this sandbox)"
 
 step "10. Stopped dev, e.g. after a relogin (L-5: up removes stopped containers first)"
