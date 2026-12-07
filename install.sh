@@ -10,8 +10,8 @@
 #   ~/.local/bin/agnt-snbx          -> ~/.agnt-snbx/sandbox.sh (the installed engine, M-7)
 #   ~/.local/bin/sandbox-task       -> ~/.agnt-snbx/host/task/sandbox-task
 #   ~/.claude/skills/sandbox-task   -> ~/.agnt-snbx/host/skills/sandbox-task
-#   ~/.claude/settings.json         PreToolUse hooks task-hook (Bash; it also asks for every
-#                                   `agnt-snbx root` / `task root`: G-0b), edit-scope-hook (Edit|Write|...)
+#   ~/.claude/settings.json         PreToolUse hooks task-hook (Bash; it also asks for
+#                                   agnt-snbx/docker commands: H-5), edit-scope-hook (Edit|Write|...)
 #                                   and answer-read-hook (Read|Grep|Glob: sandbox agent text, D-7);
 #                                   permissions.deny entry Read(~/.local/share/containers/storage/volumes/**)
 #                                   (H-7) and Read(~/.local/share/agnt-snbx/claude-auth/**) (D-13b: the
