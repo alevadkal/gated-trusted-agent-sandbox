@@ -37,8 +37,9 @@ BUILD = ["CMakeLists.txt", "CMakePresets.json", "CMakeUserPresets.json", "*.cmak
 # container/ (built into the image as root or run as root in a container; literally all of it,
 # KISS, one rule): a branch changing them must be reviewed before install. fnmatch's * also
 # matches '/', so "dir/*" covers the whole subtree.
+# N-17: tests/host/* run on the host (tools/test-all), the other tests in a container.
 HOST_CODE = ["host/*", "install.sh", "sandbox.sh", "tools/*", ".githooks/*", "compose*.yaml",
-             ".claude/*", "container/*"]
+             ".claude/*", "container/*", "tests/host/*"]
 EXCLUDE = os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", "host", "task", "pull-exclude")
 MAX_SIZE = 50 * 1024 * 1024       # a bigger blob is a finding, not read (review: fetch stall)
 INTERNAL = 3                      # exit code of an internal error (not "findings")
