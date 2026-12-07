@@ -6,17 +6,12 @@
   Just commit to your branch. `host/*` branches are what the user sent; do not change them.
 - **Commit messages** end with a `Co-Authored-By:` trailer naming you (harness and model), unless
   your harness adds one itself (the user's decision 2026-12-06: agent commits are marked).
-- **sudo**: in normal mode (`sudo -n true` works) it is free. In strict mode it works only as
-  `sudo <command> [arguments]` as root; each call is approved by
-  a human on the host; while waiting, the whole container is paused. Attach a short justification
-  (ASCII, up to 500 chars), it is shown to the human: `SUDO_GATE_REASON="why" sudo <command> [arguments]`.
-  Rejected immediately without approval: sudo options, `VAR=` after `sudo`, shells/interpreters (`bash -c`, `python`...),
-  wrappers (`env`, `xargs`, `timeout`...), non-ASCII characters, commands longer than 1024 bytes.
-  Combine system actions into one meaningful call (`sudo zypper -n in a b c`) and
-  prefer installing without root (pip --user, npm in $HOME, build in $HOME/.local).
+- **No sudo** (G-0): root work (installing a package, a root-only debug step) is done from the host
+  by the user (`agnt-snbx root -- CMD`). Ask for it in your answer: the exact command and why.
+  Prefer installing without root (pip --user, npm in $HOME, build in $HOME/.local).
 - Packages installed via zypper are lost on image rebuild; for anything needed permanently --
   ask the user to add it to the Dockerfile.
-- Do not work around the restrictions of the sandbox and the sudo gate; do not look for host secrets/tokens.
+- Do not work around the restrictions of the sandbox; do not look for host secrets/tokens.
 - **Third-party AI providers.** Before sending data to another provider's model (API,
   CLI agent, free model) or connecting agents of different providers, consider the legal
   risks for the user: provider terms (training on submitted data, ban on training
