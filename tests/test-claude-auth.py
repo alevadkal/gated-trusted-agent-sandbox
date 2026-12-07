@@ -8,6 +8,13 @@ shared, the default, and none) and the task container get claude-auth/ read-writ
 (3) `check` (dev and task) fails when the env differs or the mount is missing, read-only or from
 another host directory, and passes otherwise; with CLAUDE_AUTH=none it requires both absent.
 (4) the install.sh deny entry is in test-install.py.
+Added for the rewritten row (F6, F8, F11): (2) only a sandbox with AGENT=claude gets the store in its
+dev container; AGENT=opencode gets neither mount nor env (any CLAUDE_AUTH) and its check requires
+both absent; the task container keeps it next to such a sandbox. (1) F8: store/ is swapped for a
+symlink to another directory of the user between the code's steps (hook: wrappers of the external
+commands that name claude-auth); that directory keeps its mode, owner and contents. (3) F11: the
+mount is the host claude-auth/ by device and inode: the host dir being a file system root (path "/"
+in the mount table) passes, the root of another file system fails.
 
 HOME is a temporary directory (never the real ~/.local/share/agnt-snbx); podman, systemctl,
 systemd-run and ip are stubs. The compose files named by the stubbed `podman compose` call are
@@ -467,6 +474,85 @@ else:
             ok(rc != 0 and not compose_up_calls(cs), f"{cmd}: {which} owned by another user: refuses to start", out)
             ok((fst.st_mode, fst.st_uid, fst.st_mtime_ns) == (fst2.st_mode, fst2.st_uid, fst2.st_mtime_ns),
                f"{cmd}: the foreign {which} is not changed", (fst, fst2))
+
+# req: D-13b
+# (1) F8: the type, owner and mode checks and the mode change act on the opened directory, not on
+# the path a second time. A container can swap store/ for a symlink to another directory of the
+# user between the check and the chmod. Hook point: wrappers in PATH for the external commands the
+# code may run on these paths; the K-th call whose arguments name claude-auth swaps store/ for a
+# symlink to VICTIM (mode 755, one file) right before the real command runs. K runs from 1 until a
+# run makes fewer than K such calls, so every window between two of these calls is tried. Whatever
+# up then does (refuse or go on), VICTIM keeps its mode, owner and contents.
+HOOK = os.path.join(T, "hook")
+os.makedirs(HOOK)
+HOOK_K = os.path.join(T, "hook-k")
+HOOK_N = os.path.join(T, "hook-n")
+VICTIM = os.path.join(T, "victim")
+HOOKED = ("chmod", "stat", "mkdir", "python3", "perl", "readlink", "realpath", "find", "ls", "install", "chown",
+          "test", "touch", "mv", "cp", "id")
+for n in HOOKED:
+    real = shutil.which(n, path="/usr/bin:/bin")
+    if not real:
+        continue
+    with open(os.path.join(HOOK, n), "w") as f:
+        f.write(f'''#!/bin/sh
+case "$*" in
+*claude-auth*)
+    n=$(/bin/cat {HOOK_N!r} 2>/dev/null || echo 0); n=$((n + 1)); echo $n > {HOOK_N!r}
+    if [ "$n" = "$(/bin/cat {HOOK_K!r})" ]; then
+        /bin/rm -rf {STORE!r} && /bin/ln -s {VICTIM!r} {STORE!r}
+    fi ;;
+esac
+exec {real!r} "$@"
+''')
+    os.chmod(os.path.join(HOOK, n), 0o755)
+
+
+def victim_state():
+    st = os.lstat(VICTIM)
+    return (stat.S_IFMT(st.st_mode), stat.S_IMODE(st.st_mode), st.st_uid, sorted(os.listdir(VICTIM)))
+
+
+for start in ("store/ exists with mode 777", "store/ missing"):
+    for cmd, args in (("up", ("up", "-C", A)), ("task up", ("task", "up"))):
+        tried = 0
+        for k in range(1, 30):
+            reset_store()
+            if os.path.lexists(VICTIM):
+                os.chmod(VICTIM, 0o700)
+                shutil.rmtree(VICTIM)
+            os.makedirs(VICTIM)
+            with open(os.path.join(VICTIM, "keep"), "w") as f:
+                f.write("k\n")
+            os.chmod(VICTIM, 0o755)
+            os.makedirs(AUTH)
+            os.chmod(AUTH, 0o700)
+            if start.startswith("store/ exists"):
+                os.mkdir(STORE)
+                os.chmod(STORE, 0o777)
+            with open(HOOK_K, "w") as f:
+                f.write(str(k))
+            open(HOOK_N, "w").close()
+            before = victim_state()
+            saved = ENV["PATH"]
+            ENV["PATH"] = HOOK + ":" + saved
+            try:
+                rc, out, cs = sh(*args)
+            finally:
+                ENV["PATH"] = saved
+            with open(HOOK_N) as f:
+                made = int(f.read().strip() or 0)
+            if made < k:
+                break                                  # the swap did not happen: no more windows
+            tried += 1
+            after = victim_state()
+            ok(before == after, f"{cmd} ({start}): store/ swapped for a symlink to another directory before "
+               f"call {k} on claude-auth: that directory keeps its mode, owner and contents", (before, after, out))
+        if not tried:      # not a failure: the code may open the paths without an external command naming them
+            print(f"  INFO {cmd} ({start}): no command named claude-auth/, the race above was not tried")
+if os.path.lexists(VICTIM):
+    os.chmod(VICTIM, 0o700)
+    shutil.rmtree(VICTIM)
 reset_store()
 
 # ====================================================================================================
@@ -512,6 +598,31 @@ for auth in ("shared", None, "none"):
 set_conf(A, "MODE", "normal")
 set_conf(A, "CLAUDE_AUTH", None)
 
+# (2) F6: only the dev container of a sandbox with AGENT=claude gets the store; AGENT=opencode
+# never (also with CLAUDE_AUTH=shared set explicitly); AGENT=claude set explicitly does
+for agent in ("opencode", "claude"):
+    set_conf(A, "AGENT", agent)
+    for auth in ("shared", None, "none"):
+        label = f"AGENT={agent}, CLAUDE_AUTH=" + (auth or "unset (default shared)")
+        set_conf(A, "CLAUDE_AUTH", auth)
+        for mode_ in ("normal", "strict"):
+            set_conf(A, "MODE", mode_)
+            for profile in ("headless", "display"):
+                cfg = dev_config(A, profile)
+                if cfg is None:
+                    continue
+                what = f"dev ({label}, {mode_}, {profile})"
+                if "dev" in cfg:
+                    (check_shared if agent == "claude" and auth != "none" else check_none)(cfg["dev"], what)
+                else:
+                    ok(False, f"{what}: compose has dev", list(cfg))
+                for name, svc in cfg.items():
+                    if name != "dev":
+                        check_none(svc, f"{name} of {what}")
+set_conf(A, "AGENT", None)
+set_conf(A, "MODE", "normal")
+set_conf(A, "CLAUDE_AUTH", None)
+
 # one store for all sandboxes: beta's dev mounts the same host directory as alpha's
 ca, cb = dev_config(A, "headless"), dev_config(B, "headless")
 sa = [v.get("source") for v in store_mounts(ca["dev"])] if ca else None
@@ -540,6 +651,16 @@ if ups:
         cfg = effective(files, read_vars(envf))
         check_shared(cfg.get("task", {"environment": {}, "volumes": []}), "task container (run next to a CLAUDE_AUTH=none sandbox)")
     set_conf(A, "CLAUDE_AUTH", None)
+    # AGENT=opencode in a sandbox's conf does not change the task container either
+    set_conf(A, "AGENT", "opencode")
+    rc, out, cs = sh("task", "up", "-C", A)
+    ups = compose_up_calls(cs)
+    ok(ups, "task up -C (AGENT=opencode sandbox) reached compose up", out)
+    if ups:
+        files, envf = compose_of(ups[0])
+        cfg = effective(files, read_vars(envf))
+        check_shared(cfg.get("task", {"environment": {}, "volumes": []}), "task container (run next to an AGENT=opencode sandbox)")
+    set_conf(A, "AGENT", None)
 
 # ====================================================================================================
 # req: D-13b
@@ -654,6 +775,79 @@ else:
                 ("none", None, "", "the env is set (empty)", False),
                 ("bind", AUTH, WANT_ENV, "mount and env both present", False)):
             container_check(none_env, none_script, how, src, val, f"dev with CLAUDE_AUTH=none: {what}", good)
+
+    # (2) F6: an AGENT=opencode sandbox never has the store: its check requires that the mount and
+    # the env are absent (with CLAUDE_AUTH unset, the default shared, and set to shared)
+    for auth in (None, "shared"):
+        set_conf(A, "AGENT", "opencode")
+        set_conf(A, "CLAUDE_AUTH", auth)
+        oc_env, oc_script = host_check("check", "-C", A)
+        set_conf(A, "AGENT", None)
+        set_conf(A, "CLAUDE_AUTH", None)
+        if oc_env is None:
+            continue
+        label = "dev with AGENT=opencode, CLAUDE_AUTH=" + (auth or "unset")
+        for how, src, val, what, good in (
+                ("none", None, None, "no mount and no env", True),
+                ("nodir", None, None, "no mount, no directory, no env", True),
+                ("bind", AUTH, None, "the store is mounted", False),
+                ("none", None, WANT_ENV, "the env is set", False),
+                ("none", None, "", "the env is set (empty)", False),
+                ("bind", AUTH, WANT_ENV, "mount and env both present", False)):
+            container_check(oc_env, oc_script, how, src, val, f"{label}: {what}", good)
+
+    # (3) F11: the mount is compared with the host claude-auth/ by device and inode, not by its name
+    # or path. The host claude-auth/ is itself the root of a file system (a tmpfs mounted on it, so
+    # its path in the mount table is "/"): the same directory mounted passes; the root of another
+    # tmpfs (same inode number 1 as a root, another device) fails. Host side and container side run
+    # in one user+mount namespace (the container side in a nested one, which sees the same mounts).
+    FSROOT = os.path.join(T, "fsroot-case.py")
+    OTHER_FS = os.path.join(T, "other-fs", "claude-auth")
+    os.makedirs(OTHER_FS)
+    with open(FSROOT, "w") as f:
+        f.write(r'''import json, os, subprocess, sys
+c = json.loads(sys.argv[1])
+for d in (c["auth"], c["other_fs"]):
+    subprocess.run(["mount", "-t", "tmpfs", "-o", "mode=700", "tmpfs", d], check=True)
+os.mkdir(os.path.join(c["auth"], "store"), 0o700)
+os.mkdir(os.path.join(c["other_fs"], "store"), 0o700)
+open(c["log"], "w").close()
+subprocess.run(c["argv"], env=c["env"], capture_output=True, timeout=120)
+env = script = None
+with open(c["log"]) as f:
+    for l in f:
+        r = json.loads(l)
+        a = r["argv"]
+        if r.get("stdin") and a[:1] == ["exec"] and "-u" in a and a[a.index("-u") + 1] == "dev":
+            env = [a[i + 1] for i, x in enumerate(a) if x == "-e" and "=" in a[i + 1]]
+            script = r["stdin"]
+            break
+if script is None:
+    print("NO-EXEC")
+    sys.exit(0)
+src = c["auth"] if c["which"] == "auth" else c["other_fs"]
+r = subprocess.run(["unshare", "-rm", "--", "bash", c["setup"], "bind", src, script, *env, *c["cenv"]],
+                   env={"PATH": "/usr/bin:/bin", "OTHER_SRC": c["other"]}, capture_output=True, text=True, timeout=120)
+sys.stdout.write(r.stdout + r.stderr)
+''')
+    os.makedirs(STORE, exist_ok=True)
+    os.makedirs(os.path.join(T, "chome"), exist_ok=True)
+    cenv = [f"PATH={CSTUB}:/usr/bin:/bin", f"HOME={os.path.join(T, 'chome')}", f"TMPDIR={TMP}", "LANG=C",
+            f"{ENVVAR}={WANT_ENV}"]
+    for prof, argv in (("dev", [SH, "check", "-C", A]), ("task", [SH, "task", "check"])):
+        for which, what, good in (("auth", "the host claude-auth/ is a file system root and is mounted itself", True),
+                                  ("other", "the root of another file system named claude-auth is mounted", False)):
+            cfg = {"auth": AUTH, "other_fs": OTHER_FS, "log": LOG, "argv": argv, "env": ENV, "setup": SETUP,
+                   "which": which, "cenv": cenv, "other": OTHER}
+            r = subprocess.run(["unshare", "-rm", "--", "/usr/bin/python3", "-I", FSROOT, json.dumps(cfg)],
+                               env={"PATH": "/usr/bin:/bin"}, capture_output=True, text=True, timeout=300)
+            sec = section(r.stdout)
+            fl = [l for l in sec if l.startswith("FAIL")]
+            detail = "\n".join(sec) or r.stdout[-1500:] + r.stderr[-1500:]
+            if good:
+                ok(sec and not fl, f"check passes: {prof}: {what}", detail)
+            else:
+                ok(bool(fl), f"check fails: {prof}: {what}", detail)
 
 shutil.rmtree(T)
 print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")
