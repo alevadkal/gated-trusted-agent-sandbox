@@ -123,9 +123,9 @@ if (( task )); then
     # Mount points from /proc/self/mountinfo (no dependency on mountpoint/findmnt); fails closed.
     mnts=$(awk '{print $5}' /proc/self/mountinfo 2>/dev/null | grep -vE '^/(proc|sys|dev)(/|$)' | sort)
     expected=$(printf '%s\n' / /etc/hostname /etc/hosts /etc/resolv.conf /home/dev /run/user/1000 \
-        /run/.containerenv /run/podman-init /work | sort)
+        /run/.containerenv /run/podman-init /var/lib/agnt-snbx/claude-auth /work | sort)
     [[ -n "$mnts" && "$mnts" == "$expected" ]] \
-        && ok "only expected mounts: no gate directories, no host binds" \
+        && ok "only expected mounts: no gate directories, no host binds but the login store (D-13b)" \
         || bad "unexpected mount set: $(echo $mnts)"
 elif [[ "${CHECK_MODE:-strict}" == normal ]]; then
     # README section 0 "Two modes": MODE=normal has no gate, sudo is free; the marker is a mount
@@ -155,6 +155,44 @@ if [[ -r $c ]] && head -c "$(wc -c <"$c")" /etc/claude-code/CLAUDE.md 2>/dev/nul
     ok "Claude hints = common AGENTS.md + Claude additions"
 else
     bad "/etc/claude-code/CLAUDE.md does not start with $c"
+fi
+
+# D-13b: the shared Claude login store. The host passes CHECK_AUTH (shared|none: the throwaway
+# sandboxes of automated tests) and CHECK_AUTH_ID ("device inode" of its claude-auth/ directory).
+echo "== Claude login store (D-13b)"
+at=/var/lib/agnt-snbx/claude-auth
+lines=$(awk -v t="$at" '$5 == t' /proc/self/mountinfo 2>/dev/null)
+if [[ "${CHECK_AUTH:-shared}" == none ]]; then
+    [[ -z "$lines" ]] && ok "CLAUDE_AUTH=none: no store mounted at $at" || bad "CLAUDE_AUTH=none but $at is mounted"
+    [[ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}" ]] && ok "CLAUDE_AUTH=none: CLAUDE_SECURESTORAGE_CONFIG_DIR is not set" \
+        || bad "CLAUDE_AUTH=none but CLAUDE_SECURESTORAGE_CONFIG_DIR is set"
+else
+    if [[ "${CLAUDE_SECURESTORAGE_CONFIG_DIR-}" == "$at/store" && "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}" ]]; then
+        ok "CLAUDE_SECURESTORAGE_CONFIG_DIR=$at/store"
+    else
+        v=${CLAUDE_SECURESTORAGE_CONFIG_DIR-(unset)}
+        bad "CLAUDE_SECURESTORAGE_CONFIG_DIR is '$(printf '%s' "${v:0:80}" | LC_ALL=C tr -c ' -~' '?')', not $at/store"
+    fi
+    if [[ -z "$lines" ]]; then
+        bad "the login store is not mounted at $at (agnt-snbx up / task up)"
+    elif [[ $(printf '%s\n' "$lines" | wc -l) -ne 1 ]]; then
+        bad "more than one mount at $at"
+    else
+        # mountinfo: $4 root in the source fs, $6 mount options; after " - ": fs type, source, super options
+        read -r _ _ _ root _ mopts _ <<< "$lines"
+        sopts=${lines##* - }; sopts=${sopts##* }
+        if [[ ",$mopts," == *,rw,* && ",$sopts," != *,ro,* ]]; then
+            ok "the login store at $at is read-write"
+        else
+            bad "the login store at $at is read-only ($mopts)"
+        fi
+        id=$(stat -c '%d %i' -- "$at" 2>/dev/null)
+        if [[ "$root" == */claude-auth && -n "$id" && "$id" == "${CHECK_AUTH_ID:-?}" ]]; then
+            ok "the login store comes from the host claude-auth/ directory"
+        else
+            bad "the login store at $at comes from another host directory ($(printf '%s' "${root:0:120}" | LC_ALL=C tr -c ' -~' '?'))"
+        fi
+    fi
 fi
 
 if (( ! task )); then

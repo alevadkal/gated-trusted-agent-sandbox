@@ -29,7 +29,7 @@ ENV_REPO=${REPO:-}
 # (need_name, list, check, compose.vars): each line is empty, a `# comment` or KEY=value; known
 # keys only, each once; values from a fixed character set per key (no quotes, `$`, backslashes:
 # compose --env-file then reads compose.vars the same way). A bad line stops with its number.
-CONF_KEYS="NAME PROFILE MODE AGENT REPO DNS_SERVER ALLOW_HOST PIDS_LIMIT RENDER_GID"
+CONF_KEYS="NAME PROFILE MODE AGENT REPO DNS_SERVER ALLOW_HOST PIDS_LIMIT RENDER_GID CLAUDE_AUTH"
 TASK_KEYS="DNS_SERVER TASK_PIDS_LIMIT"
 IP4='[0-9]{1,3}(\.[0-9]{1,3}){3}'
 conf_hint() {
@@ -38,6 +38,7 @@ conf_hint() {
         PROFILE) echo "headless or display" ;;
         MODE) echo "normal or strict" ;;
         AGENT) echo "claude or opencode" ;;
+        CLAUDE_AUTH) echo "shared or none" ;;
         REPO) echo "an absolute path of [A-Za-z0-9_./+@-] (no spaces: use a symlink)" ;;
         DNS_SERVER) echo "an IPv4 address" ;;
         ALLOW_HOST) echo "ip:port, space separated" ;;
@@ -52,6 +53,7 @@ conf_value_ok() {      # conf_value_ok KEY VALUE; empty = the default
         PROFILE) [[ "$v" == headless || "$v" == display ]] ;;
         MODE) [[ "$v" == normal || "$v" == strict ]] ;;
         AGENT) [[ "$v" == claude || "$v" == opencode ]] ;;
+        CLAUDE_AUTH) [[ "$v" == shared || "$v" == none ]] ;;
         REPO) [[ "$v" =~ ^/[A-Za-z0-9_./+@-]*$ ]] ;;
         DNS_SERVER) [[ "$v" =~ ^$IP4$ ]] ;;
         ALLOW_HOST) [[ "$v" =~ ^$IP4:[0-9]{1,5}( $IP4:[0-9]{1,5})*$ ]] ;;
@@ -195,9 +197,40 @@ compose_files() {
     [[ "${PROFILE:-headless}" == display ]] && f+=":$ROOT/compose.display.yaml"
     # Two modes (user 2026-12-06): normal = no sudo gate, strict = the gate (foreign code)
     if strict; then f+=":$ROOT/compose.strict.yaml"; else f+=":$ROOT/compose.normal.yaml"; fi
+    auth_shared && f+=":$ROOT/compose.auth.yaml"
     echo "$f"
 }
 strict() { [[ "${MODE:-normal}" == strict ]]; }
+
+# D-13b: one Claude login store for the dev container of every sandbox and the task container.
+# The host dir claude-auth/ (not store/) is mounted: the CLI keeps a lock store.lock next to the
+# store. CLAUDE_CONFIG_DIR stays private per container (home volume). CLAUDE_AUTH=none in
+# agnt-snbx.conf: the throwaway sandboxes of automated tests (no store, no shared login).
+AUTH_DIR="$HOME/.local/share/agnt-snbx/claude-auth"
+auth_shared() { [[ "${CLAUDE_AUTH:-shared}" == shared ]]; }
+# ensure_auth: create what is missing (mode 700); refuse (and leave alone) a symlink, a
+# non-directory or a path of another owner. Everything is checked before anything is created.
+ensure_auth() {
+    local d uid
+    uid=$(id -u)
+    for d in "$AUTH_DIR" "$AUTH_DIR/store"; do
+        if [[ -L "$d" ]]; then
+            die "$d is a symlink: refusing to start (D-13b; it is not followed, changed or removed: inspect and remove it yourself)"
+        elif [[ -e "$d" && ! -d "$d" ]]; then
+            die "$d is not a directory: refusing to start (D-13b; it is not changed or removed: inspect and remove it yourself)"
+        elif [[ -e "$d" && "$(stat -c %u -- "$d")" != "$uid" ]]; then
+            die "$d is not owned by you: refusing to start (D-13b; it is not changed or removed: inspect it)"
+        fi
+    done
+    mkdir -p -- "$(dirname "$AUTH_DIR")" || die "cannot create $(dirname "$AUTH_DIR")"
+    for d in "$AUTH_DIR" "$AUTH_DIR/store"; do
+        [[ -d "$d" ]] || mkdir -m 700 -- "$d" || die "cannot create $d"
+        [[ -d "$d" && ! -L "$d" ]] || die "$d changed while being created: refusing to start (D-13b)"
+        chmod 700 -- "$d" || die "cannot set mode 700 on $d"
+    done
+}
+# auth_id: "device inode" of the host store mount source (compared from inside by check).
+auth_id() { stat -c '%d %i' -- "$AUTH_DIR" 2>/dev/null || echo "missing"; }
 # Engine: rootless Podman (open.md, decision 2026-12-03). Compose = docker-compose as the
 # provider of `podman compose`, talking to the user podman.socket (started on demand, H-2).
 pcompose() {
@@ -713,6 +746,7 @@ write_vars() {
         echo "GATE_DIR=$GATE_DIR"
         echo "DISPLAY_DIR=$DISPLAY_DIR"
         echo "AUDIO_DIR=$AUDIO_DIR"
+        echo "AUTH_DIR=$AUTH_DIR"
         echo "COMPOSE_FILE=$(compose_files)"
     } > "$VARS.tmp" && mv "$VARS.tmp" "$VARS"
 }
@@ -739,6 +773,7 @@ cmd_up() {
         PROFILE=$profile
     fi
     load_env
+    auth_shared && ensure_auth
     [[ -n "$profile" ]] && set_conf PROFILE "$profile"
     write_vars
     # M-12: own units; leaving display (up headless) closes this sandbox's window
@@ -817,6 +852,7 @@ cmd_check() {
     local rc=0
     podman exec -i -u dev -e HOST_IPS="$(host_ips)" -e HOST_PORTS="$(host_ports)" -e DNS_SERVER="${DNS_SERVER:-192.168.0.1}" -e CHECK_PROFILE=dev \
         -e CHECK_MODE="${MODE:-normal}" -e CHECK_NAME="$NAME" -e OTHER_IPS="$OTHER_IPS" \
+        -e CHECK_AUTH="${CLAUDE_AUTH:-shared}" -e CHECK_AUTH_ID="$(auth_id)" \
         -e PULSE_RAW_TEST="$(cat "$ROOT/container/pulse-raw-record.py")" "$DEV" \
         bash -s < "$ROOT/container/check-sandbox.sh" || rc=1
     podman exec -i -u 0 "$DEV" bash -s < "$ROOT/container/check-root.sh" || rc=1
@@ -875,6 +911,7 @@ task_vars() {
         echo "# GENERATED by sandbox.sh from $TASK_CONF (optional) - do not edit"
         for k in $TASK_KEYS; do [[ -n "${!k:-}" ]] && echo "$k=\"${!k}\""; done
         echo "HOST_IPS=\"$(host_ips)\""
+        echo "AUTH_DIR=$AUTH_DIR"
     } > "$TASK_VARS.tmp" && mv "$TASK_VARS.tmp" "$TASK_VARS"
 }
 task_compose() { task_vars; pcompose --project-directory "$ROOT" --env-file "$TASK_VARS" -f "$ROOT/compose.task.yaml" "$@"; }
@@ -882,6 +919,7 @@ task_compose() { task_vars; pcompose --project-directory "$ROOT" --env-file "$TA
 cmd_task() {
     case "${1:-}" in
         up)
+            ensure_auth          # D-13b: the task container always gets the shared store
             task_vars
             build_base
             # Always (cached): a changed rules.sh must not leave the task with stale rules.
@@ -901,7 +939,7 @@ cmd_task() {
             other_sandboxes
             local rc=0
             podman exec -i -u dev -e HOST_IPS="$(host_ips)" -e HOST_PORTS="$(host_ports)" -e DNS_SERVER="$DNS_SERVER" -e CHECK_PROFILE=task \
-                -e OTHER_IPS="$OTHER_IPS" \
+                -e OTHER_IPS="$OTHER_IPS" -e CHECK_AUTH=shared -e CHECK_AUTH_ID="$(auth_id)" \
                 "$TASK" bash -s < "$ROOT/container/check-sandbox.sh" || rc=1
             podman exec -i -u 0 "$TASK" bash -s < "$ROOT/container/check-root.sh" || rc=1
             return $rc ;;

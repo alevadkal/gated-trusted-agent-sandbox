@@ -1,0 +1,13 @@
+# Overlay: the shared Claude login store (D-13b). Added by sandbox.sh unless CLAUDE_AUTH=none
+# (the throwaway sandboxes of automated tests). The parent claude-auth/ is mounted, not store/:
+# the CLI keeps a lock store.lock next to the store. CLAUDE_CONFIG_DIR stays private (home volume).
+# Known issues (D-13, D-13b): any container with this mount can blank or swap the login of all.
+services:
+  dev:
+    environment:
+      CLAUDE_SECURESTORAGE_CONFIG_DIR: /var/lib/agnt-snbx/claude-auth/store
+    volumes:
+      - type: bind
+        source: "${AUTH_DIR:?run via ./sandbox.sh up}"
+        target: /var/lib/agnt-snbx/claude-auth
+        bind: {create_host_path: false}

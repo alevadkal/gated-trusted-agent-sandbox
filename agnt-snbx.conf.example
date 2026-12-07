@@ -6,6 +6,9 @@ PROFILE=headless
 MODE=normal
 # The agent of this sandbox for `agent run`: claude or opencode (one agent per sandbox).
 AGENT=claude
+# Shared Claude login store of all sandboxes and the task container (D-13b): shared (default);
+# none only for the throwaway sandboxes of automated tests (no store mounted, own logins).
+CLAUDE_AUTH=shared
 # Project repo on the host (optional): init/push/fetch exchange it with /work/main.
 REPO=
 DNS_SERVER=192.168.0.1
