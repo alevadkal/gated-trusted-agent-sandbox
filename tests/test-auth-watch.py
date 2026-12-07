@@ -590,6 +590,31 @@ trip("a tmp file written slowly with bad content (judged after the write complet
      lambda c: write_slow(os.path.join(c.store, ".credentials.json.tmp.abc"), '{"a": "b c"}'), scan=False)
 quiet("a tmp file written slowly with good content", lambda c: write_slow(os.path.join(c.store, ".credentials.json.tmp.abc"), GOOD_CRED),
       scan=False)
+# decided (host 2026-12-07, future mtime): the start scan leaves a .tmp file alone only if its mtime
+# is within the last 5 s (not before now - 5 s and not after now); an mtime in the future counts as
+# old and the file is judged (the mtime is set by the sandbox)
+FUTURE_AHEAD = 3600  # seconds; the row's 1 h ahead
+
+
+def put_future(c, rel, data, ahead=FUTURE_AHEAD):
+    """A file planted with an mtime in the future (set by the sandbox, e.g. touch -d)."""
+    p = c.put(rel, data)
+    t = time.time() + ahead
+    os.utime(p, (t, t))
+    return p
+
+
+for _what, _rel, _data in (("a tmp file with an mtime 1 h ahead that is not JSON", "store/.credentials.json.tmp.a1b2c3d4", "not json"),
+                           ("a tmp file (decimal suffix) with an mtime 1 h ahead and a bad string", "store/.credentials.json.tmp.4242", '{"a": "b c"}'),
+                           ("a tmp file with an mtime 1 h ahead and a bad key", "store/.credentials.json.tmp.77", '{"a b": 1}'),
+                           ("a tmp file with an mtime 1 h ahead that is a JSON list", "store/.credentials.json.tmp.ff", "[1]")):
+    trip(_what, lambda c, r=_rel, d=_data: put_future(c, r, d), live=False)
+trip("a tmp file with an mtime 60 s ahead and a bad string (any future mtime counts as old)",
+     lambda c: put_future(c, "store/.credentials.json.tmp.fe", '{"a": "b c"}', ahead=60), live=False)
+quiet("a tmp file with an mtime 1 h ahead and good content", lambda c: put_future(c, "store/.credentials.json.tmp.c0de", GOOD_CRED),
+      live=False)
+quiet("a tmp file (decimal suffix) with an mtime 1 h ahead and good content",
+      lambda c: put_future(c, "store/.credentials.json.tmp.31337", GOOD_CRED), live=False)
 # a whitelisted name of the wrong type
 trip("a file named like a lock dir (store/.oauth_refresh.lock)", lambda c: c.put("store/.oauth_refresh.lock", "x"))
 trip("a file named like a lock dir (store/.storage-write.lock)", lambda c: c.put("store/.storage-write.lock", ""))
