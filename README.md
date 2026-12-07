@@ -106,7 +106,7 @@ use that login (the shared store above). OpenCode (`AGENT=opencode`) does not ge
 it in inside its sandbox; its login stays in that sandbox's home volume (`/home/dev`).
 
 **Claude Code settings on the host.** `./install.sh` itself adds three hooks and two `deny` entries
-to `~/.claude/settings.json` (see below). Add by hand, in the same file, these `ask` rules (H-4, H-5):
+to `~/.claude/settings.json` (see below). Add by hand, in the same file, these `ask` rules (H-4, H-5); merge them into the existing `permissions` object, do not replace it (that would drop the `deny` entries of install.sh):
 
 ```json
 {

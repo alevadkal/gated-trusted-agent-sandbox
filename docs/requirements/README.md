@@ -205,8 +205,8 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **M-17b** Rows still stale after the M-5 names ([sandboxes.md](sandboxes.md)). Left: N-1 (first launch without `install.sh` and `agnt-snbx new`), X-12/X-13 (`agnt-snbx-task` program name next to `sandbox-task`), open.md (old container and volume names, `sandbox.sh` wording); re-check the other rows M-17 listed when their area changes.
 - `[ ]` **M-19e** The VS Code check covers a sandbox without a profile ([sandboxes.md](sandboxes.md)). Left: that test with a fresh registered sandbox without a profile. After: M-19d.
 - `[ ]` **M-21** Terms and structure cleanup ([sandboxes.md](sandboxes.md)). Left: rename in requirements and code; split `sandbox.sh` when step 4 lands.
-- `[ ]` **M-24** README from the user's view ([sandboxes.md](sandboxes.md)). Left: the text.
-- `[ ]` **M-25** Architecture diagram is current ([sandboxes.md](sandboxes.md)). Left: the diagram.
+- `[ ]` **M-24** README from the user's view ([sandboxes.md](sandboxes.md)). Left: these four points (rows, then text/code).
+- `[ ]` **M-25** Architecture diagram is current ([sandboxes.md](sandboxes.md)). Left: these points; a rendered look in both themes.
 - `[ ]` **G-0** No sudo in the containers; root work is done from the host ([sudo-gate.md](sudo-gate.md)). Left: the live check of G-0b.
 - `[ ]` **G-0b** Host side without the gate ([sudo-gate.md](sudo-gate.md)). Left: live check after the next `./install.sh` and `up` (with D-13d). Priority: 2.
 - `[ ]` **G-0c** Docs without sudo ([sudo-gate.md](sudo-gate.md)). Left: the gate wording outside `docs/requirements/` found by the docs review 2026-12-07: README (U10 frozen instead of paused, U11 the "gated" definition and gate phrasing, U15 `sandbox-task help` without a root switch), the AGENTS_BRIEF status legend with `[-]` and one deferral rule (D18, D19).
