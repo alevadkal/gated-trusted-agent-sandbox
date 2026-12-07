@@ -1,0 +1,483 @@
+#!/usr/bin/python3 -I
+"""agnt-snbx-auth-watch: the store watcher (D-13c). A tripwire, not a barrier.
+
+Watches the shared Claude login store of the sandboxes (claude-auth/ and claude-auth/store/, not
+recursive, plus each whitelisted lock dir while it exists) with inotify. Anything outside the
+whitelist (names, types, sizes, JSON content, too many renames, a queue overflow, a replaced watched
+dir) is a violation: one log line, one notify-send ping, and the action ON_VIOLATION from
+~/.config/agnt-snbx/auth-watch.conf: freeze (default: every running container that mounts the
+store is paused and gets the G-13 freeze flag; only `agnt-snbx thaw` / `task thaw` lift it) or log.
+
+python3 standard library only. The whitelist below is tied to the Claude CLI of the image
+(container/Dockerfile.base); a CLI update that changes the names is an engine change.
+Paths are all derived from $HOME. Stops on SIGTERM (exit 0). Prints "auth-watch: ready" on stdout
+once the watches are armed and the first full scan is done.
+"""
+# req: D-13c
+import collections
+import ctypes
+import json
+import os
+import re
+import select
+import signal
+import socket
+import stat
+import struct
+import subprocess
+import sys
+import time
+
+HOME = os.environ.get("HOME") or os.path.expanduser("~")
+AUTH = os.path.join(HOME, ".local", "share", "agnt-snbx", "claude-auth").encode()
+STORE = os.path.join(AUTH, b"store")
+CONF = os.path.join(HOME, ".config", "agnt-snbx", "auth-watch.conf")
+STATE = os.path.join(HOME, ".local", "state", "agnt-snbx")
+LOG = os.path.join(STATE, "auth-watch.log")
+FROZEN = os.path.join(STATE, "frozen")
+MOUNT_DEST = "/var/lib/agnt-snbx/claude-auth"
+
+# ---- the whitelist (D-13c (2)) -------------------------------------------------------------------
+AUTH_NAMES = {b"store": "dir", b"store.lock": "lockdir"}
+STORE_NAMES = {b".credentials.json": "json", b".device-keys.json": "json",
+               b".oauth_refresh.lock.owner": "owner", b".oauth_refresh.lock": "lockdir",
+               b".storage-write.lock": "lockdir"}
+TMP_RE = re.compile(rb"^\.credentials\.json\.tmp\.[0-9a-fA-F]+$")
+MAX_FILE = 64 * 1024
+MAX_STR = 4096
+MAX_OWNER = 256
+STR_RE = re.compile(r"^[A-Za-z0-9._:/+=-]*$")
+OWNER_RE = re.compile(rb"^[A-Za-z0-9._:\n-]*$")
+MAX_RENAMES = 60          # per minute in store/
+LOG_KEEP = 1000           # lines kept when the log grows over 4x this
+
+IN_CLOSE_WRITE, IN_MOVED_FROM, IN_MOVED_TO = 0x8, 0x40, 0x80
+IN_CREATE, IN_DELETE, IN_DELETE_SELF, IN_MOVE_SELF = 0x100, 0x200, 0x400, 0x800
+IN_Q_OVERFLOW, IN_IGNORED = 0x4000, 0x8000
+IN_ONLYDIR, IN_DONT_FOLLOW = 0x01000000, 0x02000000
+WATCH_MASK = (IN_CLOSE_WRITE | IN_MOVED_FROM | IN_MOVED_TO | IN_CREATE | IN_DELETE
+              | IN_DELETE_SELF | IN_MOVE_SELF | IN_ONLYDIR | IN_DONT_FOLLOW)
+
+
+def die(msg, code=1):
+    sys.stderr.write("auth-watch: %s\n" % msg)
+    sys.exit(code)
+
+
+def read_conf():
+    """The agnt-snbx.conf format: KEY=value lines, # comments, no quotes; unknown key, bad or repeated value refuse."""
+    action, seen = "freeze", False
+    try:
+        f = open(CONF, "rb")
+    except FileNotFoundError:
+        return action
+    except OSError as e:
+        die("cannot read %s: %s" % (CONF, e.strerror), 2)
+    with f:
+        for n, raw in enumerate(f.read().decode("utf-8", "replace").splitlines(), 1):
+            if re.match(r"^\s*(#.*)?$", raw):
+                continue
+            m = re.match(r"^([A-Z_][A-Z0-9_]*)=(.*)$", raw)
+            if not m:
+                die("%s:%d: not KEY=value (the file is data, not a script)" % (CONF, n), 2)
+            key, val = m.groups()
+            if key != "ON_VIOLATION":
+                die("%s:%d: unknown key (known: ON_VIOLATION)" % (CONF, n), 2)
+            if seen:
+                die("%s:%d: ON_VIOLATION is set twice" % (CONF, n), 2)
+            if val not in ("freeze", "log"):
+                die("%s:%d: bad value of ON_VIOLATION: freeze or log" % (CONF, n), 2)
+            action, seen = val, True
+    return action
+
+
+def esc(b, limit=64):
+    """Untrusted name -> printable ASCII, escaped, cut to `limit` characters."""
+    if isinstance(b, str):
+        b = os.fsencode(b)
+    out = "".join(chr(c) if 0x21 <= c <= 0x7e and c != 0x5c else "\\x%02x" % c for c in b)
+    return out if len(out) <= limit else out[:limit] + "..."
+
+
+def json_ok(v, depth=0):
+    if depth > 50:
+        return False
+    if v is None or isinstance(v, (bool, int, float)):
+        return True
+    if isinstance(v, str):
+        return len(v) <= MAX_STR and STR_RE.match(v) is not None
+    if isinstance(v, list):
+        return all(json_ok(x, depth + 1) for x in v)
+    if isinstance(v, dict):
+        return all(json_ok(x, depth + 1) for x in v.values())
+    return False
+
+
+def json_file_ok(data):
+    try:
+        v = json.loads(data.decode("utf-8"))
+    except (ValueError, RecursionError):
+        return False
+    return isinstance(v, dict) and json_ok(v)
+
+
+def open_file(path):
+    """G-9: lstat, regular file, O_NOFOLLOW|O_NONBLOCK, fstat, size before read.
+    Returns (problem, nlink, data); problem None = ok, "gone", "type:<kind>" or "big"."""
+    try:
+        st = os.lstat(path)
+    except OSError:
+        return "gone", 0, None
+    if not stat.S_ISREG(st.st_mode):
+        return "type:" + ("symlink" if stat.S_ISLNK(st.st_mode) else "not a regular file"), 0, None
+    try:
+        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+    except FileNotFoundError:
+        return "gone", 0, None
+    except OSError:
+        return "type:not a regular file", 0, None
+    try:
+        fst = os.fstat(fd)
+        if not stat.S_ISREG(fst.st_mode) or (fst.st_dev, fst.st_ino) != (st.st_dev, st.st_ino):
+            return "type:not a regular file", 0, None
+        if fst.st_size > MAX_FILE:
+            return "big", fst.st_nlink, None
+        return None, fst.st_nlink, os.read(fd, MAX_FILE + 1)
+    finally:
+        os.close(fd)
+
+
+class Watcher:
+    def __init__(self, action):
+        self.action = action
+        self.libc = ctypes.CDLL(None, use_errno=True)
+        self.fd = self.libc.inotify_init1(0o4000 | 0o2000000)     # IN_NONBLOCK | IN_CLOEXEC
+        if self.fd < 0:
+            die("inotify_init1 failed: " + os.strerror(ctypes.get_errno()))
+        self.wds = {}           # wd -> (kind, path); kind auth | store | lock
+        self.bypath = {}        # path -> wd
+        self.renames = collections.deque()
+        self.our_flags = set()
+        self.suppressed = 0
+        self.last_key = (None, 0.0)
+        self.last_ping = 0.0
+
+    # ---- watches ---------------------------------------------------------------------------------
+    def arm(self, path, kind):
+        try:
+            st = os.lstat(path)
+        except OSError:
+            return False
+        if not stat.S_ISDIR(st.st_mode):
+            return False
+        wd = self.libc.inotify_add_watch(self.fd, path, WATCH_MASK)
+        if wd < 0:
+            return False
+        old = self.bypath.get(path)
+        if old is not None and old != wd:
+            self.wds.pop(old, None)
+        self.wds[wd] = (kind, path)
+        self.bypath[path] = wd
+        return True
+
+    def forget(self, wd, rm=True):
+        info = self.wds.pop(wd, None)
+        if info is not None and self.bypath.get(info[1]) == wd:
+            del self.bypath[info[1]]
+        if rm and info is not None:
+            self.libc.inotify_rm_watch(self.fd, wd)
+
+    def same_dir(self, path):
+        """True when `path` is the directory armed under that name (same inode)."""
+        wd = self.bypath.get(path)
+        if wd is None:
+            return False
+        try:
+            return os.lstat(path).st_ino == self.armed_ino.get(wd)
+        except OSError:
+            return False
+
+    armed_ino = {}
+
+    def arm_dir(self, path, kind):
+        """Arm (replacing a watch on another inode) and scan."""
+        if not self.arm(path, kind):
+            return
+        try:
+            self.armed_ino[self.bypath[path]] = os.lstat(path).st_ino
+        except (OSError, KeyError):
+            pass
+        self.scan_dir(path, kind)
+
+    # ---- judging ---------------------------------------------------------------------------------
+    def scan_dir(self, path, kind):
+        try:
+            names = os.listdir(path)
+        except OSError:
+            return
+        for name in names:
+            self.judge(kind, path, name, "scan")
+
+    def judge(self, kind, d, name, phase):
+        """phase: scan | create | moved | close (a write completed)."""
+        if kind == "lock":
+            if phase != "close":
+                self.violation("entry in a lock dir", name)
+            return
+        names = AUTH_NAMES if kind == "auth" else STORE_NAMES
+        spec = names.get(name)
+        if spec is None and kind == "store" and TMP_RE.match(name):
+            spec = "tmp"
+        if spec is None:
+            if phase != "close":
+                self.violation("unknown name", name)
+            return
+        path = os.path.join(d, name)
+        if spec in ("dir", "lockdir"):
+            if phase == "close":
+                return
+            try:
+                st = os.lstat(path)
+            except OSError:
+                return
+            if not stat.S_ISDIR(st.st_mode):
+                self.violation("symlink" if stat.S_ISLNK(st.st_mode) else "not a directory", name)
+                return
+            wd = self.bypath.get(path)
+            if wd is None or self.armed_ino.get(wd) != st.st_ino:
+                self.arm_dir(path, "store" if spec == "dir" else "lock")
+            elif phase == "scan":
+                self.scan_dir(path, "store" if spec == "dir" else "lock")
+            return
+        problem, nlink, data = open_file(path)
+        if problem == "gone":
+            return                      # e.g. a .tmp file that vanished
+        if problem and problem.startswith("type:"):
+            self.violation(problem[5:], name)
+            return
+        if problem == "big":
+            self.violation("file over 64 KiB", name)
+            return
+        if spec == "tmp":
+            return
+        if phase == "create" and nlink <= 1:
+            return                      # created, not written yet: judged when the write completes
+        if spec == "json":
+            if not json_file_ok(data):
+                self.violation("bad JSON content", name)
+        elif spec == "owner":
+            if len(data) > MAX_OWNER or not OWNER_RE.match(data):
+                self.violation("bad owner file", name)
+
+    # ---- events ----------------------------------------------------------------------------------
+    def handle(self, wd, mask, name):
+        if mask & IN_Q_OVERFLOW:
+            self.violation("event queue overflow", b"")
+            self.rescan()
+            return
+        info = self.wds.get(wd)
+        if info is None:
+            return
+        kind, path = info
+        if mask & IN_IGNORED:
+            self.forget(wd, rm=False)
+            if kind in ("auth", "store") and not self.bypath.get(path):
+                self.arm_dir(path, kind)
+            return
+        if mask & (IN_DELETE_SELF | IN_MOVE_SELF):
+            if kind in ("auth", "store"):
+                self.violation("watched dir removed or replaced", kind.encode())
+            self.forget(wd)
+            if kind in ("auth", "store"):
+                self.arm_dir(path, kind)
+            return
+        if not name:
+            return
+        if mask & IN_MOVED_TO and kind == "store":
+            now = time.time()
+            self.renames.append(now)
+            while self.renames and self.renames[0] < now - 60:
+                self.renames.popleft()
+            if len(self.renames) > MAX_RENAMES:
+                self.renames.clear()
+                self.violation("too many renames in a minute", b"")
+        if mask & IN_CREATE:
+            self.judge(kind, path, name, "create")
+        elif mask & IN_MOVED_TO:
+            self.judge(kind, path, name, "moved")
+        elif mask & IN_CLOSE_WRITE:
+            self.judge(kind, path, name, "close")
+
+    def rescan(self):
+        for wd in list(self.wds):
+            self.forget(wd)
+        self.arm_dir(AUTH, "auth")
+
+    def drain(self):
+        while True:
+            try:
+                buf = os.read(self.fd, 65536)
+            except BlockingIOError:
+                return
+            except InterruptedError:
+                continue
+            i = 0
+            while i + 16 <= len(buf):
+                wd, mask, _cookie, ln = struct.unpack_from("iIII", buf, i)
+                name = buf[i + 16:i + 16 + ln].split(b"\0", 1)[0]
+                i += 16 + ln
+                self.handle(wd, mask, name)
+
+    # ---- action ----------------------------------------------------------------------------------
+    def in_force(self):
+        return any(os.path.lexists(f) for f in self.our_flags)
+
+    def podman(self, *args):
+        return subprocess.run(["podman", *args], capture_output=True, text=True, errors="replace", timeout=30)
+
+    def store_containers(self):
+        """[(container, flag name, paused)] of running containers that mount the store."""
+        r = self.podman("ps", "--format", "{{.Names}}")
+        out = []
+        for cn in r.stdout.split():
+            m = re.match(r"^agnt-snbx-(?:([A-Za-z0-9][A-Za-z0-9._-]*)-dev|(task))$", cn)
+            if not m:
+                continue
+            try:
+                info = json.loads(self.podman("inspect", cn).stdout)[0]
+            except (ValueError, IndexError, subprocess.SubprocessError):
+                continue
+            if info.get("State", {}).get("Status") not in ("running", "paused") and not info.get("State", {}).get("Running"):
+                continue
+            if any(x.get("Destination") == MOUNT_DEST for x in info.get("Mounts") or []):
+                out.append((cn, m.group(1) or "task", bool(info["State"].get("Paused"))))
+        return out
+
+    def freeze_all(self):
+        frozen, failed = [], []
+        try:
+            cs = self.store_containers()
+        except (OSError, subprocess.SubprocessError) as e:
+            return [], ["podman:" + type(e).__name__]
+        os.makedirs(FROZEN, 0o700, exist_ok=True)
+        for cn, flag, paused in cs:
+            fp = os.path.join(FROZEN, flag)
+            try:
+                with open(fp, "a"):
+                    pass
+                self.our_flags.add(fp)
+                if not paused:
+                    r = self.podman("pause", cn)
+                    if r.returncode != 0:
+                        failed.append(cn)
+                        continue
+                frozen.append(cn)
+            except (OSError, subprocess.SubprocessError):
+                failed.append(cn)
+        return frozen, failed
+
+    def ping(self, text):
+        try:
+            subprocess.run(["notify-send", "-u", "critical", "agnt-snbx auth watch", text],
+                           capture_output=True, timeout=10)
+        except (OSError, subprocess.SubprocessError):
+            pass
+
+    def violation(self, reason, name):
+        now = time.time()
+        key = (reason, bytes(name))
+        if self.last_key[0] == key and now - self.last_key[1] < 1.0:
+            return
+        self.last_key = (key, now)
+        frozen, failed, note = [], [], ""
+        if self.action == "freeze" and self.in_force():
+            self.suppressed += 1
+            note = "freeze in force, no new action (%d since)" % self.suppressed
+        else:
+            if self.action == "freeze":
+                self.suppressed = 0
+                frozen, failed = self.freeze_all()
+                if not frozen and not failed:
+                    note = "no running container mounts the store"
+            else:
+                note = "ON_VIOLATION=log"
+            if self.action == "freeze" or now - self.last_ping >= 10:
+                self.last_ping = now
+                text = reason
+                if frozen:
+                    text += "; frozen: " + ", ".join(frozen)
+                if failed:
+                    text += "; FAILED to freeze: " + ", ".join(failed)
+                self.ping(text)
+            else:
+                note = "ping suppressed (one per 10 s)"
+        self.log(reason, name, frozen, failed, note)
+
+    def log(self, reason, name, frozen, failed, note):
+        line = "%s reason=%s name=%s frozen=%s failed=%s%s" % (
+            time.strftime("%Y-%m-%dT%H:%M:%S"), reason.replace(" ", "_"), esc(name) or "-",
+            ",".join(frozen) or "-", ",".join(failed) or "-", (" note=" + note.replace(" ", "_")) if note else "")
+        os.makedirs(STATE, 0o700, exist_ok=True)
+        try:
+            with open(LOG, "ab") as f:
+                f.write(line.encode("ascii", "replace") + b"\n")
+            if os.path.getsize(LOG) > 4 * LOG_KEEP * 200:
+                with open(LOG, "rb") as f:
+                    lines = f.read().splitlines()[-LOG_KEEP:]
+                with open(LOG + ".tmp", "wb") as f:
+                    f.write(b"\n".join(lines) + b"\n")
+                os.replace(LOG + ".tmp", LOG)
+        except OSError as e:
+            sys.stderr.write("auth-watch: cannot write the log: %s\n" % e.strerror)
+        sys.stderr.write("auth-watch: violation: %s (name %s; %s)\n" % (reason, esc(name) or "-", note or "action taken"))
+        sys.stderr.flush()
+
+
+def main():
+    action = read_conf()
+    for p in (AUTH, STORE):
+        try:
+            st = os.lstat(p)
+        except FileNotFoundError:
+            os.makedirs(p, 0o700, exist_ok=True)
+            continue
+        if not stat.S_ISDIR(st.st_mode):
+            die("%s is not a directory (D-13b: inspect it yourself)" % p.decode(errors="replace"))
+    stop = {"v": False}
+    a, b = socket.socketpair()
+    a.setblocking(False)
+    b.setblocking(False)
+    signal.set_wakeup_fd(b.fileno())
+
+    def on_term(sig, frm):
+        stop["v"] = True
+    signal.signal(signal.SIGTERM, on_term)
+    signal.signal(signal.SIGINT, on_term)
+    w = Watcher(action)
+    w.arm_dir(AUTH, "auth")
+    if not w.bypath.get(AUTH):
+        die("cannot watch " + AUTH.decode(errors="replace"))
+    sys.stdout.write("auth-watch: ready\n")
+    sys.stdout.flush()
+    poll = select.poll()
+    poll.register(w.fd, select.POLLIN)
+    poll.register(a.fileno(), select.POLLIN)
+    while not stop["v"]:
+        try:
+            ev = poll.poll(1000)
+        except InterruptedError:
+            continue
+        for fd, _ in ev:
+            if fd == a.fileno():
+                try:
+                    a.recv(64)
+                except OSError:
+                    pass
+        if stop["v"]:
+            break
+        w.drain()
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())
