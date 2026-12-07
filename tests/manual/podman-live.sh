@@ -3,14 +3,13 @@
 # verification pass after the Podman switch (N-8).
 # Description: tests/manual/README.md. Run on the host: tests/manual/podman-live.sh [--display]
 # It makes its own throwaway headless sandbox t<random>n (fresh volumes, removed at the end, M-20)
-# and touches no working sandbox: no install.sh, no stop-host (both stop the gate daemons of all
-# sandboxes). It never approves gate requests: the only sudo calls are the auto-denied ones of `check`.
+# and touches no working sandbox: no install.sh, no stop-host (both stop the host units of all
+# sandboxes). Root work in dev goes through `agnt-snbx root` (G-0b), as the user would run it.
 set -u
 case "${1:-}" in ""|--display) ;; *) echo "usage: tests/manual/podman-live.sh [--display]"; exit 2 ;; esac
 cd "$(dirname "$0")/../.." || exit 1
 NAME=t$((RANDOM % 9000 + 1000))n
 DEV=agnt-snbx-$NAME-dev
-GATE_UNIT=agnt-snbx-$NAME-sudo-gate.service
 WESTON=agnt-snbx-$NAME-weston.service             # own Weston (M-12, per sandbox)
 TOP=$(mktemp -d)
 SBX=$TOP/$NAME
@@ -22,6 +21,7 @@ LOG=${TMPDIR:-/tmp}/agnt-snbx-n8-$(date +%Y%m%d-%H%M%S)
 mkdir -p "$LOG" "$SRC"
 exec > >(tee "$LOG/run.log") 2>&1          # the whole run is kept with the logs
 sb() { ./sandbox.sh "$@" -C "$SBX"; }      # the sandbox under test (M-7)
+sbroot() { ./sandbox.sh -C "$SBX" root -- "$@"; }   # G-0b: -C before root, the argv after -- is CMD
 pass=0 fail=0
 ok()   { echo "  PASS $*"; pass=$((pass + 1)); }
 bad()  { echo "  FAIL $*"; fail=$((fail + 1)); }
@@ -53,7 +53,7 @@ cleanup() {
 trap cleanup EXIT
 
 step "0. A fresh throwaway sandbox $NAME (M-20: no working sandbox is touched)"
-# not install.sh (it stops the gate daemons of ALL sandboxes): ./sandbox.sh of this repo runs
+# not install.sh (it stops the host units of ALL sandboxes): ./sandbox.sh of this repo runs
 # the repo's engine, so the test sandbox gets the code under test (M-2)
 [[ -e "$REG/$NAME" || -L "$REG/$NAME" ]] && { echo "sandbox $NAME is already registered: refusing (not ours)"; exit 1; }
 for v in "agnt-snbx-$NAME-work" "agnt-snbx-$NAME-home"; do
@@ -61,7 +61,6 @@ for v in "agnt-snbx-$NAME-work" "agnt-snbx-$NAME-home"; do
 done
 ./sandbox.sh new "$SBX" --name "$NAME" >"$LOG/new.log" 2>&1 || { echo "new failed"; cat "$LOG/new.log"; exit 1; }
 CREATED=1
-sed -i "s/^MODE=.*/MODE=strict/" "$CONF"     # the gate checks need strict mode (README "Two modes")
 sed -i "/^CLAUDE_AUTH=/d" "$CONF" && echo "CLAUDE_AUTH=none" >> "$CONF"   # D-13b: a throwaway sandbox: no shared login store
 OTHERS0=$(systemctl --user list-units --state=active --plain --no-legend 'agnt-snbx-*-weston.service' | awk '{print $1}')
 
@@ -70,7 +69,7 @@ check_log up sb up        # its time = T-9 cached rebuild time
 cx 'ls -A ~/.claude ~/.local/share/opencode/auth.json 2>/dev/null' | grep -q . \
     && { echo "agent logins found in $DEV: refusing (M-20)"; exit 1; }
 
-step "2. sandbox.sh check (N-3 checks inside dev, S-2 caps/no engine socket, S-6/S-9 netguard and DNS, N-4 root reference, G-8 gate dir)"
+step "2. sandbox.sh check (N-3 checks inside dev, S-2 caps/no engine socket, S-6/S-9 netguard and DNS, N-4 root reference)"
 check_log check sb check
 
 step "3. Task container (P-6 separate task container, T-8 base image without graphics)"
@@ -86,18 +85,15 @@ else
     check_log task-down sb task down && TASK_STARTED=
 fi
 
-step "4. Limits and gate mounts in dev (S-4 pids/oom, G-8 gate directories)"
+step "4. Limits in dev, no gate mounts (S-4 pids/oom, G-0b)"
 want=$(sed -n 's/^PIDS_LIMIT=//p' "$CONF" 2>/dev/null); want=${want:-8192}
 got=$(cx 'cat /sys/fs/cgroup/pids.max 2>/dev/null')
 [[ "$got" == "$want" ]] && ok "S-4 pids.max = $got" || bad "S-4 pids.max = '$got', expected $want"
 got=$(cx 'cat /proc/self/oom_score_adj')
 [[ "$got" == 200 ]] && ok "S-4 oom_score_adj = 200" || bad "S-4 oom_score_adj = '$got'"
-mi=$(cx 'grep " /run/sudo-gate" /proc/self/mountinfo')
+mi=$(cx 'grep -E " /run/sudo-gate| /etc/agnt-snbx/gate-off" /proc/self/mountinfo')
 echo "$mi" >"$LOG/gate-mounts.txt"
-req=$(awk '$5 == "/run/sudo-gate/requests" {print $6}' <<<"$mi")
-ans=$(awk '$5 == "/run/sudo-gate/answers" {print $6}' <<<"$mi")
-[[ "$req" == rw,* && "$req" == *nosuid* && "$req" == *nodev* ]] && ok "G-8 requests: rw,nosuid,nodev" || bad "G-8 requests mount: '$req'"
-[[ "$ans" == ro,* && "$ans" == *nosuid* && "$ans" == *nodev* ]] && ok "G-8 answers: ro,nosuid,nodev" || bad "G-8 answers mount: '$ans'"
+[[ -z "$mi" ]] && ok "G-0b no gate dir or gate-off mount in dev" || bad "G-0b gate mounts in dev: $mi"
 
 step "5. Agent identity and tools (D-6 commit author = host user, O-1 OpenCode pin, L-4 /work layout)"
 host_id="$(git config user.name) <$(git config user.email)>"
@@ -141,15 +137,22 @@ sb pull-files ../etc >/dev/null 2>&1 && bad "X-6 path with .. accepted" || ok "X
 sb pull-files /etc >/dev/null 2>&1 && bad "X-6 absolute path accepted" || ok "X-6 absolute path rejected"
 cx "rm -rf /work/inbox/$TAG"      # the setuid test file would (rightly) fail the final check (N-4)
 
-step "8. Manual pause (G-13 freeze/thaw, N-2 subcommands)"
+step "8. Root from the host and the manual pause (G-0b root, G-13 freeze/thaw, N-2 subcommands)"
+[[ $(sbroot id -u 2>/dev/null) == 0 ]] && ok "G-0b root -- id -u prints 0" || bad "G-0b root -- id -u is not 0"
+sbroot sh -c 'exit 3' >/dev/null 2>&1; rc=$?
+[[ $rc -eq 3 ]] && ok "G-0b root passes the exit code through" || bad "G-0b root exit code $rc, expected 3"
 sb freeze >/dev/null 2>&1
 [[ $(podman inspect -f '{{.State.Paused}}' "$DEV") == true ]] && ok "G-13 freeze pauses dev" || bad "G-13 freeze did not pause"
+sbroot true >/dev/null 2>&1 && bad "G-0b root ran while frozen" || ok "G-0b root refused while frozen"
+sb check 2>&1 | grep -qi frozen && ok "G-0b check reports the frozen sandbox" || bad "G-0b check did not report frozen"
+sb up 2>&1 | grep -qi frozen && ok "G-0b up reports the frozen sandbox" || bad "G-0b up did not report frozen"
+[[ $(podman inspect -f '{{.State.Paused}}' "$DEV") == true ]] && ok "G-0b up did not lift the pause" || bad "G-0b up lifted the pause"
 sb thaw >/dev/null 2>&1
 [[ $(podman inspect -f '{{.State.Paused}}' "$DEV") == false ]] && ok "G-13 thaw resumes dev" || bad "G-13 thaw did not resume"
 
 step "9. Recreate containers: volumes survive, the rest does not (D-3/D-4 home and work volumes)"
 cx "echo $TAG >/work/$TAG.marker; echo $TAG >/home/dev/.$TAG.marker"
-podman exec -u 0 "$DEV" sh -c "echo $TAG >/etc/$TAG.marker"
+sbroot sh -c "echo $TAG >/etc/$TAG.marker"
 check_log down sb down
 if [[ -n "$OTHERS0" ]]; then
     for u in $OTHERS0; do
@@ -169,21 +172,9 @@ podman stop -t 5 "$DEV" >/dev/null 2>&1
 check_log up-after-stop sb up
 [[ $(podman inspect -f '{{.State.Running}}' "$DEV") == true ]] && ok "L-5 dev running again after up" || bad "L-5 dev not running"
 
-step "11. Gate unit stopped and back (H-2 host units: up starts them), final check"
-# not stop-host: it stops the gate units of ALL sandboxes; only this sandbox's unit is stopped
-systemctl --user stop "$GATE_UNIT"
-check_log up-after-gate-stop sb up
-systemctl --user is-active -q "$GATE_UNIT" && ok "H-2 up started the gate unit again" || bad "H-2 gate unit not running after up"
+step "11. Final check (G-0b: no gate unit)"
+systemctl --user is-active -q "agnt-snbx-$NAME-sudo-gate.service" && bad "G-0b a gate unit runs for $NAME" || ok "G-0b no gate unit for $NAME"
 check_log check-final sb check
-
-step "11b. MODE=normal (README section 0 \"Two modes\"): no gate, sudo free, check passes"
-sed -i "s/^MODE=.*/MODE=normal/" "$CONF"
-check_log up-normal sb up
-systemctl --user is-active -q "$GATE_UNIT" && bad "normal mode: the gate unit still runs" || ok "normal mode: up stopped the gate unit"
-podman exec -u dev "agnt-snbx-$NAME-dev" timeout 20 sudo -n true && ok "normal mode: sudo works without a confirmation" \
-    || bad "normal mode: sudo failed"
-check_log check-normal sb check
-sed -i "s/^MODE=.*/MODE=strict/" "$CONF"
 
 if [[ "${1:-}" == --display ]]; then
     step "12. Profile display (A-3 sound restrictions, P-* Weston); a Weston window opens"

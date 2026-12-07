@@ -226,12 +226,13 @@ rc, out = run("up", f"$(touch {PWN})", "-C", C)
 ok(rc != 0 and "unknown profile" in out and conf(C) == before and not os.path.exists(os.path.join(C, "compose.vars"))
    and not os.path.exists(PWN), "up with a bad profile writes nothing (S8/C7)", out)
 
-# req: G-17
+# req: M-4
+# an old key (GATE_UI: the gate is gone, G-0b; N-16: no compatibility hint needed) is refused
 with open(os.path.join(C, "agnt-snbx.conf"), "a") as f:
     f.write("GATE_UI=console\n")
 rc, out = run("up", "-C", C)
-ok(rc != 0 and "GATE_UI is gone" in out and "gate watch --all" in out and not os.path.exists(os.path.join(C, "compose.vars")),
-   "old key GATE_UI refused with a hint (window removed)", out)
+ok(rc != 0 and "GATE_UI" in out and not os.path.exists(os.path.join(C, "compose.vars")),
+   "old key GATE_UI refused, nothing written", out)
 with open(os.path.join(C, "agnt-snbx.conf")) as f:
     text = f.read().replace("GATE_UI=console\n", "")
 with open(os.path.join(C, "agnt-snbx.conf"), "w") as f:
@@ -266,8 +267,8 @@ ok(rc == 0 and not os.path.lexists(os.path.join(REG, "alpha")) and os.path.isdir
 # both calls must be there (find = -1 for a missing one would pass the order check alone)
 i_dev, i_ng = calls.find("rm -f -i agnt-snbx-alpha-dev"), calls.find("rm -f -i agnt-snbx-alpha-netguard")
 ok(0 <= i_dev < i_ng and
-   "volume rm -f agnt-snbx-alpha-work\n" in calls and "volume rm -f agnt-snbx-alpha-home\n" in calls and
-   "stop agnt-snbx-alpha-sudo-gate.service" in calls, "rm removes dev, then netguard, volumes, gate unit", calls)
+   "volume rm -f agnt-snbx-alpha-work\n" in calls and "volume rm -f agnt-snbx-alpha-home\n" in calls,
+   "rm removes dev, then netguard, volumes", calls)
 rc, out = run("rm", "task", stdin="yes\n")
 ok(rc != 0 and "bad sandbox name" in out, "rm refuses a reserved name", out)
 
@@ -345,23 +346,24 @@ W = os.path.join(T, "sb", "w")
 rc, out = run("new", W, "--name", "wvars")
 ok(rc == 0, "new for the write_vars test", out)
 with open(os.path.join(W, "agnt-snbx.conf"), "w") as f:
-    f.write("# comment\nNAME=wvars\nREPO=\nMODE=normal\nPIDS_LIMIT=500\nALLOW_HOST=192.0.2.1:80 192.0.2.2:443\n")
+    f.write("# comment\nNAME=wvars\nREPO=\nPIDS_LIMIT=500\nALLOW_HOST=192.0.2.1:80 192.0.2.2:443\n")
 with open(os.path.join(W, "compose.vars"), "w") as f:
     f.write("STALE=1\n")
 r, calls = calls_of("up", "headless", "-C", W, path=IPB)
 with open(os.path.join(W, "compose.vars")) as f:
     v = f.read()
 lines = v.splitlines()
-want = ['PROFILE="headless"', 'MODE="normal"', 'PIDS_LIMIT="500"', 'ALLOW_HOST="192.0.2.1:80 192.0.2.2:443"',
-        "NAME=wvars", 'HOST_IPS="192.0.2.7"', f"GATE_DIR={T}/agnt-snbx-wvars-sudo-gate",
+want = ['PROFILE="headless"', 'PIDS_LIMIT="500"', 'ALLOW_HOST="192.0.2.1:80 192.0.2.2:443"',
+        "NAME=wvars", 'HOST_IPS="192.0.2.7"',
         f"DISPLAY_DIR={T}/agnt-snbx-wvars-display", f"AUDIO_DIR={T}/agnt-snbx-wvars-audio"]
 ok(lines[0].startswith("# GENERATED") and all(w in lines for w in want), "write_vars: conf keys quoted, generated keys", v)
-# COMPOSE_FILE: the base first, the mode overlay; further overlays (D-13b: the login store, its
-# compose config is checked in test-claude-auth.py) are not pinned here.
+# COMPOSE_FILE: the base first; further overlays (D-13b: the login store, its compose config is
+# checked in test-claude-auth.py) are not pinned here; no display overlay in headless (the mode
+# overlays are gone: G-0b, tests/test-host-no-gate.py)
 cf = [l[len("COMPOSE_FILE="):].split(":") for l in lines if l.startswith("COMPOSE_FILE=")]
-ok(len(cf) == 1 and cf[0][0] == f"{ROOT}/compose.yaml" and f"{ROOT}/compose.normal.yaml" in cf[0]
-   and not any(n.endswith(("/compose.strict.yaml", "/compose.display.yaml")) for n in cf[0]),
-   "write_vars: COMPOSE_FILE = the base and the normal-mode overlay, no strict or display overlay", v)
+ok(len(cf) == 1 and cf[0][0] == f"{ROOT}/compose.yaml"
+   and not any(n.endswith("/compose.display.yaml") for n in cf[0]),
+   "write_vars: COMPOSE_FILE = the base first, no display overlay", v)
 ok(not any(l.startswith(("REPO=", "AGENT=", "DNS_SERVER=", "STALE=", 'NAME="')) for l in lines)
    and sum(l.startswith("NAME=") for l in lines) == 1,
    "write_vars: empty keys left out, NAME once and bare, old file replaced", v)

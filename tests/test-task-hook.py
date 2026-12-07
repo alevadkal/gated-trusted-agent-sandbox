@@ -114,7 +114,7 @@ with tempfile.TemporaryDirectory() as root:
             f.write("NAME=x\n" + text)
     sb_c, sb_o, sb_n = (os.path.join(root, x) for x in ("sb-claude", "sb-oc", "sb-none"))
     conf(sb_c, "AGENT=claude\n"); conf(sb_o, "AGENT=opencode\n"); os.makedirs(sb_n)
-    conf(proj, "MODE=normal\n")
+    conf(proj, "PROFILE=headless\n")
     expect("allow", "agnt-snbx agent run docs-fix 'fix the typo in README; run the tests'", mode="auto", **c)
     expect("allow", "agnt-snbx agent run docs-fix x", mode="auto", cwd=os.path.join(proj, "src"))
     expect("allow", 'agnt-snbx agent run t1 "do x" -C ' + sb_c, mode="default", **c)
