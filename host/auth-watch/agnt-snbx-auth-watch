@@ -49,7 +49,7 @@ MAX_OWNER = 256
 STR_RE = re.compile(r"[A-Za-z0-9._:/+=_-]*")      # values; base64url tokens carry '_' (fullmatch)
 KEY_RE = re.compile(r"[A-Za-z0-9_]{1,64}")         # keys at any depth (fullmatch): no text in keys
 OWNER_RE = re.compile(rb"[A-Za-z0-9._:\n-]*")       # fullmatch
-TMP_AGE = 5.0             # the start scan judges only .tmp files last modified longer ago
+TMP_AGE = 5.0             # the start scan judges only .tmp files last modified longer ago (or in the future)
 OPEN_TRIES = 5            # a file replaced between lstat and open/fstat is judged again from the start
 MAX_RENAMES = 60          # per minute in store/
 LOG_KEEP = 1000           # lines kept when the log grows over 4x this
@@ -288,8 +288,9 @@ class Watcher:
         if phase == "create" and st.st_nlink <= 1:
             return                      # created, not written yet: judged when the write completes
         if spec == "tmp":
-            if phase == "scan" and time.time() - st.st_mtime <= TMP_AGE:
+            if phase == "scan" and 0 <= time.time() - st.st_mtime <= TMP_AGE:
                 return                  # maybe still being written: judged by its next event, or gone
+                                        # (an mtime in the future is set by the sandbox: counts as old)
             spec = "json"               # a complete .tmp file is judged by the .json rules
         if spec == "json":
             if not json_file_ok(data):
