@@ -1,14 +1,16 @@
 #!/usr/bin/python3 -I
-"""Offline test of G-0b (host side without the gate, G-0): the gate daemon, its units, the console
-`agnt-snbx gate`, compose.strict.yaml/compose.normal.yaml/container/gate-off, the MODE key, the gate
-dirs and their mounts and the gate/mode parts of `check` are gone; `agnt-snbx root -- CMD...` and
-`agnt-snbx task root -- CMD...` run CMD as root (podman exec -u 0, argv as given, no shell, exit
-code passed through, refused while paused); the host-agent hook installed by install.sh asks for
-every `root`/`task root`; freeze/thaw (G-13) are kept without the gate daemon.
+"""Offline test of G-0b (host side without the gate, G-0) and G-0d (no root command): the gate
+daemon, its units, the console `agnt-snbx gate`, compose.strict.yaml/compose.normal.yaml/
+container/gate-off, the MODE key, the gate dirs and their mounts and the gate/mode parts of `check`
+are gone; `agnt-snbx root` and `agnt-snbx task root` are refused like unknown subcommands with any
+arguments (no podman exec at all), the usage texts and the docs offer no root command, sandbox.sh
+runs no `podman exec -u 0` with caller arguments (the fixed check-root.sh stays); the host-agent
+hook installed by install.sh has no root rule (the general H-5 rule still asks for agnt-snbx);
+freeze/thaw (G-13) are kept without the gate daemon.
 podman, systemctl, systemd-run and ip are stubs (podman keeps container state in a directory and
 logs every argv as JSON); HOME and XDG_RUNTIME_DIR are temporary directories; install.sh runs only
 against the temporary HOME. Nothing outside the temp dir is touched (N-13)."""
-# req: G-0b
+# req: G-0b G-0d
 import atexit
 import json
 import os
@@ -170,30 +172,6 @@ def exec_rc(n):
         f.write(str(n))
 
 
-def user0(opts):
-    """podman exec options select user 0 (-u 0, --user 0, --user=0, -u=0, -u0; 0, 0:0 or root)."""
-    ids = ("0", "0:0", "root")
-    for i, o in enumerate(opts):
-        if o in ("-u", "--user") and i + 1 < len(opts) and opts[i + 1] in ids:
-            return True
-        if any(o == p + v for p in ("--user=", "-u=", "-u") for v in ids):
-            return True
-    return False
-
-
-def root_execs(calls, ctr):
-    """podman exec calls into CTR as user 0: list of (options before CTR, argv after CTR)."""
-    out = []
-    for c in calls:
-        if c[:1] == ["container"]:
-            c = c[1:]
-        if c[:1] == ["exec"] and ctr in c:
-            i = c.index(ctr)
-            if user0(c[1:i]):
-                out.append((c[1:i], c[i + 1:]))
-    return out
-
-
 def execs(calls):
     return [c for c in calls if c[:1] == ["exec"] or c[:2] == ["container", "exec"]]
 
@@ -303,65 +281,99 @@ rc, out, _, _ = run(cwd=T)
 ok(rc != 0 and not re.search(r"(?m)^\s*gate\b", out) and "gate [" not in out, "usage lists no gate subcommand", out)
 ok("freeze" in out and "thaw" in out, "usage still lists freeze and thaw (G-13 kept)", out)
 
-# ---- (6) agnt-snbx root -- CMD... -------------------------------------------------------------------
+# ---- (6) G-0d: no root command: `root` and `task root` are refused with any arguments ----------
 PWN = os.path.join(T, "pwned")
 CMD = ["printf", "%s|", "a b", "$(touch " + PWN + ")", ";", "*", "'q'", "\\x", ""]
+ARGSETS = [(), ("--",), ("--", "id"), ("--", "id", "-u"), ("--", "bash"), ("--", "sh", "-c", "id"),
+           ("--", *CMD), ("--", "ls", "-C", "/nonexistent-dir", "--", "-C"), ("id",), ("bash",),
+           ("-h",), ("--help",), ("-u", "0", "--", "id")]
+# (description, argv before ARGS, cwd)
+PREFIXES = [("root", ("root",), SB), ("-C DIR root", ("-C", SB, "root"), T),
+            ("root -C DIR", ("root", "-C", SB), T), ("task root", ("task", "root"), T),
+            ("task root (in a sandbox dir)", ("task", "root"), SB), ("-C DIR task root", ("-C", SB, "task", "root"), T)]
+WORD = re.compile(r"(?<![\w-])root(?![\w-])")
 
 
-def expect_root(ctr, cmd, rc, out, calls, what):
-    re_ = root_execs(calls, ctr)
-    ok(len(re_) == 1 and re_[0][1] == cmd, f"{what}: exactly one podman exec -u 0 {ctr} with CMD as given", (out, calls))
-    if re_:
-        ok(not any(o in ("bash", "sh", "-c") for o in re_[0][0]), f"{what}: no shell before CMD", re_[0][0])
-    ok(len(execs(calls)) == len(re_), f"{what}: no other podman exec", execs(calls))
+def refused(prefix, cwd, unknown_rc):
+    """Every ARGSET after PREFIX: non-zero exit, no podman exec at all, nothing run on the host."""
+    bad = []
+    for args in ARGSETS:
+        exec_rc(0)
+        rc, out, calls, _ = run(*prefix, *args, cwd=cwd)
+        why = []
+        if rc == 0:
+            why.append("exit 0")
+        if execs(calls):
+            why.append("podman exec")
+        if os.path.exists(PWN):
+            why.append("expanded on the host")
+            os.remove(PWN)
+        if re.search(r"root -- CMD", out):
+            why.append("offers root -- CMD")
+        if args == () and rc != unknown_rc:
+            why.append(f"rc {rc}, an unknown subcommand gives {unknown_rc}")
+        if why:
+            bad.append((args, why, out[-300:], execs(calls)))
+    return bad
 
 
-exec_rc(0)
-rc, out, calls, _ = run("root", "--", *CMD, cwd=SB)
-ok(rc == 0, "root -- CMD: exit 0 when CMD exits 0", out)
-expect_root(DEV, CMD, rc, out, calls, "root -- CMD")
-ok(not os.path.exists(PWN), "root -- CMD: nothing is expanded on the host")
-exec_rc(7)
-rc, out, calls, _ = run("root", "--", "false", cwd=SB)
-ok(rc == 7, "root: the exit code of CMD is passed through (7)", (rc, out))
-exec_rc(0)
-# -C in CMD belongs to CMD; -C before -- selects the sandbox
-CMD2 = ["ls", "-C", "/nonexistent-dir", "--", "-C"]
-rc, out, calls, _ = run("root", "--", *CMD2, cwd=SB)
-expect_root(DEV, CMD2, rc, out, calls, "root -- ls -C DIR (argv after -- untouched)")
-rc, out, calls, _ = run("-C", SB, "root", "--", "id", "-u", cwd=T)
-ok(rc == 0, "agnt-snbx -C DIR root -- id -u (outside the sandbox dir)", out)
-expect_root(DEV, ["id", "-u"], rc, out, calls, "-C DIR root -- id -u")
-rc, out, calls, _ = run("root", "-C", SB, "--", "id", "-u", cwd=T)
-ok(rc == 0, "agnt-snbx root -C DIR -- id -u", out)
-expect_root(DEV, ["id", "-u"], rc, out, calls, "root -C DIR -- id -u")
-for args in (("root",), ("root", "--")):
-    rc, out, calls, _ = run(*args, cwd=SB)
-    ok(rc != 0 and not execs(calls), f"`agnt-snbx {' '.join(args)}` without CMD: refused, no shell opened", (out, calls))
-setstate(DEV, "paused")
-rc, out, calls, _ = run("root", "--", "id", cwd=SB)
-ok(rc != 0 and not execs(calls) and "pause" in out.lower(), "root refused while dev is paused (says so, no exec)", (out, calls))
+# the exit code of an unknown subcommand, to compare with (G-0d: refused as unknown subcommands)
+RC_UNKNOWN = run("no-such-sub", cwd=SB)[0]
+RC_TASK_UNKNOWN = run("task", "no-such-sub", cwd=T)[0]
+setstate(TASK, "running")
+for state in ("running", "paused"):
+    setstate(DEV, state)
+    setstate(TASK, state)
+    for what, prefix, cwd in PREFIXES:
+        unk = RC_TASK_UNKNOWN if "task" in prefix else RC_UNKNOWN
+        bad = refused(prefix, cwd, unk)
+        ok(not bad, f"`agnt-snbx {what} ...` refused with any arguments, no podman exec (container {state})", bad)  # req: G-0d
 setstate(DEV, "running")
+setstate(TASK, "running")
+# usage texts no longer offer root (sandbox and task)
+rc, out, _, _ = run(cwd=T)
+ok(not [l for l in out.splitlines() if WORD.search(l)], "usage lists no root subcommand", out)  # req: G-0d
+rc, out, _, _ = run("task", "no-such-sub", cwd=T)
+ok(rc != 0 and not WORD.search(out), "task usage lists no root subcommand", out)  # req: G-0d
 
-# ---- (7) agnt-snbx task root -- CMD... --------------------------------------------------------------
-setstate(TASK, "running")
-rc, out, calls, _ = run("task", "root", "--", *CMD, cwd=T)
-ok(rc == 0, "task root -- CMD: exit 0", out)
-expect_root(TASK, CMD, rc, out, calls, "task root -- CMD")
-ok(not os.path.exists(PWN), "task root -- CMD: nothing is expanded on the host")
-rc, out, calls, _ = run("task", "root", "--", *CMD2, cwd=T)
-expect_root(TASK, CMD2, rc, out, calls, "task root -- ls -C DIR (argv after -- untouched)")
-exec_rc(42)
-rc, out, calls, _ = run("task", "root", "--", "false", cwd=T)
-ok(rc == 42, "task root: the exit code of CMD is passed through (42)", (rc, out))
-exec_rc(0)
-for args in (("task", "root"), ("task", "root", "--")):
-    rc, out, calls, _ = run(*args, cwd=T)
-    ok(rc != 0 and not execs(calls), f"`agnt-snbx {' '.join(args)}` without CMD: refused, no shell opened", (out, calls))
-setstate(TASK, "paused")
-rc, out, calls, _ = run("task", "root", "--", "id", cwd=T)
-ok(rc != 0 and not execs(calls) and "pause" in out.lower(), "task root refused while the task container is paused", (out, calls))
-setstate(TASK, "running")
+# ---- (7) G-0d: sandbox.sh runs nothing chosen by the caller as root in a container ---------------
+# Kept: the fixed root part of check (container/check-root.sh on stdin). Every other podman exec
+# runs as dev.
+with open(SH) as f:
+    src_lines = f.read().splitlines()
+FIXED_ROOT = re.compile(r'podman exec -i -u 0 "\$(?:DEV|TASK)" bash -s < "\$ROOT/container/check-root\.sh"(?: \|\| rc=1)?\s*$')
+USER_OPT = re.compile(r"(?:^|\s)(?:-u|--user)(?:[ =]|(?=[0-9]))\s*(\S+)")
+bad_exec, seen_root = [], 0
+for n, line in enumerate(src_lines, 1):
+    if line.lstrip().startswith("#"):
+        continue
+    for m in re.finditer(r"podman\s+(?:container\s+)?exec\b", line):
+        tail = line[m.start():]
+        u = USER_OPT.search(tail[m.end() - m.start():])
+        user = u.group(1).strip("\"'") if u else None
+        if user == "dev":
+            continue
+        if user in ("0", "0:0", "root") and FIXED_ROOT.search(line):
+            seen_root += 1
+            continue
+        bad_exec.append((n, line.strip()))
+ok(not bad_exec, "sandbox.sh: every podman exec runs as dev, except the fixed check-root.sh (no -u 0 with caller arguments)", bad_exec)  # req: G-0d
+ok(seen_root >= 1, "sandbox.sh: the fixed root part of check is still there (kept by G-0d)", seen_root)  # req: G-0d
+ok(not [l for l in src_lines if re.match(r"\s*root\)", l)], "sandbox.sh: no `root)` subcommand branch",
+   [l for l in src_lines if re.match(r"\s*root\)", l)])  # req: G-0d
+
+# ---- (7b) G-0d: the docs do not offer a root command (history in docs/requirements excepted) -------
+OFFER = re.compile(r"(?:agnt-snbx|sandbox\.sh)(?:\s+-C\s+\S+)?\s+(?:task\s+)?root\b"
+                   r"|(?<![\w-])root\s+--(?:\s|$)|\btask\s+root\b|\broot:\*")
+DOCS = ["README.md", "container/agents/AGENTS.md", "docs/architecture.md"]
+for rel in DOCS:
+    with open(os.path.join(ROOT, rel), encoding="utf-8") as f:
+        hits = [f"{i}: {l.strip()[:200]}" for i, l in enumerate(f.read().splitlines(), 1) if OFFER.search(l)]
+    ok(not hits, f"{rel} offers no root command (root -- CMD, task root)", hits)  # req: G-0d
+r = subprocess.run([os.path.join(ROOT, "host", "task", "sandbox-task"), "help"], env=ENV, capture_output=True,
+                   text=True, timeout=30)
+hits = [l for l in (r.stdout + r.stderr).splitlines() if OFFER.search(l)]
+ok(r.stdout.strip() and not hits, "`sandbox-task help` offers no root command", hits or r.stdout + r.stderr)  # req: G-0d
 
 # ---- (8) freeze/thaw kept (G-13) without the gate daemon -----------------------------------------
 setstate(DEV, "running")
@@ -380,7 +392,7 @@ rc, out, calls, _ = run("check", cwd=SB)
 ok("frozen" in out.lower(), "check reports the frozen sandbox", out)
 ok(not [c for c in calls if "unpause" in c] and getstate(DEV) == "paused", "check does not lift the pause", calls)
 rc, out, calls, _ = run("root", "--", "id", cwd=SB)
-ok(rc != 0 and not execs(calls), "root refused while frozen", (out, calls))
+ok(rc != 0 and not execs(calls), "root refused while frozen", (out, calls))  # req: G-0d
 setstate(DEV, "running")       # unpaused behind the engine's back: the host flag still says frozen
 rc, out, calls, _ = run("check", cwd=SB)
 ok("frozen" in out.lower(), "check reports frozen by the host flag, also when dev was unpaused meanwhile", out)
@@ -397,7 +409,7 @@ rc, out, calls, _ = run("check", cwd=SB)
 ok("frozen" not in out.lower(), "check after thaw: not frozen", out)
 ok(gate_dirs() == [], "no gate dir in $XDG_RUNTIME_DIR after freeze/thaw/up/check", gate_dirs())
 
-# ---- (9) install.sh: the host-agent hook asks for every `root` and `task root` --------------------
+# ---- (9) install.sh: the hook has no root rule (G-0d), the general H-5 rule stays -------------
 REPO = os.path.join(T, "engine")
 lst = subprocess.run(["git", "-C", ROOT, "ls-files", "-z"], capture_output=True, check=True).stdout
 subprocess.run(["rsync", "-a", "--from0", "--ignore-missing-args", "--files-from=-", ROOT + "/", REPO + "/"],
@@ -430,39 +442,46 @@ def decide(cmd, mode, cwd):
         return None
 
 
-CASES = [
+MODES = ("default", "acceptEdits", "auto", "dontAsk", "bypassPermissions", "plan")
+CWDS = (SB, os.path.join(T, "proj", "src"))
+# H-5 stays: a command naming agnt-snbx or sandbox.sh (here with a root word) still gets "ask"
+H5 = [
     "agnt-snbx root -- id",
     "agnt-snbx root -- zypper -n in gdb",
-    "agnt-snbx root -- sh -c 'id; whoami'",
     "agnt-snbx -C " + SB + " root -- id",
-    "agnt-snbx root -C " + SB + " -- id",
-    "agnt-snbx root -- id -C " + SB,
-    "agnt-snbx  root  --  id",
-    "\"agnt-snbx\" root -- id",
-    "agnt-snbx 'root' -- id",
     "agnt-snbx task root -- id",
-    "agnt-snbx task root -- zypper -n in gdb",
-    "agnt-snbx -C " + SB + " task root -- id",
     "~/.local/bin/agnt-snbx root -- id",
     HOME + "/.local/bin/agnt-snbx root -- id",
-    HOME + "/.agnt-snbx/sandbox.sh root -- id",
     "./sandbox.sh root -- id",
     "cd " + SB + " && agnt-snbx root -- id",
-    "agnt-snbx fetch; agnt-snbx root -- id",
     "env agnt-snbx root -- id",
     "bash -c 'agnt-snbx root -- id'",
-    "agnt-snbx agent run t1 x -C " + SB + " && agnt-snbx task root -- id",
-    # quoting that the host shell removes before running agnt-snbx (G-0b: every root call asks)
-    "agnt\\-snbx root -- id",
-    "agnt-snb''x root -- id",
-    "agnt-snbx ro\"\"ot -- id",
 ]
-MODES = ("default", "acceptEdits", "auto", "dontAsk", "bypassPermissions", "plan")
-for cmd in CASES:
-    got = {m: decide(cmd, m, SB) for m in MODES}
-    got_proj = decide(cmd, "auto", os.path.join(T, "proj", "src"))
-    ok(all(d == "ask" for d in got.values()) and got_proj == "ask", f"hook asks for: {cmd}", (got, got_proj))
-# a command naming sandbox-out may be denied outright (D-7), never allowed or left undecided
+for cmd in H5:
+    got = {(m, c): decide(cmd, m, c) for m in MODES for c in CWDS}
+    ok(all(d == "ask" for d in got.values()), f"hook asks (H-5) for: {cmd}", got)  # req: G-0d
+# no root rule: the word root decides nothing; each command gets the same decision as with an
+# unknown word in its place, in every mode and cwd ({w}: root or the unknown word)
+TEMPLATES = [
+    "agnt-snbx {w} -- id",
+    "agnt-snbx task {w} -- id",
+    "agnt-snbx  {w}  --  id",
+    "\"agnt-snbx\" {w} -- id",
+    "agnt-snbx '{w}' -- id",
+    "agnt-snbx {w} -C " + SB + " -- id",
+    "agnt\\-snbx {w} -- id",
+    "agnt-snb''x {w} -- id",
+    "agnt-snbx fetch; agnt-snbx {w} -- id",
+    "agnt-snbx agent run {w} x",
+    "agnt-snbx agent run t1 {w}",
+    "agnt-snbx agent run t1 x -C " + SB + " && agnt-snbx task {w} -- id",
+]
+for t in TEMPLATES:
+    got = {(m, c): decide(t.format(w="root"), m, c) for m in MODES for c in CWDS}
+    ref = {(m, c): decide(t.format(w="nosuchsub"), m, c) for m in MODES for c in CWDS}
+    diff = {k: (got[k], ref[k]) for k in got if got[k] != ref[k]}
+    ok(not diff, f"hook: no root rule, `root` decides like an unknown word in: {t}", diff)  # req: G-0d
+# a command naming sandbox-out may be denied outright (D-7), never allowed
 for cmd in ("agnt-snbx root -- cat /work/sandbox-out/x", "agnt-snbx task root -- ls sandbox-out"):
     got = {m: decide(cmd, m, SB) for m in MODES}
     ok(all(d in ("ask", "deny") for d in got.values()), f"hook asks or denies (never allows) for: {cmd}", got)

@@ -2,11 +2,12 @@
 """Offline test of G-0b, part `agnt-snbx task freeze` / `task thaw` (user decision 2026-12-07: the
 pause is the same everywhere): they act on the task container exactly as freeze/thaw on a sandbox
 (flag ~/.local/state/agnt-snbx/frozen/task; `task up` refuses and names `task thaw`, `task check`
-says frozen, `task root` refuses, only `task thaw` clears the flag; sandbox thaw and task thaw do
+says frozen, only `task thaw` clears the flag; sandbox thaw and task thaw do
 not touch each other's flag). Same fakes as tests/test-host-no-gate.py: podman, systemctl,
 systemd-run and ip are stubs, HOME and XDG_RUNTIME_DIR are temporary; nothing outside the temp dir
-is touched (N-13)."""
-# req: G-0b
+is touched (N-13). G-0d (no root command): `root` and `task root` are refused in every freeze state
+(frozen, unpaused behind the back, thawed), with no podman exec."""
+# req: G-0b G-0d
 import atexit
 import json
 import os
@@ -277,7 +278,7 @@ rc, out, calls, _ = run("task", "freeze", cwd=SB)
 ok(rc == 0 and getstate(TASK) == "paused" and os.path.lexists(TFLAG), "task freeze inside a sandbox directory acts on the task container, not on dev", (out, calls))  # req: G-0b
 ok(getstate(DEV) == "running" and not os.path.lexists(DFLAG), "task freeze inside a sandbox directory leaves dev and its flag alone", (getstate(DEV), calls))  # req: G-0b
 
-# ---- (2) while frozen: task up, task check, task root, task shell ---------------------------------
+# ---- (2) while frozen: task up, task check, task root (refused always, G-0d), task shell ---------------------------------
 reset()
 run("task", "freeze", cwd=T)
 rc, out, calls, _ = run("task", "up", cwd=T)
@@ -290,10 +291,10 @@ rc, out, calls, _ = run("task", "check", cwd=T)
 ok("frozen" in out.lower() and rc != 0, "task check says frozen and fails", (rc, out))  # req: G-0b
 ok(not execs(calls) and not calls_of(calls, "unpause") and getstate(TASK) == "paused",
    "task check while frozen runs nothing in the container and does not unpause", calls)  # req: G-0b
-os.makedirs(FD, exist_ok=True)      # by hand: the root regression must not depend on the new commands
+os.makedirs(FD, exist_ok=True)      # by hand: the root check must not depend on the new commands
 open(TFLAG, "a").close()
 rc, out, calls, _ = run("task", "root", "--", "id", cwd=T)
-ok(rc != 0 and not execs(calls) and "frozen" in out.lower(), "task root refused while the flag is set (regression, exists since G-0b code)", (out, calls))
+ok(rc != 0 and not execs(calls), "task root refused while the flag is set, no podman exec", (out, calls))  # req: G-0d
 setstate(TASK, "running")      # unpaused behind the engine's back: the flag still says frozen
 rc, out, calls, _ = run("task", "check", cwd=T)
 ok("frozen" in out.lower() and not execs(calls), "task check says frozen by the flag also when the container was unpaused meanwhile", (out, calls))  # req: G-0b
@@ -301,12 +302,12 @@ rc, out, calls, _ = run("task", "up", cwd=T)
 ok(rc != 0 and "frozen" in out.lower() and not lifecycle(calls) and os.path.lexists(TFLAG),
    "task up refuses by the flag also when the container was unpaused meanwhile, flag kept", (rc, out, calls))  # req: G-0b
 rc, out, calls, _ = run("task", "root", "--", "id", cwd=T)
-ok(rc != 0 and not execs(calls), "task root refused by the flag also when the container was unpaused meanwhile (regression)", (out, calls))
-# a sandbox's own freeze state is independent: dev of gz is not frozen, up/check/root of the sandbox work
+ok(rc != 0 and not execs(calls), "task root refused also when the container was unpaused meanwhile, no podman exec", (out, calls))  # req: G-0d
+# a sandbox's own freeze state is independent: dev of gz is not frozen, up/check of the sandbox work
 rc, out, calls, _ = run("check", cwd=SB)
 ok("frozen" not in out.lower(), "check of a sandbox says nothing about frozen while only the task flag is set", out)  # req: G-0b
 rc, out, calls, _ = run("root", "--", "id", cwd=SB)
-ok(rc == 0 and len(root_execs(calls, DEV)) == 1, "root in a sandbox works while only the task flag is set (regression)", (out, calls))
+ok(rc != 0 and not execs(calls) and not root_execs(calls, DEV), "root in a sandbox (not frozen) is refused, no podman exec (G-0d: no root command)", (out, calls))  # req: G-0d
 rc, out, calls, _ = run("up", cwd=SB)
 ok("frozen" not in out.lower(), "up of a sandbox is not refused while only the task flag is set", out)  # req: G-0b
 
@@ -323,7 +324,7 @@ ok("thawed" in out.lower() or "unpaused" in out.lower(), "task thaw says what it
 rc, out, calls, _ = run("task", "check", cwd=T)
 ok("frozen" not in out.lower(), "task check after task thaw: not frozen", out)  # req: G-0b
 rc, out, calls, _ = run("task", "root", "--", "id", cwd=T)
-ok(rc == 0 and len(root_execs(calls, TASK)) == 1, "task root works after task thaw (regression)", (out, calls))
+ok(rc != 0 and not execs(calls) and not root_execs(calls, TASK), "task root is refused also after task thaw, no podman exec (G-0d: no root command)", (out, calls))  # req: G-0d
 rc, out, calls, _ = run("task", "up", cwd=T)
 ok("frozen" not in out.lower(), "task up after task thaw: not refused as frozen", out)  # req: G-0b
 # thaw when not frozen and not paused: exit 0, nothing unpaused, no flag appears

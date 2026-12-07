@@ -4,7 +4,7 @@
 # Description: tests/manual/README.md. Run on the host: tests/manual/podman-live.sh [--display]
 # It makes its own throwaway headless sandbox t<random>n (fresh volumes, removed at the end, M-20)
 # and touches no working sandbox: no install.sh, no stop-host (both stop the host units of all
-# sandboxes). Root work in dev goes through `agnt-snbx root` (G-0b), as the user would run it.
+# sandboxes). There is no root command (G-0d): `root` and `task root` must be refused.
 set -u
 case "${1:-}" in ""|--display) ;; *) echo "usage: tests/manual/podman-live.sh [--display]"; exit 2 ;; esac
 cd "$(dirname "$0")/../.." || exit 1
@@ -21,7 +21,7 @@ LOG=${TMPDIR:-/tmp}/agnt-snbx-n8-$(date +%Y%m%d-%H%M%S)
 mkdir -p "$LOG" "$SRC"
 exec > >(tee "$LOG/run.log") 2>&1          # the whole run is kept with the logs
 sb() { ./sandbox.sh "$@" -C "$SBX"; }      # the sandbox under test (M-7)
-sbroot() { ./sandbox.sh -C "$SBX" root -- "$@"; }   # G-0b: -C before root, the argv after -- is CMD
+sbroot() { ./sandbox.sh -C "$SBX" root -- "$@"; }   # G-0d: must be refused (no root command)
 pass=0 fail=0
 ok()   { echo "  PASS $*"; pass=$((pass + 1)); }
 bad()  { echo "  FAIL $*"; fail=$((fail + 1)); }
@@ -137,13 +137,20 @@ sb pull-files ../etc >/dev/null 2>&1 && bad "X-6 path with .. accepted" || ok "X
 sb pull-files /etc >/dev/null 2>&1 && bad "X-6 absolute path accepted" || ok "X-6 absolute path rejected"
 cx "rm -rf /work/inbox/$TAG"      # the setuid test file would (rightly) fail the final check (N-4)
 
-step "8. Root from the host and the manual pause (G-0b root, G-13 freeze/thaw, N-2 subcommands)"
-[[ $(sbroot id -u 2>/dev/null) == 0 ]] && ok "G-0b root -- id -u prints 0" || bad "G-0b root -- id -u is not 0"
-sbroot sh -c 'exit 3' >/dev/null 2>&1; rc=$?
-[[ $rc -eq 3 ]] && ok "G-0b root passes the exit code through" || bad "G-0b root exit code $rc, expected 3"
+step "8. No root command and the manual pause (G-0d no root command, G-13 freeze/thaw, N-2 subcommands)"
+# G-0d: refused with any arguments; a marker shows that nothing ran in dev
+for args in "" "--" "-- id -u" "-- touch /tmp/$TAG.root" "-- bash" "id -u"; do
+    # shellcheck disable=SC2086
+    out=$(./sandbox.sh -C "$SBX" root $args 2>&1); rc=$?
+    [[ $rc -ne 0 && "$out" != 0 ]] && ok "G-0d root ${args:-(no args)}: refused (rc=$rc)" || bad "G-0d root ${args:-(no args)}: rc=$rc, output: $out"
+    # shellcheck disable=SC2086
+    out=$(./sandbox.sh task root $args 2>&1); rc=$?
+    [[ $rc -ne 0 && "$out" != 0 ]] && ok "G-0d task root ${args:-(no args)}: refused (rc=$rc)" || bad "G-0d task root ${args:-(no args)}: rc=$rc, output: $out"
+done
+cx "test -e /tmp/$TAG.root" && bad "G-0d a root command ran in dev (/tmp/$TAG.root exists)" || ok "G-0d nothing ran in dev"
 sb freeze >/dev/null 2>&1
 [[ $(podman inspect -f '{{.State.Paused}}' "$DEV") == true ]] && ok "G-13 freeze pauses dev" || bad "G-13 freeze did not pause"
-sbroot true >/dev/null 2>&1 && bad "G-0b root ran while frozen" || ok "G-0b root refused while frozen"
+sbroot true >/dev/null 2>&1 && bad "G-0d root ran while frozen" || ok "G-0d root refused while frozen"
 sb check 2>&1 | grep -qi frozen && ok "G-0b check reports the frozen sandbox" || bad "G-0b check did not report frozen"
 sb up 2>&1 | grep -qi frozen && ok "G-0b up reports the frozen sandbox" || bad "G-0b up did not report frozen"
 [[ $(podman inspect -f '{{.State.Paused}}' "$DEV") == true ]] && ok "G-0b up did not lift the pause" || bad "G-0b up lifted the pause"
@@ -152,7 +159,7 @@ sb thaw >/dev/null 2>&1
 
 step "9. Recreate containers: volumes survive, the rest does not (D-3/D-4 home and work volumes)"
 cx "echo $TAG >/work/$TAG.marker; echo $TAG >/home/dev/.$TAG.marker"
-sbroot sh -c "echo $TAG >/etc/$TAG.marker"
+cx "echo $TAG >/var/tmp/$TAG.marker"      # outside the volumes, written as dev (no root command, G-0d)
 check_log down sb down
 if [[ -n "$OTHERS0" ]]; then
     for u in $OTHERS0; do
@@ -164,7 +171,7 @@ fi
 check_log up-again sb up
 cx "test -f /work/$TAG.marker" && ok "D-3 /work survives recreation" || bad "D-3 /work marker lost"
 cx "test -f /home/dev/.$TAG.marker" && ok "D-4 /home/dev (agent logins) survives recreation" || bad "D-4 home marker lost"
-podman exec "$DEV" test -e "/etc/$TAG.marker" && bad "D-3 /etc change survived (container not recreated?)" || ok "D-3 change outside the volumes is gone"
+cx "test -e /var/tmp/$TAG.marker" && bad "D-3 the /var/tmp marker outside the volumes survived (container not recreated?)" || ok "D-3 change outside the volumes is gone"
 cx 'test -d /home/dev/.claude' && ok "D-4 Claude state dir in the home volume" || echo "  INFO D-4 no ~/.claude yet (no login in this sandbox)"
 
 step "10. Stopped dev, e.g. after a relogin (L-5: up removes stopped containers first)"

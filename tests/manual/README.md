@@ -19,7 +19,7 @@ of the repo engine (`agnt-snbx-*:repo`, cached); the working sandboxes' `:latest
 does not run `./install.sh` or `stop-host` (they stop the host units of all sandboxes): it runs
 the repo's `./sandbox.sh` (the engine under test, M-2). The engine-wide
 task container (M-15, used by the host agent) is only checked if it runs; if not, it is started,
-checked and stopped. Root work in the test sandbox goes through `agnt-snbx root` (G-0b).
+checked and stopped. There is no root command (G-0d): step 8 checks that `root` and `task root` are refused.
 
 **Who runs it:** anyone, an agent too (an ordinary test, N-6). Each command line shows its time,
 each step its total.
@@ -37,8 +37,8 @@ questions are asked; logs of every command go to `$TMPDIR/agnt-snbx-n8-<date>/` 
 | 5 identity and tools | D-6 (git identity = host user, only name/email), O-1 (OpenCode version = pin), L-4 (`/work/trees`, `/work/main`) |
 | 6 round trip with a temporary repo | X-2 (git transport), X-9 (`init`, `fetch`), D-6 (agent commit author), L-4 (`/work/main` after `init`) |
 | 7 put/pull files | X-11 (owner dev, setuid stripped, symlink skipped, no overwrite without `--force`, bad name), X-6 (pull without symlinks/setuid, `..` and absolute paths rejected) |
-| 8 root, freeze/thaw | G-0b (`root -- CMD` as root, exit code passed; refused while frozen; `up`/`check` report frozen, `up` keeps the pause), G-13 (manual pause), N-2 (subcommands) |
-| 9 recreate (the `/etc` marker written via `root`) | D-3 (`/work` survives, changes outside volumes do not), D-4 (`/home/dev` survives), M-12 (`down` leaves the Weston of other sandboxes in `display`, if any run) |
+| 8 no root command, freeze/thaw | G-0d (`root` and `task root` refused with any arguments, nothing runs in dev; refused while frozen), G-0b (`up`/`check` report frozen, `up` keeps the pause), G-13 (manual pause), N-2 (subcommands) |
+| 9 recreate (a `/var/tmp` marker written as dev) | D-3 (`/work` survives, changes outside volumes do not), D-4 (`/home/dev` survives), M-12 (`down` leaves the Weston of other sandboxes in `display`, if any run) |
 | 10 stopped dev | L-5 (`up` after a relogin removes stopped containers first) |
 | 11 final check | G-0b (no gate unit), N-3 |
 | 12 `--display` | A-3 (sound restrictions in `check`), P-* (Weston), M-12 (`down` stops its own Weston) |

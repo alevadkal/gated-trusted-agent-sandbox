@@ -4,8 +4,8 @@
 # - recipes (container/Dockerfile*): no sudo package, no gate plugin, sudo.conf or sudoers;
 #   a `sudo` replacement is COPYed into a PATH directory of agnt-snbx-base (the task image,
 #   and the base of the dev image); its source in container/ is run here as `sudo`:
-#   one line naming `agnt-snbx root -- CMD` (root work from the host, by the user), exit
-#   non-zero, nothing asked (stdin stays open: a read would hang);
+#   one line that names no root command (G-0d: no `agnt-snbx root`, no `root -- CMD`) and
+#   says to ask the user, who adds the package to the image recipe; exit non-zero, nothing asked (stdin stays open: a read would hang);
 # - container/harden.sh with stub commands and its reference dir moved into a temp dir:
 #   it strips setuid/setgid from everything (sudo, sudoedit, su, pkexec, doas included),
 #   the build fails if any setuid file is left, the N-4 hashes no longer name sudo parts;
@@ -18,7 +18,7 @@
 # Assumption for the code (row: "any path in PATH"): the replacement is a file in container/
 # installed by COPY/ADD to <PATH dir>/sudo in Dockerfile.base.
 # Usage: python3 -I tests/test-no-sudo-image.py
-# req: G-0a
+# req: G-0a G-0d
 import atexit
 import os
 import re
@@ -28,6 +28,9 @@ import stat
 import subprocess
 import sys
 import tempfile
+
+# G-0d: a root command offered to the reader (agnt-snbx root, agnt-snbx task root, root -- CMD)
+ROOT_CMD = re.compile(r"(?:agnt-snbx|sandbox\.sh)(?:\s+task)?\s+root\b|(?<![\w-])root\s+--(?:\s|$)")
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 CONT = os.path.join(ROOT, "container")
@@ -176,9 +179,12 @@ if stub:
             check(f"`{name}`: returns without asking (no read of stdin, no prompt)", not hung)
             check(f"`{name}`: exits non-zero", not hung and p.returncode != 0, f"rc {p.returncode}")
             check(f"`{name}`: prints exactly one line", body != "" and "\n" not in body, repr(text[:200]))
-            check(f"`{name}`: the line names `agnt-snbx root -- `", "agnt-snbx root -- " in body, repr(body[:200]))
-            check(f"`{name}`: the line says root work is done from the host by the user",
-                  re.search(r"\bhost\b", body, re.I) and re.search(r"\buser\b", body, re.I), repr(body[:200]))
+            check(f"`{name}`: the line names no root command (G-0d)", not ROOT_CMD.search(body), repr(body[:200]))  # req: G-0d
+            check(f"`{name}`: the line says to ask the user", re.search(r"\bask\b", body, re.I)
+                  and re.search(r"\buser\b", body, re.I), repr(body[:200]))  # req: G-0d
+            check(f"`{name}`: the line names the package and the image recipe (G-0d)",
+                  re.search(r"\bpackages?\b", body, re.I) and re.search(r"\bimage\b", body, re.I)
+                  and re.search(r"\brecipe\b", body, re.I), repr(body[:200]))  # req: G-0d
             check(f"`{name}`: printable ASCII", all(32 <= b < 127 or b == 10 for b in out), repr(text[:200]))
         check("sudo replacement: left nothing in HOME", os.listdir(home) == [], str(os.listdir(home)))
 
@@ -274,12 +280,14 @@ def fail_lines(out, top):
 
 
 # ---------------------------------------------------------------- harden.sh
-HINT = "sudo: root work is done from the host by the user: ask for agnt-snbx root -- CMD"
+HINT = "sudo: no root in this sandbox: ask the user to add the package to the image recipe"
+OLD_HINT = "sudo: no root in this sandbox; root work is done from the host by the user: ask the user to run agnt-snbx root -- CMD"
 SUDO_VARIANTS = {
     "good": f'echo "{HINT}" >&2; exit 1',
     "works (exit 0, nothing printed)": "exit 0",
     "the hint but exit 0": f'echo "{HINT}" >&2; exit 0',
-    "another denial text, no agnt-snbx root": 'echo "sudo: sudo is not available in this container (no gate connected)" >&2; exit 1',
+    "another denial text, no hint": 'echo "sudo: sudo is not available in this container (no gate connected)" >&2; exit 1',
+    "the old hint naming agnt-snbx root -- CMD (G-0d)": f'echo "{OLD_HINT}" >&2; exit 1',
     "the hint and then a password prompt": f'echo "{HINT}" >&2; echo "[sudo] password for dev:" >&2; read -r -t 1 x; exit 1',
 }
 
