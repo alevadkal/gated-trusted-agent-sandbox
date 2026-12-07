@@ -224,7 +224,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **M-21** Terms and structure cleanup ([sandboxes.md](sandboxes.md)). Left: rename in requirements and code; split `sandbox.sh` when step 4 lands.
 - `[ ]` **G-0** No sudo in the containers; root work is done from the host ([sudo-gate.md](sudo-gate.md)). Left: G-0b (`task freeze`/`task thaw`, live check).
 - `[ ]` **G-0b** Host side without the gate ([sudo-gate.md](sudo-gate.md)). Left: live check after the next `./install.sh` and `up` (with D-13d).
-- `[ ]` **G-0d** No root command ([sudo-gate.md](sudo-gate.md)). Left: all (tests first, N-15, then code). After: G-0b.
+- `[ ]` **G-0d** No root command ([sudo-gate.md](sudo-gate.md)). Left: tests for the hint (`tests/test-no-sudo-image.py`) and `tests/test-task-hook.py`; then code. After: G-0b.
 - `[ ]` **T-6b** Shader-language extension for VS Code ([toolchain.md](toolchain.md)). Left: add a shader-language extension to the attached config (choose the extension ID).
 - `[ ]` **T-7c** Two interactive agents in tmux windows ([toolchain.md](toolchain.md)). Left: one recorded run of two agents started by hand in parallel worktrees and tmux windows (not `agent run`). After: T-7b, L-4b.
 - `[ ]` **T-9b** Build cache under Podman: reset command and timing ([toolchain.md](toolchain.md)). Left: the command to reset the buildah cache mounts (to verify); rebuild timing under Podman. After: N-8b. Priority: 2.
