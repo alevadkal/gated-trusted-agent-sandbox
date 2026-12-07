@@ -551,11 +551,41 @@ trip("credentials: a bad key written as tmp + rename", lambda c: (c.put("store/.
 # ====================================================================================================
 # clarified after the pilot (host 2026-12-07)
 print("clarified after the pilot")
-# a .tmp file is judged by the .json rules once its write is complete
-trip("a complete tmp file that is not JSON", lambda c: c.put("store/.credentials.json.tmp.a1b2c3d4", "not json"))
-trip("a complete tmp file (decimal suffix) with a bad string", lambda c: c.put("store/.credentials.json.tmp.4242", '{"a": "b c"}'))
-trip("a complete tmp file with a bad key", lambda c: c.put("store/.credentials.json.tmp.77", '{"a b": 1}'))
-trip("a complete tmp file that is a JSON list", lambda c: c.put("store/.credentials.json.tmp.ff", "[1]"))
+# a .tmp file is judged by the .json rules once its write is complete; the start scan judges only
+# .tmp files last modified more than 5 s ago, a younger one is judged by its next event or left alone
+# if it vanishes
+OLD_AGE = 30  # seconds; well over the 5 s of the row
+
+
+def put_old(c, rel, data):
+    """A file planted with an mtime older than 5 s (a write that completed long before the scan)."""
+    p = c.put(rel, data)
+    t = time.time() - OLD_AGE
+    os.utime(p, (t, t))
+    return p
+
+
+for _what, _rel, _data in (("a complete tmp file that is not JSON", "store/.credentials.json.tmp.a1b2c3d4", "not json"),
+                           ("a complete tmp file (decimal suffix) with a bad string", "store/.credentials.json.tmp.4242", '{"a": "b c"}'),
+                           ("a complete tmp file with a bad key", "store/.credentials.json.tmp.77", '{"a b": 1}'),
+                           ("a complete tmp file that is a JSON list", "store/.credentials.json.tmp.ff", "[1]")):
+    trip(_what, lambda c, r=_rel, d=_data: c.put(r, d), scan=False)
+    trip(_what, lambda c, r=_rel, d=_data: put_old(c, r, d), live=False)
+quiet("a complete tmp file with good content, older than 5 s", lambda c: put_old(c, "store/.credentials.json.tmp.c0de", GOOD_CRED), live=False)
+quiet("a fresh tmp file (younger than 5 s) with bad content is not judged by the start scan",
+      lambda c: c.put("store/.credentials.json.tmp.fe", '{"a": "b c"}'), live=False)
+quiet("a fresh tmp file with bad content, present at the start, that vanishes",
+      lambda c: os.unlink(os.path.join(c.store, ".credentials.json.tmp.fe")), scan=False,
+      pre=lambda c: c.put("store/.credentials.json.tmp.fe", '{"a": "b c"}'))
+
+
+def rewrite_bad(c):
+    with open(os.path.join(c.store, ".credentials.json.tmp.fe"), "ab") as f:
+        f.write(b" ")
+
+
+trip("a fresh tmp file with bad content, present at the start, judged at its next write", rewrite_bad, scan=False,
+     pre=lambda c: c.put("store/.credentials.json.tmp.fe", '{"a": "b c"}'))
 trip("a tmp file written slowly with bad content (judged after the write completes)",
      lambda c: write_slow(os.path.join(c.store, ".credentials.json.tmp.abc"), '{"a": "b c"}'), scan=False)
 quiet("a tmp file written slowly with good content", lambda c: write_slow(os.path.join(c.store, ".credentials.json.tmp.abc"), GOOD_CRED),
