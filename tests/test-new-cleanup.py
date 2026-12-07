@@ -12,6 +12,11 @@ is answered no / gets EOF), the registration itself fails (read-only registry), 
 three points (after mkdir, after the conf copy, at the re-point prompt). Plus the refusals that
 already clean up, the refusals before anything is created, and successful runs.
 
+Registry dir missing before `new` (F12, M-4e): ~/.config/agnt-snbx/sandboxes does not exist (with
+or without ~/.config); a failed conf copy, a failed set_conf, a failed registration (read-only
+~/.config) and an interrupt before the registry dir is created leave no trace of it, ~/.config
+stays when it existed; a successful `new` keeps the registry dir and its parents.
+
 Every case compares a snapshot of the whole temp tree before and after (type, mode, link target,
 file content; not mtimes). `sandbox.sh` is copied into temporary engine directories (so the conf
 example can be removed or made read-only); podman, systemctl, git and cp are stubs/wrappers in a
@@ -32,6 +37,7 @@ import time
 ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
 REAL_GIT = shutil.which("git")
 REAL_CP = shutil.which("cp")
+REAL_MKDIR = shutil.which("mkdir")
 T = os.path.realpath(tempfile.mkdtemp(prefix="sbx-new-cleanup-test-"))
 PROCS = []                    # process groups started by this test: killed at exit
 
@@ -96,11 +102,22 @@ exec "%(git)s" "$@"
 [ -e "%(ctl)s/block-cp" ] && block
 exit $st
 ''',
+    # mkdir: real mkdir; with ctl/block-mkdir it blocks before creating the registry directory
+    # (new has recorded it by then; check_reg has not run yet)
+    # with ctl/mkdir-fail it reports failure after creating the registry dir (the dirs are there)
+    "mkdir": '''#!/bin/sh
+%(block)s
+case "$*" in *agnt-snbx/sandboxes*) [ -e "%(ctl)s/block-mkdir" ] && block ;; esac
+"%(mkdir)s" "$@"; st=$?
+case "$*" in *agnt-snbx/sandboxes*) [ -e "%(ctl)s/mkdir-fail" ] && st=1 ;; esac
+exit $st
+''',
 }
 for tool, text in STUBS.items():
     p = os.path.join(STUB, tool)
     with open(p, "w") as f:
-        f.write(text % {"log": LOG, "ctl": CTL, "reg": REG, "block": BLOCK, "git": REAL_GIT, "cp": REAL_CP})
+        f.write(text % {"log": LOG, "ctl": CTL, "reg": REG, "block": BLOCK, "git": REAL_GIT, "cp": REAL_CP,
+                        "mkdir": REAL_MKDIR})
     os.chmod(p, 0o755)
 
 
@@ -387,6 +404,61 @@ name, d = fresh()
 ctl(reg_link="%s %s\n" % (name, GONE))
 succeeded("new after a re-point answered yes", [d, "--name", name],
           [d, d + "/sandbox-out", d + "/agnt-snbx.conf", d + "/.gitignore"], stdin="yes\n", link_to=d)
+ctl()
+
+# --- 6. F12: the registry dir (and its missing parents) did not exist before 'new' -----------------
+# req: M-4e M-6
+# Before each case ~/.config/agnt-snbx is removed (the registry dir does not exist); ~/.config
+# exists in some cases and must stay after a stop. The mkdir stub makes the interrupt point
+# "after new recorded the registry dir, before it is created".
+CONFIG = os.path.join(HOME, ".config")
+
+
+def no_registry(keep_config):
+    if os.path.isdir(CONFIG):
+        os.chmod(CONFIG, 0o755)     # a read-only ~/.config of an earlier case
+    shutil.rmtree(CONFIG, True)
+    if keep_config:
+        os.makedirs(CONFIG)
+
+
+for keep in (False, True):
+    tag = ", ~/.config exists" if keep else ", no ~/.config"
+    no_registry(keep)
+    name, d = fresh()
+    failed("registry missing, conf copy fails" + tag, [d, "--name", name], sh=ENG_NOEX)
+    ok(not os.path.lexists(os.path.join(CONFIG, "agnt-snbx")) and os.path.isdir(CONFIG) == keep,
+       "registry missing, conf copy fails" + tag + ": ~/.config/agnt-snbx gone, ~/.config as before")
+    no_registry(keep)
+    name, d = fresh()
+    failed("registry missing, set_conf fails (read-only example)" + tag, [d, "--name", name], sh=ENG_RO)
+    no_registry(keep)     # the registry dir is created, then the registration step reports failure
+    name, d = fresh()
+    ctl("mkdir-fail")
+    failed("registry missing, registry dir created then registration fails" + tag, [d, "--name", name])
+    ctl()
+    if keep:    # mkdir -p of the registry dir fails: its parent is read-only
+        no_registry(keep)
+        name, d = fresh()
+        os.chmod(CONFIG, 0o555)
+        failed("registry missing, registration fails (read-only ~/.config)", [d, "--name", name])
+        os.chmod(CONFIG, 0o755)
+    for signame, sig, group in SIGS:
+        no_registry(keep)
+        interrupted("registry dir recorded, before mkdir" + tag, "mkdir", signame, sig, group)
+
+no_registry(False)
+name, d = fresh()
+succeeded("registry missing, new succeeds, no ~/.config",
+          [d, "--name", name],
+          [CONFIG, os.path.join(CONFIG, "agnt-snbx"), REG, d, d + "/sandbox-out",
+           d + "/agnt-snbx.conf", d + "/.gitignore", os.path.join(REG, name)], link_to=d)
+no_registry(True)
+name, d = fresh()
+succeeded("registry missing, new succeeds, ~/.config exists",
+          [d, "--name", name],
+          [os.path.join(CONFIG, "agnt-snbx"), REG, d, d + "/sandbox-out",
+           d + "/agnt-snbx.conf", d + "/.gitignore", os.path.join(REG, name)], link_to=d)
 ctl()
 
 sys.exit(1 if fails else 0)
