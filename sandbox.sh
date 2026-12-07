@@ -29,14 +29,13 @@ ENV_REPO=${REPO:-}
 # (need_name, list, check, compose.vars): each line is empty, a `# comment` or KEY=value; known
 # keys only, each once; values from a fixed character set per key (no quotes, `$`, backslashes:
 # compose --env-file then reads compose.vars the same way). A bad line stops with its number.
-CONF_KEYS="NAME PROFILE MODE AGENT REPO DNS_SERVER ALLOW_HOST PIDS_LIMIT RENDER_GID CLAUDE_AUTH"
+CONF_KEYS="NAME PROFILE AGENT REPO DNS_SERVER ALLOW_HOST PIDS_LIMIT RENDER_GID CLAUDE_AUTH"
 TASK_KEYS="DNS_SERVER TASK_PIDS_LIMIT"
 IP4='[0-9]{1,3}(\.[0-9]{1,3}){3}'
 conf_hint() {
     case "$1" in
         NAME) echo "[a-z][a-z0-9]{0,15}, not one of:$RESERVED" ;;
         PROFILE) echo "headless or display" ;;
-        MODE) echo "normal or strict" ;;
         AGENT) echo "claude or opencode" ;;
         CLAUDE_AUTH) echo "shared or none" ;;
         REPO) echo "an absolute path of [A-Za-z0-9_./+@-] (no spaces: use a symlink)" ;;
@@ -51,7 +50,6 @@ conf_value_ok() {      # conf_value_ok KEY VALUE; empty = the default
     case "$1" in
         NAME) valid_name "$v" ;;
         PROFILE) [[ "$v" == headless || "$v" == display ]] ;;
-        MODE) [[ "$v" == normal || "$v" == strict ]] ;;
         AGENT) [[ "$v" == claude || "$v" == opencode ]] ;;
         CLAUDE_AUTH) [[ "$v" == shared || "$v" == none ]] ;;
         REPO) [[ "$v" =~ ^/[A-Za-z0-9_./+@-]*$ ]] ;;
@@ -73,7 +71,6 @@ read_conf() {
         key=${BASH_REMATCH[1]} val=${BASH_REMATCH[2]}
         [[ "$val" == [\"\']* ]] && die "$file:$n: $key: no quotes, KEY=value as is (also for lists: ALLOW_HOST=1.2.3.4:80 5.6.7.8:443)"
         [[ "$key" == GAME_REPO ]] && die "$file:$n: the key GAME_REPO is now REPO (M-4), rename it"
-        [[ "$key" == GATE_UI ]] && die "$file:$n: GATE_UI is gone: the gate has no window, only the console (G-17): remove the line; approve in agnt-snbx gate watch --all"
         # noVNC removed (review 2 F1, 2026-12-06): an old line is ignored with a hint
         [[ "$key" == VNC_WEB_PORT ]] && { echo "$file:$n: VNC_WEB_PORT is no longer used (noVNC removed): delete the line" >&2; continue; }
         [[ "$keys" == *" $key "* ]] || die "$file:$n: unknown key $key (known:$keys)"
@@ -95,7 +92,10 @@ if [[ "${1:-}" == -C ]]; then           # git order: agnt-snbx -C DIR SUBCOMMAND
 fi
 CMD=${1:-}; (( $# )) && shift
 while (( $# )); do
-    if [[ "$1" == -C ]]; then
+    # G-0b: for root and task root everything after -- is CMD (its own -C included)
+    if [[ "$1" == -- && ( "$CMD" == root || "$CMD" == task ) ]]; then
+        ARGS+=("$@"); break
+    elif [[ "$1" == -C ]]; then
         (( $# >= 2 )) || die "-C needs a directory"
         [[ -z "$SBX_ARG" ]] || die "-C given twice"
         [[ -n "$2" ]] || die "-C needs a directory"
@@ -135,14 +135,12 @@ find_sbx() {
 }
 
 # Set only for commands that work on one sandbox (need_name); engine-wide commands do not need it.
-DEV='' NETGUARD='' GATE_UNIT='' GATE_DIR='' VOL_WORK='' VOL_HOME='' REMOTE='' VSC_DIR=''
+DEV='' NETGUARD='' VOL_WORK='' VOL_HOME='' REMOTE='' VSC_DIR=''
 WESTON_UNIT='' PULSE_UNIT='' DISPLAY_DIR='' AUDIO_DIR='' PULSE_DIR=''
 derive_names() {
     valid_name "$NAME" || die "bad sandbox name '$NAME': [a-z][a-z0-9]{0,15}, not one of:$RESERVED"
     DEV=agnt-snbx-$NAME-dev
     NETGUARD=agnt-snbx-$NAME-netguard
-    GATE_UNIT=agnt-snbx-$NAME-sudo-gate.service
-    GATE_DIR="${XDG_RUNTIME_DIR:?XDG_RUNTIME_DIR is not set}/agnt-snbx-$NAME-sudo-gate"
     VOL_WORK=agnt-snbx-$NAME-work
     VOL_HOME=agnt-snbx-$NAME-home
     REMOTE=sandbox-$NAME                  # git remote in the project repo (X-2/X-5)
@@ -195,12 +193,9 @@ check_reg() {
 compose_files() {
     local f="$ROOT/compose.yaml"
     [[ "${PROFILE:-headless}" == display ]] && f+=":$ROOT/compose.display.yaml"
-    # Two modes (user 2026-12-06): normal = no sudo gate, strict = the gate (foreign code)
-    if strict; then f+=":$ROOT/compose.strict.yaml"; else f+=":$ROOT/compose.normal.yaml"; fi
     auth_shared && f+=":$ROOT/compose.auth.yaml"
     echo "$f"
 }
-strict() { [[ "${MODE:-normal}" == strict ]]; }
 
 # D-13b: one Claude login store for the dev container of every sandbox with AGENT=claude (F6:
 # one sandbox = one agent, another provider's agent never gets the Claude token) and the task
@@ -424,7 +419,7 @@ fetch_summary() {      # only values counted here, never agent text
     (( F_ERR == 0 )) || echo "!! the check did NOT run on some branches - do not merge them unchecked"
     (( F_NEW == 0 )) || echo "Accepted code runs on the host without a sandbox: review it before opening or building (X-8)"
     (( F_ENG == 0 || F_NEW == 0 )) || echo "!! engine repo: agent branches change the sandbox itself (Dockerfile, sudoers, netguard) - review with extra care"
-    (( F_HOST == 0 )) || echo "!! HOST CODE: changed files run on the host (hooks, gate, CLI) after ./install.sh - read every line before merging and installing"
+    (( F_HOST == 0 )) || echo "!! HOST CODE: changed files run on the host (hooks, CLI) after ./install.sh - read every line before merging and installing"
 }
 cmd_fetch() {
     local print=0 out
@@ -661,7 +656,7 @@ JSON
 
 
 need_install() {
-    [[ -x "$HOST/sudo-gate/agnt-snbx-sudo-gate" ]] || die "no host components in $HOST: ./install.sh in the engine repo"
+    [[ -x "$HOST/task/task-hook" ]] || die "no host components in $HOST: ./install.sh in the engine repo"
 }
 # M-2/H-1: which engine runs; WARN (not FAIL) when the installed copy differs from its source repo.
 # tree_sum DIR < NUL list of paths: mode and sha256 of the regular files among them (review: files
@@ -698,31 +693,6 @@ run_unit() {
     systemd-run --user -q --collect --unit="$unit" -p Restart=on-failure -p RestartSec=2 "$@" \
         || die "cannot start $unit"
 }
-gate_binary_ok() {
-    systemctl --user show -p ExecStart "$GATE_UNIT" | grep -qF "path=$HOST/sudo-gate/agnt-snbx-sudo-gate ;"
-}
-start_gate() {
-    need_install
-    # G-17: a daemon of the old code (started with GATE_UI, may show a window) is restarted
-    # (it answers deny to nothing pending: G-13)
-    if systemctl --user is-active -q "$GATE_UNIT" \
-        && systemctl --user show -p Environment "$GATE_UNIT" | grep -q "GATE_UI="; then
-        systemctl --user stop "$GATE_UNIT"
-    fi
-    # M-2: a daemon of another engine (e.g. started by ./sandbox.sh of a repo with an agent
-    # branch checked out) is replaced by this engine's (pending requests are denied: G-13)
-    if systemctl --user is-active -q "$GATE_UNIT" && ! gate_binary_ok; then
-        echo "sandbox: the gate daemon runs another engine's code - restarting it from $HOST"
-        systemctl --user stop "$GATE_UNIT"
-    fi
-    run_unit "$GATE_UNIT" --setenv=AGNT_SNBX_NAME="$NAME" "$HOST/sudo-gate/agnt-snbx-sudo-gate"
-    for _ in {1..50}; do
-        [[ -d "$GATE_DIR/requests" && -d "$GATE_DIR/answers" ]] && return 0
-        sleep 0.1
-    done
-    die "gate daemon did not create $GATE_DIR (journalctl --user -u $GATE_UNIT)"
-}
-
 # Profile display: Weston and a separate pipewire-pulse on the host (section 6), per sandbox (M-12).
 start_display() {
     mkdir -p "$DISPLAY_DIR" "$AUDIO_DIR" "$PULSE_DIR" && chmod 700 "$DISPLAY_DIR" "$AUDIO_DIR" "$PULSE_DIR"   # also if they exist
@@ -734,7 +704,7 @@ start_display() {
         || die "cannot set the pulse D-Bus name in $PULSE_DIR (host/pulse/pipewire-pulse-agnt-snbx.conf changed?)"
     mv "$PULSE_DIR/pipewire-pulse-agnt-snbx.conf.tmp" "$PULSE_DIR/pipewire-pulse-agnt-snbx.conf"
     # No --debug (debug/screenshot protocols), kiosk: clients fill the whole window.
-    # only Weston gets the host X display (review 2 F15: not the gate daemon or pulse)
+    # only Weston gets the host X display (review 2 F15: not pulse)
     run_unit "$WESTON_UNIT" --setenv=XDG_RUNTIME_DIR="$DISPLAY_DIR" \
         --setenv=DISPLAY="${DISPLAY:-}" --setenv=XAUTHORITY="${XAUTHORITY:-$HOME/.Xauthority}" \
         /usr/bin/weston --backend=x11 --renderer=gl --shell=kiosk --socket=agnt-snbx-wayland \
@@ -750,23 +720,15 @@ start_display() {
 }
 stop_display() { systemctl --user stop "$WESTON_UNIT" "$PULSE_UNIT" 2>/dev/null || true; }
 
-# L-5/G-8: dev is stale if its gate directory bind points to a deleted directory
-# (logout wiped $XDG_RUNTIME_DIR) or its netns belongs to a previous netguard.
-gate_inode_mismatch() {
-    local host_ino dev_ino
-    host_ino=$(stat -c %i "$GATE_DIR/requests" 2>/dev/null) || return 0
-    dev_ino=$(podman exec "$DEV" stat -c %i /run/sudo-gate/requests 2>/dev/null) || return 0
-    [[ "$host_ino" != "$dev_ino" ]]
-}
 # L-5: under Podman a container another one depends on (netguard: dev/task join its user and
 # network namespaces) cannot be recreated while the dependent exists, so `compose up` fails when
 # netguard's config changed (e.g. HOST_IPS after a relogin). Stopped containers hold no state
 # (volumes do): if the main container exists but is not running, remove the project's containers.
 stopped() { podman container exists "$1" && ! podman inspect -f '{{.State.Running}}' "$1" | grep -qx true; }
 
+# L-5: dev is stale if its netns belongs to a previous netguard.
 dev_stale() {
     podman inspect -f '{{.State.Running}}' "$DEV" 2>/dev/null | grep -q true || return 1
-    strict && gate_inode_mismatch && return 0
     local ng mode
     ng=$(podman inspect -f '{{.Id}}' "$NETGUARD" 2>/dev/null)
     mode=$(podman inspect -f '{{.HostConfig.NetworkMode}}' "$DEV" 2>/dev/null)
@@ -802,7 +764,6 @@ write_vars() {
         done
         echo "NAME=$NAME"
         echo "HOST_IPS=\"$(host_ips)\""
-        echo "GATE_DIR=$GATE_DIR"
         echo "DISPLAY_DIR=$DISPLAY_DIR"
         echo "AUDIO_DIR=$AUDIO_DIR"
         echo "AUTH_DIR=$AUTH_DIR"
@@ -826,6 +787,7 @@ other_sandboxes() {
 
 cmd_up() {
     local profile=${1:-}
+    frozen && die "sandbox $NAME is frozen (agnt-snbx freeze): $DEV stays paused while the cause is investigated; lift it with: agnt-snbx thaw"
     # C7/S8: everything is checked before agnt-snbx.conf or compose.vars is written
     if [[ -n "$profile" ]]; then
         conf_value_ok PROFILE "$profile" || die "unknown profile (headless or display)"
@@ -837,13 +799,7 @@ cmd_up() {
     write_vars
     # M-12: own units; leaving display (up headless) closes this sandbox's window
     [[ "$PROFILE" == display ]] || stop_display
-    if strict; then
-        start_gate
-    else
-        need_install
-        # normal mode: no gate daemon (one left from strict mode is stopped: nothing to approve)
-        systemctl --user stop "$GATE_UNIT" 2>/dev/null || true
-    fi
+    need_install
     [[ "$PROFILE" == display ]] && start_display
     build_base
     stopped "$DEV" && { echo "sandbox: dev is stopped - removing the stopped containers (volumes stay)"; compose down --remove-orphans; }
@@ -860,7 +816,7 @@ cmd_up() {
     fi
     sync_git_identity
     if dev_stale; then
-        echo "sandbox: dev points to an old gate directory or netns - recreating dev"
+        echo "sandbox: dev points to an old netns - recreating dev"
         compose up -d --force-recreate --no-deps dev
     fi
 }
@@ -868,13 +824,13 @@ cmd_up() {
 cmd_down() {
     load_env
     compose down
-    # The gate daemon stays (cheap, H-2); this sandbox's Weston window and audio instance go.
+    # This sandbox's Weston window and audio instance go.
     stop_display
 }
 
-# Stops the host units of ALL sandboxes: gate, Weston, pulse (M-12); the old shared names too.
+# Stops the host units of ALL sandboxes: Weston, pulse (M-12); the old shared names too.
 cmd_stop_host() {
-    systemctl --user stop 'agnt-snbx-*-sudo-gate.service' 'agnt-snbx-*-weston.service' 'agnt-snbx-*-pulse.service' \
+    systemctl --user stop 'agnt-snbx-*-weston.service' 'agnt-snbx-*-pulse.service' \
         agnt-snbx-weston.service agnt-snbx-pulse.service 2>/dev/null || true
 }
 
@@ -888,19 +844,42 @@ cmd_shell() {
     esac
 }
 
-# Maintenance root login for the user from the host, bypassing the gate (N-2).
-cmd_root() { exec podman exec -it -u 0 -w /root "$DEV" bash; }
+# G-0b: root work in a sandbox is done from the host (no sudo in the containers, G-0): CMD runs
+# as root in the container (podman exec -u 0, argv as given, no shell, its exit code passed
+# through). Refused while the container is paused or frozen. The host agent's hook always asks
+# for it (install.sh, task-hook). An interactive root shell: agnt-snbx root -- bash
+# root_exec CONTAINER FLAG-NAME [--] CMD...
+root_exec() {
+    local ctr=$1 flag=$FROZEN_DIR/$2 st tty=(-i)
+    shift 2
+    [[ "${1:-}" == -- ]] && (( $# >= 2 )) \
+        || die "usage: ${ROOT_USAGE:-root} -- CMD [ARG...] (CMD runs as root in $ctr, no shell; a shell: -- bash)"
+    shift
+    [[ -e "$flag" ]] && die "$ctr is frozen (agnt-snbx freeze): no root command until the pause is lifted by thaw"
+    st=$(podman inspect -f '{{.State.Status}}' "$ctr" 2>/dev/null) || die "no container $ctr (start it first)"
+    [[ "$st" == paused ]] && die "$ctr is paused: no root command while paused"
+    [[ "$st" == running ]] || die "$ctr is $st, not running"
+    [[ -t 0 && -t 1 ]] && tty=(-it)
+    exec podman exec "${tty[@]}" -u 0 -w /root "$ctr" "$@"
+}
+cmd_root() { root_exec "$DEV" "$NAME" "$@"; }
 
-# G-13: manual pause. The daemon does not unpause while the flag is set.
+# G-13 (kept by G-0 without the gate daemon): emergency pause. freeze sets a host flag (survives a
+# reboot) and pauses dev; only thaw lifts the pause and clears the flag; up refuses while it is
+# set, check reports it, root refuses. The task container's flag would be "task" (task is a
+# reserved sandbox name).
+FROZEN_DIR="$HOME/.local/state/agnt-snbx/frozen"
+frozen() { [[ -e "$FROZEN_DIR/$NAME" ]]; }
 cmd_freeze() {
-    touch "$GATE_DIR/frozen"
+    mkdir -p "$FROZEN_DIR"
+    touch "$FROZEN_DIR/$NAME"
     [[ $(podman inspect -f '{{.State.Paused}}' "$DEV") == true ]] || podman pause "$DEV" >/dev/null
-    echo "container paused (thaw to resume)"
+    echo "sandbox $NAME frozen: $DEV paused (it stays paused until: agnt-snbx thaw)"
 }
 cmd_thaw() {
-    rm -f "$GATE_DIR/frozen" "$GATE_DIR/paused-by-gate"
-    [[ $(podman inspect -f '{{.State.Paused}}' "$DEV") == true ]] && podman unpause "$DEV" >/dev/null
-    echo "unpaused"
+    rm -f -- "$FROZEN_DIR/$NAME"
+    [[ $(podman inspect -f '{{.State.Paused}}' "$DEV" 2>/dev/null) == true ]] && podman unpause "$DEV" >/dev/null
+    echo "sandbox $NAME thawed: $DEV unpaused"
 }
 
 # Checks run inside the container as dev; the script is taken from the host
@@ -909,29 +888,18 @@ cmd_check() {
     load_env
     other_sandboxes
     local rc=0
-    podman exec -i -u dev -e HOST_IPS="$(host_ips)" -e HOST_PORTS="$(host_ports)" -e DNS_SERVER="${DNS_SERVER:-192.168.0.1}" -e CHECK_PROFILE=dev \
-        -e CHECK_MODE="${MODE:-normal}" -e CHECK_NAME="$NAME" -e OTHER_IPS="$OTHER_IPS" \
-        -e CHECK_AUTH="$(auth_shared && echo shared || echo none)" -e CHECK_AUTH_ID="$(auth_shared && auth_id || true)" \
-        -e PULSE_RAW_TEST="$(cat "$ROOT/container/pulse-raw-record.py")" "$DEV" \
-        bash -s < "$ROOT/container/check-sandbox.sh" || rc=1
-    podman exec -i -u 0 "$DEV" bash -s < "$ROOT/container/check-root.sh" || rc=1
-    echo "== Host: gate (G-8)"
-    if ! strict; then
-        echo "  INFO MODE=normal: no sudo gate (sudo inside is free; strict mode: MODE=strict in agnt-snbx.conf, then agnt-snbx up)"
-        systemctl --user is-active -q "$GATE_UNIT" && { echo "  FAIL a gate daemon runs in normal mode: agnt-snbx up"; rc=1; }
-    elif gate_inode_mismatch; then
-        echo "  FAIL dev points to an orphaned gate directory: ./sandbox.sh up"; rc=1
+    if frozen; then
+        # G-13: the containers are not touched while frozen (nothing run in them, no unpause)
+        echo "== Sandbox $NAME (G-13)"
+        echo "  FAIL frozen (agnt-snbx freeze): $DEV stays paused while the cause is investigated; lift it with: agnt-snbx thaw"
+        rc=1
     else
-        echo "  OK   gate directory in dev = daemon directory on the host"
-    fi
-    if ! strict; then
-        :
-    elif ! systemctl --user is-active -q "$GATE_UNIT"; then
-        echo "  FAIL gate daemon is not running: agnt-snbx up"; rc=1
-    elif gate_binary_ok; then
-        echo "  OK   gate daemon is running ($HOST)"
-    else
-        echo "  FAIL gate daemon runs another engine's code, not $HOST: agnt-snbx up"; rc=1
+        podman exec -i -u dev -e HOST_IPS="$(host_ips)" -e HOST_PORTS="$(host_ports)" -e DNS_SERVER="${DNS_SERVER:-192.168.0.1}" -e CHECK_PROFILE=dev \
+            -e CHECK_NAME="$NAME" -e OTHER_IPS="$OTHER_IPS" \
+            -e CHECK_AUTH="$(auth_shared && echo shared || echo none)" -e CHECK_AUTH_ID="$(auth_shared && auth_id || true)" \
+            -e PULSE_RAW_TEST="$(cat "$ROOT/container/pulse-raw-record.py")" "$DEV" \
+            bash -s < "$ROOT/container/check-sandbox.sh" || rc=1
+        podman exec -i -u 0 "$DEV" bash -s < "$ROOT/container/check-root.sh" || rc=1
     fi
     check_install
     echo "== Host: sandbox VS Code (S-11)"
@@ -984,8 +952,8 @@ cmd_task() {
             # Always (cached): a changed rules.sh must not leave the task with stale rules.
             # Via the dev compose, not podman build: same labels -> one image, no re-tagging
             # of agnt-snbx-netguard:$IMAGE_TAG back and forth between `up` and `task up`.
-            # NAME/GATE_DIR only for the interpolation of compose.yaml (nothing named is created)
-            NAME=x GATE_DIR=/nonexistent pcompose --project-directory "$ROOT" --env-file "$TASK_VARS" \
+            # NAME only for the interpolation of compose.yaml (nothing named is created)
+            NAME=x pcompose --project-directory "$ROOT" --env-file "$TASK_VARS" \
                 -f "$ROOT/compose.yaml" build -q netguard
             stopped "$TASK" && { echo "sandbox: the task container is stopped - removing it (volumes stay)"; task_compose down --remove-orphans; }
             task_compose up -d
@@ -993,6 +961,7 @@ cmd_task() {
             echo "agnt-snbx-task is up: agnt-snbx task shell; for agents on the host: sandbox-task help" ;;
         down)  task_compose down ;;
         shell) exec podman exec -it -u dev -w /work "$TASK" bash -c 'umask 022; exec tmux new -A -s task' ;;
+        root) shift; ROOT_USAGE="task root" root_exec "$TASK" task "$@" ;;
         check)
             task_vars
             other_sandboxes
@@ -1012,7 +981,7 @@ cmd_task() {
             podman volume rm agnt-snbx-task-work
             [[ "$all" == --all ]] && podman volume rm agnt-snbx-task-home
             echo "done; next: agnt-snbx task up" ;;
-        *) die "usage: task {up|down|shell|check|reset [--all]}" ;;
+        *) die "usage: task {up|down|shell|root -- CMD...|check|reset [--all]}" ;;
     esac
 }
 
@@ -1135,7 +1104,7 @@ cmd_list() {
     done
 }
 
-# rm [NAME]: containers, volumes, network, gate unit, VS Code profile, registry entry; not the directory.
+# rm [NAME]: containers, volumes, network, freeze flag, VS Code profile, registry entry; not the directory.
 cmd_rm() {
     local dir='(not registered)' ans
     if [[ -n "${1:-}" ]]; then
@@ -1150,7 +1119,7 @@ cmd_rm() {
     [[ -L "$REG/$NAME" ]] && dir=$(readlink "$REG/$NAME")
     echo "sandbox $NAME, directory $dir (kept)"
     echo "to delete: containers $DEV $NETGUARD, volumes $VOL_WORK $VOL_HOME (agent logins!),"
-    echo "  network agnt-snbx-$NAME, unit $GATE_UNIT, $VSC_DIR, registry entry"
+    echo "  network agnt-snbx-$NAME, $VSC_DIR, freeze flag (if any), registry entry"
     read -r -p "Delete sandbox '$NAME'? Type yes: " ans
     [[ "$ans" == yes ]] || die "cancelled"
     # M-6b: a container or volume still there after its removal keeps the registry entry (missing
@@ -1165,7 +1134,7 @@ cmd_rm() {
         podman volume rm -f "$obj" >/dev/null 2>&1 || gone volume "$obj" || failed+=("volume $obj")
     done
     podman network rm -f "agnt-snbx-$NAME" >/dev/null 2>&1 || true
-    systemctl --user stop "$GATE_UNIT" 2>/dev/null || true
+    rm -f -- "$FROZEN_DIR/$NAME"
     stop_display
     rm -f -- "$PULSE_DIR/pipewire-pulse-agnt-snbx.conf"
     [[ -d "$VSC_DIR" ]] && rm -r -- "$VSC_DIR"
@@ -1179,7 +1148,6 @@ cmd_rm() {
 
 case "$CMD" in
     new|list|rm|task|stop-host|pull-files|put-files|"") ;;
-    gate) [[ "$*" == "watch --all" ]] || need_name ;;     # G-16: all sandboxes, from anywhere
     *) need_name ;;
 esac
 case "$CMD" in
@@ -1199,20 +1167,18 @@ case "$CMD" in
     down)     cmd_down ;;
     stop-host) cmd_stop_host ;;
     shell)    cmd_shell "$@" ;;
-    root)     cmd_root ;;
+    root)     cmd_root "$@" ;;
     freeze)   cmd_freeze ;;
     thaw)     cmd_thaw ;;
     check)    cmd_check ;;
-    gate)     need_install; AGNT_SNBX_NAME=$NAME exec "$HOST/sudo-gate/agnt-snbx-sudo-gate" "${@:-list}" ;;
     *) cat >&2 <<'USAGE'
 usage: agnt-snbx SUBCOMMAND [args] [-C DIR]   (DIR: sandbox directory; default: found upwards from .)
   sandboxes:   new DIR --name NAME [--repo PATH] | list | rm [NAME]
-  a sandbox:   up [headless|display] | down | shell [--plain] | root | code | check
+  a sandbox:   up [headless|display] | down | shell [--plain] | root -- CMD... | code | check
                init | push [branch] | fetch | pull-files [--all] <path> | put-files [--force] <dir> [name]
                agent run [--model M] TOPIC TASK   (Claude Code in /work/trees/TOPIC, branch agent/TOPIC; D-7)
                freeze | thaw | reset [--all]
-               gate [list | show N [--json] | allow N CODE | deny|stop N | watch [--all]]
-  engine-wide: task {up|down|shell|check|reset [--all]} | pull-files --task [--all] <path>
+  engine-wide: task {up|down|shell|root -- CMD...|check|reset [--all]} | pull-files --task [--all] <path>
                put-files --task [--force] <dir> [name] | stop-host
 USAGE
        exit 2 ;;
