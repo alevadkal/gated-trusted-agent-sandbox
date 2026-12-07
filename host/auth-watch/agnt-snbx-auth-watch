@@ -42,12 +42,15 @@ AUTH_NAMES = {b"store": "dir", b"store.lock": "lockdir"}
 STORE_NAMES = {b".credentials.json": "json", b".device-keys.json": "json",
                b".oauth_refresh.lock.owner": "owner", b".oauth_refresh.lock": "lockdir",
                b".storage-write.lock": "lockdir"}
-TMP_RE = re.compile(rb"^\.credentials\.json\.tmp\.[0-9a-fA-F]+$")
+TMP_RE = re.compile(rb"\.credentials\.json\.tmp\.[0-9a-fA-F]+")     # fullmatch (no trailing newline)
 MAX_FILE = 64 * 1024
 MAX_STR = 4096
 MAX_OWNER = 256
-STR_RE = re.compile(r"^[A-Za-z0-9._:/+=-]*$")
-OWNER_RE = re.compile(rb"^[A-Za-z0-9._:\n-]*$")
+STR_RE = re.compile(r"[A-Za-z0-9._:/+=_-]*")      # values; base64url tokens carry '_' (fullmatch)
+KEY_RE = re.compile(r"[A-Za-z0-9_]{1,64}")         # keys at any depth (fullmatch): no text in keys
+OWNER_RE = re.compile(rb"[A-Za-z0-9._:\n-]*")       # fullmatch
+TMP_AGE = 5.0             # the start scan judges only .tmp files last modified longer ago
+OPEN_TRIES = 5            # a file replaced between lstat and open/fstat is judged again from the start
 MAX_RENAMES = 60          # per minute in store/
 LOG_KEEP = 1000           # lines kept when the log grows over 4x this
 
@@ -105,46 +108,70 @@ def json_ok(v, depth=0):
     if v is None or isinstance(v, (bool, int, float)):
         return True
     if isinstance(v, str):
-        return len(v) <= MAX_STR and STR_RE.match(v) is not None
+        return len(v) <= MAX_STR and STR_RE.fullmatch(v) is not None
+    if isinstance(v, Pairs):           # before list: Pairs is a list
+        return all(isinstance(k, str) and KEY_RE.fullmatch(k) is not None and json_ok(x, depth + 1) for k, x in v)
     if isinstance(v, list):
         return all(json_ok(x, depth + 1) for x in v)
-    if isinstance(v, dict):
-        return all(json_ok(x, depth + 1) for x in v.values())
     return False
+
+
+class Pairs(list):
+    """A JSON object as its (key, value) pairs: a repeated key cannot hide a value from the check."""
 
 
 def json_file_ok(data):
     try:
-        v = json.loads(data.decode("utf-8"))
+        v = json.loads(data.decode("utf-8"), object_pairs_hook=Pairs)
     except (ValueError, RecursionError):
         return False
-    return isinstance(v, dict) and json_ok(v)
+    return isinstance(v, Pairs) and json_ok(v)
 
 
 def open_file(path):
     """G-9: lstat, regular file, O_NOFOLLOW|O_NONBLOCK, fstat, size before read.
-    Returns (problem, nlink, data); problem None = ok, "gone", "type:<kind>" or "big"."""
-    try:
-        st = os.lstat(path)
-    except OSError:
-        return "gone", 0, None
-    if not stat.S_ISREG(st.st_mode):
-        return "type:" + ("symlink" if stat.S_ISLNK(st.st_mode) else "not a regular file"), 0, None
-    try:
-        fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
-    except FileNotFoundError:
-        return "gone", 0, None
-    except OSError:
-        return "type:not a regular file", 0, None
-    try:
-        fst = os.fstat(fd)
-        if not stat.S_ISREG(fst.st_mode) or (fst.st_dev, fst.st_ino) != (st.st_dev, st.st_ino):
-            return "type:not a regular file", 0, None
-        if fst.st_size > MAX_FILE:
-            return "big", fst.st_nlink, None
-        return None, fst.st_nlink, os.read(fd, MAX_FILE + 1)
-    finally:
-        os.close(fd)
+    Returns (problem, st, data); problem None = ok, "gone", "type:<kind>" or "big"; st is the fstat.
+    A name renamed over between lstat and open/fstat (another inode, or open failing on what lstat
+    saw as a regular file) is judged again from the start, up to OPEN_TRIES times: the CLI replaces
+    .credentials.json by rename, so this is normal on a loaded host. Only a name that lstat shows
+    as not a regular file is a wrong type. A name that keeps changing for all tries is judged by
+    the regular file opened last (O_NOFOLLOW: no symlink followed); each rename is an event of its own."""
+    last = None
+    for _ in range(OPEN_TRIES):
+        try:
+            st = os.lstat(path)
+        except OSError:
+            return "gone", None, None
+        if not stat.S_ISREG(st.st_mode):
+            return "type:" + ("symlink" if stat.S_ISLNK(st.st_mode) else "not a regular file"), None, None
+        try:
+            fd = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK | os.O_CLOEXEC)
+        except FileNotFoundError:
+            return "gone", None, None
+        except OSError:
+            continue                    # replaced meanwhile (e.g. by a symlink: ELOOP): look again
+        try:
+            fst = os.fstat(fd)
+            if not stat.S_ISREG(fst.st_mode):
+                continue                # replaced meanwhile by a non-regular file: lstat again
+            if (fst.st_dev, fst.st_ino) != (st.st_dev, st.st_ino):
+                last = read_fd(fd, fst)     # replaced meanwhile by another regular file: look again
+                continue
+            return read_fd(fd, fst)
+        finally:
+            os.close(fd)
+    if last is not None:
+        return last
+    return "type:not a regular file", None, None
+
+
+def read_fd(fd, fst):
+    if fst.st_size > MAX_FILE:
+        return "big", fst, None
+    data = os.read(fd, MAX_FILE + 1)
+    if len(data) > MAX_FILE:
+        return "big", fst, None
+    return None, fst, data
 
 
 class Watcher:
@@ -226,7 +253,7 @@ class Watcher:
             return
         names = AUTH_NAMES if kind == "auth" else STORE_NAMES
         spec = names.get(name)
-        if spec is None and kind == "store" and TMP_RE.match(name):
+        if spec is None and kind == "store" and TMP_RE.fullmatch(name):
             spec = "tmp"
         if spec is None:
             if phase != "close":
@@ -249,7 +276,7 @@ class Watcher:
             elif phase == "scan":
                 self.scan_dir(path, "store" if spec == "dir" else "lock")
             return
-        problem, nlink, data = open_file(path)
+        problem, st, data = open_file(path)
         if problem == "gone":
             return                      # e.g. a .tmp file that vanished
         if problem and problem.startswith("type:"):
@@ -258,15 +285,17 @@ class Watcher:
         if problem == "big":
             self.violation("file over 64 KiB", name)
             return
-        if spec == "tmp":
-            return
-        if phase == "create" and nlink <= 1:
+        if phase == "create" and st.st_nlink <= 1:
             return                      # created, not written yet: judged when the write completes
+        if spec == "tmp":
+            if phase == "scan" and time.time() - st.st_mtime <= TMP_AGE:
+                return                  # maybe still being written: judged by its next event, or gone
+            spec = "json"               # a complete .tmp file is judged by the .json rules
         if spec == "json":
             if not json_file_ok(data):
                 self.violation("bad JSON content", name)
         elif spec == "owner":
-            if len(data) > MAX_OWNER or not OWNER_RE.match(data):
+            if len(data) > MAX_OWNER or not OWNER_RE.fullmatch(data):
                 self.violation("bad owner file", name)
 
     # ---- events ----------------------------------------------------------------------------------
