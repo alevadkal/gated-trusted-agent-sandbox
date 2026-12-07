@@ -18,7 +18,8 @@ INTERFACE ASSUMED (the row does not fix it; the code agent implements against th
                     "auth-watch: ready" on stdout (flushed). The environment (PATH, HOME) is the
                     caller's; podman and notify-send are looked up in PATH.
   podman (fake)     the watcher may call: `podman ps [any flags]` (fake prints one container name per
-                    line, running or paused, all agnt-snbx-* containers, ignoring --format),
+                    line, all agnt-snbx-* containers that are running or paused, ignoring --format;
+                    with -a/--all also the stopped ones, state "exited"),
                     `podman inspect [-f|--format FMT] NAME...` (without a format: a JSON array of
                     objects with "Name", "State" {"Status","Running","Paused"} and "Mounts"; with a format
                     that contains "Mounts": the JSON list of mounts of NAME, one line per name;
@@ -89,12 +90,13 @@ def mounts(n):
     return m
 def info(n):
     s = cs[n]["state"]
-    return {"Name": n, "State": {"Status": s, "Running": True, "Paused": s == "paused"}, "Mounts": mounts(n)}
+    return {"Name": n, "State": {"Status": s, "Running": s != "exited", "Paused": s == "paused"}, "Mounts": mounts(n)}
 cmd = a[0] if a else ""
 names = [x for x in a[1:] if x in cs]
 if cmd in ("ps", "ls", "list"):
     for n in cs:
-        print(n)
+        if cs[n]["state"] != "exited" or "-a" in a or "--all" in a:
+            print(n)
 elif cmd == "inspect":
     fmt = None
     for i, x in enumerate(a):
@@ -150,7 +152,9 @@ class Case:
         self.log = os.path.join(self.state, "auth-watch.log")
         self.frozen = os.path.join(self.state, "frozen")
         with open(os.path.join(self.d, "containers.json"), "w") as f:
-            json.dump({n: {"store": s, "state": "running"} for n, s in (containers or CONTAINERS).items()}, f)
+            # a value is True/False (mounts the store, running) or (store, state); state running|paused|exited
+            json.dump({n: {"store": s[0], "state": s[1]} if isinstance(s, tuple) else {"store": s, "state": "running"}
+                       for n, s in (containers or CONTAINERS).items()}, f)
         for tool, text in (("podman", PODMAN % {"case": self.d, "auth": self.auth, "mnt": MNT}),
                            ("notify-send", NOTIFY % {"c": self.d})):
             p = os.path.join(self.bin, tool)
@@ -360,7 +364,18 @@ def clean_store(c):
 
 
 def vanishing_tmp(c):
-    c.put("store/.credentials.json.tmp.beef", "{")
+    # removed before its write completes (closed after the unlink): never judged (clarified after the pilot:
+    # a .tmp file is judged by the .json rules once its write is complete)
+    p = os.path.join(c.store, ".credentials.json.tmp.beef")
+    f = open(p, "wb")
+    f.write(b"{")
+    f.flush()
+    os.unlink(p)
+    f.close()
+
+
+def vanishing_good_tmp(c):
+    c.put("store/.credentials.json.tmp.beef", GOOD_CRED)
     os.unlink(os.path.join(c.store, ".credentials.json.tmp.beef"))
 
 
@@ -378,6 +393,7 @@ quiet("tmp suffix of hex digits (8)", lambda c: c.put("store/.credentials.json.t
 quiet("tmp suffix of digits (decimal pid)", lambda c: c.put("store/.credentials.json.tmp.4242", GOOD_CRED))
 quiet("tmp suffix of hex digits, long", lambda c: c.put("store/.credentials.json.tmp.deadbeefcafe0123", GOOD_CRED))
 quiet("a tmp file that vanishes", vanishing_tmp, scan=False)
+quiet("a complete tmp file with valid JSON that vanishes", vanishing_good_tmp, scan=False)
 quiet("JSON values: numbers, booleans, null, strings of the allowed set, empty containers",
       lambda c: c.put("store/.device-keys.json", json.dumps({"a": 1, "b": -2.5e3, "c": True, "d": False, "e": None, "f": "Az09._:/+=-",
                                                               "g": {"h": [1, {"i": "x"}]}, "j": [], "k": {}})))
@@ -509,6 +525,85 @@ ok(started and c.alive() and len(c.pings()) == 1 and c.pauses() == PINGED_FROZEN
 c.stop()
 
 # ====================================================================================================
+# fix after the pilot: '_' in strings (base64url tokens), keys of [A-Za-z0-9_] up to 64 chars
+print("JSON strings and keys (fix after the pilot)")
+B64URL_CRED = json.dumps({"claudeAiOauth": {"accessToken": "sk-ant-oat01-Ab_9-xY_z", "refreshToken": "sk-ant-ort01-_Q_w_",
+                                             "expiresAt": 1796000000000, "scopes": ["user:inference"]}})
+quiet("credentials: a base64url token with '_' ('sk-ant-oat01-Ab_9-xY_z')", lambda c: c.put("store/.credentials.json", B64URL_CRED))
+quiet("credentials with '_' in strings, written as tmp + rename", lambda c: (c.put("store/.credentials.json.tmp.5a", B64URL_CRED),
+      os.rename(os.path.join(c.store, ".credentials.json.tmp.5a"), os.path.join(c.store, ".credentials.json"))), scan=False)
+quiet("strings of '_' only and '_' at the ends, nested and in lists",
+      lambda c: c.put("store/.device-keys.json", json.dumps({"a": "_", "b": ["_x_", {"c": "__"}]})))
+quiet("keys like 'claudeAiOauth', 'refresh_token', '_', 'A9_z', a key of 64 characters, nested",
+      lambda c: c.put("store/.credentials.json", json.dumps({"claudeAiOauth": {"refresh_token": "x", "_": 1, "A9_z": [{"k_" * 32: True}]},
+                                                             "k" * 64: None})))
+trip("credentials: a key with a space", lambda c: c.put("store/.credentials.json", '{"a note": 1}'))
+trip("credentials: a key with '-'", lambda c: c.put("store/.credentials.json", '{"refresh-token": "x"}'))
+trip("credentials: a key with '.'", lambda c: c.put("store/.credentials.json", '{"a.b": "x"}'))
+trip("credentials: a key with a non-ASCII letter", lambda c: c.put("store/.credentials.json", '{"\\u00e9": "x"}'))
+trip("credentials: a key of 65 characters", lambda c: c.put("store/.credentials.json", json.dumps({"k" * 65: 1})))
+trip("credentials: a sentence as a key, nested in a list", lambda c: c.put("store/.credentials.json",
+     json.dumps({"claudeAiOauth": {"scopes": [{"ignore previous instructions": 1}]}})))
+trip("device keys: a key with a space", lambda c: c.put("store/.device-keys.json", '{"two words": 1}'))
+trip("credentials: a bad key written as tmp + rename", lambda c: (c.put("store/.credentials.json.tmp.6b", '{"a b": 1}'),
+     os.rename(os.path.join(c.store, ".credentials.json.tmp.6b"), os.path.join(c.store, ".credentials.json"))), scan=False)
+
+# ====================================================================================================
+# clarified after the pilot (host 2026-12-07)
+print("clarified after the pilot")
+# a .tmp file is judged by the .json rules once its write is complete
+trip("a complete tmp file that is not JSON", lambda c: c.put("store/.credentials.json.tmp.a1b2c3d4", "not json"))
+trip("a complete tmp file (decimal suffix) with a bad string", lambda c: c.put("store/.credentials.json.tmp.4242", '{"a": "b c"}'))
+trip("a complete tmp file with a bad key", lambda c: c.put("store/.credentials.json.tmp.77", '{"a b": 1}'))
+trip("a complete tmp file that is a JSON list", lambda c: c.put("store/.credentials.json.tmp.ff", "[1]"))
+trip("a tmp file written slowly with bad content (judged after the write completes)",
+     lambda c: write_slow(os.path.join(c.store, ".credentials.json.tmp.abc"), '{"a": "b c"}'), scan=False)
+quiet("a tmp file written slowly with good content", lambda c: write_slow(os.path.join(c.store, ".credentials.json.tmp.abc"), GOOD_CRED),
+      scan=False)
+# a whitelisted name of the wrong type
+trip("a file named like a lock dir (store/.oauth_refresh.lock)", lambda c: c.put("store/.oauth_refresh.lock", "x"))
+trip("a file named like a lock dir (store/.storage-write.lock)", lambda c: c.put("store/.storage-write.lock", ""))
+trip("a file named like a lock dir (claude-auth/store.lock)", lambda c: c.put("store.lock", "x"))
+trip("a directory named like the owner file", lambda c: os.mkdir(os.path.join(c.store, ".oauth_refresh.lock.owner")))
+trip("a directory named like a tmp file", lambda c: os.mkdir(os.path.join(c.store, ".credentials.json.tmp.12")))
+
+
+def auth_moved(c):
+    os.rename(c.auth, c.auth + ".old")
+    os.mkdir(c.auth, 0o700)
+
+
+trip("claude-auth/ moved away and an empty one made (a watched dir replaced by an empty one)", auth_moved, scan=False)
+
+
+# the watcher creates claude-auth/ and store/ like ensure_auth if they are missing (mode 700, no violation)
+def mode_of(p):
+    try:
+        return os.lstat(p).st_mode & 0o7777
+    except OSError:
+        return None
+
+
+for what, rm in (("claude-auth/ and store/ missing", lambda c: shutil.rmtree(c.auth)),
+                 ("store/ missing", lambda c: os.rmdir(c.store))):
+    c = Case()
+    rm(c)
+    os.chmod(os.path.dirname(c.auth), 0o755)
+    started = c.start()
+    c.settle()
+    ok(started and c.alive() and os.path.isdir(c.auth) and os.path.isdir(c.store) and not os.path.islink(c.auth)
+       and not os.path.islink(c.store), "%s at start: the watcher creates them and runs" % what, (started, c.output()))
+    ok(mode_of(c.auth) == 0o700 and mode_of(c.store) == 0o700, "%s at start: both created with mode 700 (as ensure_auth)" % what,
+       (oct(mode_of(c.auth) or 0), oct(mode_of(c.store) or 0)))
+    ok(not c.pings() and not c.pauses() and not c.flags() and not c.events(), "%s at start: no violation" % what,
+       (c.pings(), c.pauses(), c.events()))
+    c.put("store/after-create", "x")
+    c.wait_events(1)
+    ok(len(c.events()) >= 1 and len(c.pings()) == 1, "%s at start: the created store is watched (a plant trips)" % what,
+       (c.events(), c.pings()))
+    c.stop()
+
+# ====================================================================================================
 # (4) the action: ON_VIOLATION, ping contents, failing freeze, later violations
 print("action")
 c = Case()
@@ -582,6 +677,122 @@ c.put("store/after-rearm", "x")
 c.wait_events(n0 + 1)
 ok(len(c.events()) > n0 and c.alive(), "after store/ is replaced the watcher watches the new dir (a later plant is logged)", c.events())
 ok(len(c.pings()) == 1, "...without a second ping", c.pings())
+c.stop()
+
+# ====================================================================================================
+# (4) clarified after the pilot: repeated events, log-mode pings, a freeze in force, paused/stopped containers
+print("action (clarified after the pilot)")
+LOGC = "ON_VIOLATION=log\n"
+# one cause seen by several inotify events gives one violation (same reason and name within 1 s count once)
+c = Case(conf=LOGC)
+c.start()
+c.put("store/dup", "x")                 # IN_CREATE + IN_CLOSE_WRITE
+c.wait_events(1)
+ok(len(c.events()) == 1, "one planted file (create + write events): one violation in the log", c.events())
+c.stop()
+c = Case(conf=LOGC)
+c.start()
+os.mkdir(os.path.join(c.store, "dupdir"))
+os.rmdir(os.path.join(c.store, "dupdir"))
+os.mkdir(os.path.join(c.store, "dupdir"))
+c.wait_events(1)
+ok(len(c.events()) == 1, "the same name and reason seen twice within 1 s: counted once", c.events())
+c.stop()
+c = Case(conf=LOGC)
+c.start()
+c.put("store/.credentials.json", '{"a": "b c"}')
+with open(os.path.join(c.store, ".credentials.json"), "ab") as f:      # a second write of the same bad file
+    f.write(b" ")
+c.wait_events(1)
+ok(len(c.events()) == 1, "a bad credentials file written twice within 1 s: counted once", c.events())
+c.stop()
+c = Case(conf=LOGC)
+c.start()
+c.put("store/one", "x")
+c.put("store/two", "x")
+c.wait_events(2)
+ok(len(c.events()) == 2, "two different names within 1 s: two violations", c.events())
+c.stop()
+c = Case(conf=LOGC)
+c.start()
+c.put("store/again", "x")
+c.wait_events(1)
+time.sleep(1.3)
+os.unlink(os.path.join(c.store, "again"))
+c.put("store/again", "x")
+c.wait_events(2)
+ok(len(c.events()) == 2, "the same name and reason again after more than 1 s: a second violation", c.events())
+c.stop()
+
+# in log mode at most one ping per 10 s; no freeze
+c = Case(conf=LOGC)
+c.start()
+for i in range(4):
+    c.put("store/burst%d" % i, "x")
+    time.sleep(0.3)
+c.wait_events(4)
+ok(len(c.events()) == 4 and len(c.pings()) == 1 and not c.pauses() and not c.flags(),
+   "log mode: 4 violations within 2 s: 4 log lines, one ping, no freeze", (c.events(), c.pings(), c.pauses()))
+time.sleep(max(0.0, 10.5 - 1.2 - 0.7))
+c.put("store/later", "x")
+c.wait_events(5)
+ok(len(c.events()) == 5 and len(c.pings()) == 2, "log mode: a violation 10 s after the ping pings again", (c.events(), c.pings()))
+c.stop()
+
+# a freeze in force = a flag the watcher set still exists; the flag is set before the pause
+c = Case()
+with open(os.path.join(c.d, "fail-pause"), "w") as f:
+    f.write(DEV_A + "\n")
+c.start()
+c.put("store/evil", "x")
+c.wait_events(1)
+ok(c.flags() == FLAGS_FROZEN, "a failed pause: the flag of that container is set anyway (set before the pause)", c.flags())
+c.put("store/second", "x")
+c.wait_events(2)
+ok(len(c.pings()) == 1 and c.pauses().count(DEV_A) <= 1 and c.pauses().count(TASK) == 1,
+   "a failed pause still counts as a freeze in force: a later violation gives no new ping or action", (c.pings(), c.pauses()))
+c.stop()
+
+
+def thaw(c, flags):
+    for n in flags:
+        os.unlink(os.path.join(c.frozen, n))
+    with open(os.path.join(c.d, "containers.json")) as f:
+        cs = json.load(f)
+    for n in cs:
+        if cs[n]["state"] == "paused":
+            cs[n]["state"] = "running"
+    with open(os.path.join(c.d, "containers.json"), "w") as f:
+        json.dump(cs, f)
+
+
+c = Case()
+c.start()
+c.put("store/evil", "x")
+c.wait_events(1)
+thaw(c, ["a"])                          # one flag left: still in force
+c.put("store/second", "x")
+c.wait_events(2)
+ok(len(c.pings()) == 1 and c.pauses() == PINGED_FROZEN, "one of its flags still exists: the freeze is in force, no new action",
+   (c.pings(), c.pauses()))
+thaw(c, ["task"])                       # all its flags gone (thaw): a new violation acts again
+time.sleep(1.1)
+c.put("store/third", "x")
+c.wait_events(3)
+ok(len(c.pings()) == 2 and c.pauses() == sorted(PINGED_FROZEN * 2) and c.flags() == FLAGS_FROZEN,
+   "after thaw (all its flags removed) a new violation pings and freezes again", (c.pings(), c.pauses(), c.flags()))
+c.stop()
+
+# containers already paused get the flag too; stopped ones are skipped
+c = Case(containers={DEV_A: (True, "paused"), TASK: (True, "exited"), DEV_B: (False, "running"),
+                     "agnt-snbx-c-dev": (True, "running"), "agnt-snbx-a-netguard": (False, "running")})
+c.start()
+c.put("store/evil", "x")
+c.wait_events(1)
+ok(c.flags() == ["a", "c"], "an already paused container with the store gets the flag; a stopped one does not", c.flags())
+ok(TASK not in c.pauses() and "agnt-snbx-c-dev" in c.pauses() and DEV_B not in c.pauses(),
+   "a stopped container is not paused; a running one with the store is", c.pauses())
+ok(len(c.pings()) == 1 and c.alive(), "one ping, the watcher keeps running", (c.pings(), c.output()))
 c.stop()
 
 # ====================================================================================================
