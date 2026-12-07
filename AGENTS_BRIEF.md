@@ -69,6 +69,9 @@ any other agent working on this repo.
 
 - **Source of truth** -- `docs/requirements/` (one file per subsystem). Any new/changed
   technical decision is recorded there, not only in chat/a commit.
+- **Row style (N-15, user 2026-12-07)**: plain prose, necessary and sufficient, minimal in meaning
+  (no unneeded items; cases are examples, the claim is a property). New rows and bug-fix rows are
+  checked against ISO/IEC/IEEE 29148: necessary, singular, unambiguous, verifiable, feasible.
 - **Requirement implementation status** is marked explicitly in the requirements document:
   - `[x]` -- fully implemented and verified against the repository code/artifacts.
   - `[~]` -- partially implemented, or implemented but not fully verified.
