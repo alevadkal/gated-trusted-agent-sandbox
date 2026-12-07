@@ -17,6 +17,21 @@ export IMAGE_TAG
 REG="$HOME/.config/agnt-snbx/sandboxes"
 
 die() { echo "sandbox: $*" >&2; exit 1; }
+# M-23: `help`, `--help`, `-h` print this to stdout (exit 0); no or an unknown subcommand: stderr, exit 2.
+usage() {
+    cat <<'USAGE'
+usage: agnt-snbx SUBCOMMAND [args] [-C DIR]   (DIR: sandbox directory; default: found upwards from .)
+  sandboxes:   new DIR --name NAME [--repo PATH] | list | rm [NAME]
+  store watch: auth-watch status   (D-13c: the last events and the unit state)
+  a sandbox:   up [headless|display] | down | shell [--plain] | code | check
+               init | push [branch] | fetch | pull-files [--all] <path> | put-files [--force] <dir> [name]
+               agent run [--model M] TOPIC TASK   (Claude Code in /work/trees/TOPIC, branch agent/TOPIC; D-7)
+               freeze | thaw | reset [--all]
+  engine-wide: task {up|down|shell|check|freeze|thaw|reset [--all]} | pull-files --task [--all] <path>
+               put-files --task [--force] <dir> [name] | stop-host
+  this text:   help | --help | -h
+USAGE
+}
 
 # M-5: sandbox name. Every host-side name is derived from it; inside the container nothing changes.
 NAME_RE='^[a-z][a-z0-9]{0,15}$'
@@ -91,6 +106,8 @@ if [[ "${1:-}" == -C ]]; then           # git order: agnt-snbx -C DIR SUBCOMMAND
     SBX_ARG=$2; shift 2
 fi
 CMD=${1:-}; (( $# )) && shift
+# M-23: help ignores every other argument (also -C without DIR) and needs no agnt-snbx.conf
+case "$CMD" in help|--help|-h) usage; exit 0 ;; esac
 while (( $# )); do
     if [[ "$1" == -C ]]; then
         (( $# >= 2 )) || die "-C needs a directory"
@@ -1175,8 +1192,8 @@ cmd_rm() {
 }
 
 case "$CMD" in
-    new|list|rm|task|stop-host|pull-files|put-files|auth-watch|"") ;;
-    *) need_name ;;
+    init|push|fetch|agent|reset|code|up|down|shell|freeze|thaw|check) need_name ;;
+    *) ;;     # engine-wide; no or an unknown subcommand: the usage below, no agnt-snbx.conf needed (M-23)
 esac
 case "$CMD" in
     new)      cmd_new "$@" ;;
@@ -1199,16 +1216,5 @@ case "$CMD" in
     freeze)   cmd_freeze ;;
     thaw)     cmd_thaw ;;
     check)    cmd_check ;;
-    *) cat >&2 <<'USAGE'
-usage: agnt-snbx SUBCOMMAND [args] [-C DIR]   (DIR: sandbox directory; default: found upwards from .)
-  sandboxes:   new DIR --name NAME [--repo PATH] | list | rm [NAME]
-  store watch: auth-watch status   (D-13c: the last events and the unit state)
-  a sandbox:   up [headless|display] | down | shell [--plain] | code | check
-               init | push [branch] | fetch | pull-files [--all] <path> | put-files [--force] <dir> [name]
-               agent run [--model M] TOPIC TASK   (Claude Code in /work/trees/TOPIC, branch agent/TOPIC; D-7)
-               freeze | thaw | reset [--all]
-  engine-wide: task {up|down|shell|check|freeze|thaw|reset [--all]} | pull-files --task [--all] <path>
-               put-files --task [--force] <dir> [name] | stop-host
-USAGE
-       exit 2 ;;
+    *) usage >&2; exit 2 ;;
 esac
