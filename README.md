@@ -20,9 +20,9 @@ Diagrams (components, trust boundaries, the delegation cycle): [docs/architectur
   The original on the host is not mounted. Only you push outward, from the host.
 - Network: the internet is open; the host's addresses (taken at `up`) and the private and special-use
   ranges (LAN, link-local, CGNAT, multicast, ...) are closed by a deny list (container `agnt-snbx-netguard`).
-- `sudo` in the container: `MODE=normal` in `agnt-snbx.conf` (default; your own code) - free, root inside a rootless
-  container gives nothing on the host; `MODE=strict` (foreign code) - **you approve each call** on the host, in a
-  terminal (`agnt-snbx gate watch --all`), by typing the request's 4-letter code; until you decide, the container is paused.
+- No `sudo` in the containers (G-0): `sudo` only prints a hint. Root work in a sandbox (installing a package,
+  a root-only debug step) is done by you from the host (`agnt-snbx root -- CMD`); packages that stay needed go
+  into the image recipe.
 - Profiles: `headless` (a virtual X screen inside, no viewer; no ports published) and
   `display` (game windows in a nested Weston on the host, GPU, sound).
 
@@ -98,7 +98,7 @@ then log in again and add `mem_limit:`/`cpus:` to the `dev`/`task` services in a
 | `agent run [--model M] TOPIC TASK` | give TASK to the sandbox's agent (`AGENT` in `agnt-snbx.conf`: `claude` or `opencode`; the host agent may do it only for `claude`, D-12; `--model M`, claude only: `claude --model M`, e.g. `haiku`, `sonnet` or a full id, for small tasks on a cheaper model): worktree `/work/trees/TOPIC`, branch `agent/TOPIC` from `host/<REPO's branch>` (again on the same TOPIC: the conversation continues); its answer goes to `sandbox-out/agent-TOPIC-*.txt` (untrusted), the terminal shows only the exit code and the number of commits; the result comes back by `fetch` (D-7) |
 | `pull-files [--task] [--all] <path>` | copy files from `/work/<path>` to `sandbox-out/` of the sandbox directory (`--task`: of the current directory); without the exec bit and, unless `--all`, without what host tools run or read as instructions (`.git`, `.claude`, `CLAUDE.md`, `.vscode`, ...: `host/task/pull-exclude`) |
 | `put-files [--task] [--force] <dir> [name]` | copy a host directory to `/work/inbox/<name>` (without symlinks and setuid) |
-| `task up\|down\|shell\|check\|reset [--all]` | **task container** `agnt-snbx-task` (one for all sandboxes; optional settings `~/.config/agnt-snbx/task.conf`: `DNS_SERVER`, `TASK_PIDS_LIMIT`): analysis of foreign code, archives, experiments. No GPU/display/sound, `sudo` always denied, its own `/work` and `$HOME`, its own network with the same rules. Thrown away as a whole |
+| `task up\|down\|shell\|check\|reset [--all]` | **task container** `agnt-snbx-task` (one for all sandboxes; optional settings `~/.config/agnt-snbx/task.conf`: `DNS_SERVER`, `TASK_PIDS_LIMIT`): analysis of foreign code, archives, experiments. No GPU/display/sound, no `sudo`, its own `/work` and `$HOME`, its own network with the same rules. Thrown away as a whole |
 | `freeze` / `thaw` | pause / unpause the container manually |
 | `gate [list\|show N [--json]\|allow N CODE\|deny\|stop N\|watch [--all]]` | sudo requests (G-16, G-19): `watch --all` in a spare terminal shows each request of every sandbox and asks for its 4-letter code (Enter = deny, `s` = stop) |
 | `reset [--all]` | recreate `/work` (with `--all` -- also `/home/dev` with the agents' logins) |
@@ -270,7 +270,6 @@ change the volume, but cannot record sound or load modules.
 
 ## If something is wrong
 
-- `sudo` in the container hangs -> `agnt-snbx check`; after a host logout/login -- `agnt-snbx up`.
 - Closed the Weston window -> `agnt-snbx up display`.
 - The container stayed paused -> `agnt-snbx thaw`.
 - `check` shows deviations from the reference -> `agnt-snbx reset --all`.
