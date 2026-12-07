@@ -140,7 +140,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-15, S-12b, S-13b |
 | [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-3, N-5..N-9, N-11, N-13..N-16 | `[ ]` N-2c, N-3b, N-4, N-8b, N-8c, N-10, N-12, N-11b |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4..P-6 | `[ ]` P-2, P-6b; `[-]` P-3, P-5b |
-| [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-6c, X-1..X-15 | `[ ]` X-9b, X-14b, X-15b, X-16, X-17, X-18 |
+| [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-6c, X-1..X-15, X-18 | `[ ]` X-9b, X-14b, X-15b, X-16, X-17 |
 | [host-package.md](host-package.md) | Host components | H-1..H-7 | `[-]` H-8 |
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
@@ -161,7 +161,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 `tools/req-status.py`; local Graphviz graph: `tools/req-status.py --dot`):
 
 - `[ ]` **OB-4b** renderdoc frame capture ([agent-observability.md](agent-observability.md)). Left: renderdoc frame capture unsolved (the Tumbleweed build has no Vulkan on Wayland, no keyboard-less capture trigger); decide an X11/Xvfb path or accept apitrace.
-- `[ ]` **D-7b** `agent run` leaves no processes behind ([agents.md](agents.md)). Left: code.
+- `[ ]` **D-7b** `agent run` leaves no processes behind ([agents.md](agents.md)). Left: live check (an agent run with a background task in the engine sandbox leaves nothing).
 - `[ ]` **D-8c** End-to-end cycle with files ([agents.md](agents.md)). Left: a result taken out as files (`pull-files`) and the task container leg under Podman. After: X-6c, P-6b.
 - `[ ]` **D-9b** Fresh-session test of the renamed `sandbox-task` skill ([agents.md](agents.md)). Left: repeat the fresh-session test with the renamed `sandbox-task` skill: it is picked up in a new session and invoked for a suitable task. Priority: 2.
 - `[ ]` **D-10b** Provider warning in the rebuilt image and sessions ([agents.md](agents.md)). Left: after the image rebuild, check the warning text is in managed memory/OpenCode instructions and loaded into the sessions. After: O-4b. Priority: 2.
@@ -193,7 +193,6 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **X-15b** `sandbox-task` help after Podman; system packages in task ([exchange.md](exchange.md)). Left: confirm `sandbox-task help`/skill text after Podman and G-0d (system packages for the task container go into the image recipe, G-0d). After: G-0d. Priority: 2.
 - `[ ]` **X-16** Task container without network by default ([exchange.md](exchange.md)). Left: a `sandbox-task run` mode without network (e.g. a netguard rule set or `--network none` per run), the hook may then allow offline runs; downloads only with the user's yes.
 - `[ ]` **X-17** Untrusted agent text stays in podman, the OS denies the host ([exchange.md](exchange.md)). Left: the user's decisions: a separate reader login per sandbox (or the reader as `dev` with dev's login: dev could tamper with it); the constants (haiku, 200 KB in, 40x160 out); then implementation (live check of `--tools ""` and `--strict-mcp-config` in the installed Claude Code), offline tests (test-agent, test-fetch, test-task-hook, test-install, test-sandbox-rm), a live run. After: D-7.
-- `[ ]` **X-18** The HOST CODE list matches the engine after G-0 ([exchange.md](exchange.md)). Left: code.
 - `[ ]` **L-4b** A non-vacuous check of the `/work` layout ([layout.md](layout.md)). Left: a check that is not vacuous (`/work/trees` is created by `init` right before the test looks), owner `dev` on `/work`, `/work/main` after `init`.
 - `[ ]` **L-5b** Recovery cases live ([layout.md](layout.md)). Left: a real logout/reboot with a sandbox in `display` (its display and audio dirs on the host tmpfs go away: what `check` and `up` do then), a stopped task container, netguard crashed while dev stays. Priority: 2.
 - `[ ]` **S-6b** iptables backend and probes of the remaining ranges ([network.md](network.md)). Left: verify the backend next to netavark; probes of 100.64/10, 169.254/16, 224/4, 240/4, 0/8, 192.0.0/24, 198.18/15. Priority: 2.
