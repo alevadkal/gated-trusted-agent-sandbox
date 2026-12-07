@@ -163,5 +163,30 @@ with tempfile.TemporaryDirectory() as d:
     rc, out = tool("--repo", d, "--changes", "agent")
     ok(rc == 0 and "HOST CODE" not in out, "X-18: without --engine (a project repo) nothing is HOST CODE", out)
 
+
+# N-17: tests/host/* run on the host (tools/test-all runs them there), so a change to them is HOST
+# CODE; tests/test-*.py run in the test container and are not. Both other paths stay unmarked.
+# req: N-17 X-18
+with tempfile.TemporaryDirectory() as d:
+    N17 = ["tests/host/x.py", "tests/host/test-x.py", "tests/test-x.py", "tests/manual/x.sh"]
+    git(d, "init", "-q", "-b", "main")
+    for p in N17:
+        write(d, p, b"old\n")
+    git(d, "add", "-A")
+    git(d, "commit", "-q", "-m", "base")
+    git(d, "switch", "-q", "-c", "agent")
+    for p in N17:
+        write(d, p, b"new\n")
+    git(d, "add", "-A")
+    git(d, "commit", "-q", "-m", "agent")
+    git(d, "switch", "-q", "main")
+    rc, out = tool("--repo", d, "--engine", "--changes", "agent")
+    lines = out.splitlines()
+    for p in ("tests/host/x.py", "tests/host/test-x.py"):
+        ok(NEW_LINE + p in lines, f"N-17: a changed {p} is marked HOST CODE", out)
+    ok(not any("tests/test-x.py" in l and "HOST CODE" in l for l in lines),
+       "N-17: a changed tests/test-x.py (runs in the test container) is not HOST CODE", out)
+    ok(sum(l.startswith(NEW_LINE) for l in lines) == 2, "N-17: exactly the two tests/host/ files are marked", out)
+
 print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")
 sys.exit(1 if fails else 0)

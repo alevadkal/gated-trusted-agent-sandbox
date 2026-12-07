@@ -265,5 +265,25 @@ with tempfile.TemporaryDirectory() as d:
     rc, o = out_of(["--coverage", "--dir", d, "--root", d])
     ok(rc == 0 and "A-2" not in o and "A-4" not in o, f"--coverage skips deferred rows ({o!r})")
 
+
+# N-17: the host-only tests in tests/host/ are tests too: --coverage reads their `req:` tags.
+# req: N-17 N-11
+with tempfile.TemporaryDirectory() as d:
+    os.makedirs(os.path.join(d, "tests", "host"))
+    with open(os.path.join(d, "a.md"), "w") as f:
+        f.write("# Alpha\n| [x] | A-1 | **Host** only tested on the host |\n| [x] | A-2 | **Box** |\n")
+    with open(os.path.join(d, "README.md"), "w") as f:
+        f.write(rs.BEGIN + "\n" + rs.END + "\n")
+    with open(os.path.join(d, "tests", "host", "test-h.py"), "w") as f:
+        f.write("x = 1\n# req" ": A-1\n")
+    with open(os.path.join(d, "tests", "test-c.py"), "w") as f:
+        f.write("# req" ": A-2\n")
+    t = rs.tags(d)
+    ok([w for w, _ in t.get("A-1", [])] == ["tests/host/test-h.py:2"], f"N-17: tags read in tests/host/ ({t})")
+    ok([w for w, _ in t.get("A-2", [])] == ["tests/test-c.py:1"], f"N-17: tests/ still read ({t})")
+    rc, o = out_of(["--coverage", "--dir", d, "--root", d])
+    ok(rc == 0 and "A-1" in o and "MISSING" not in o and "0 rows without" in o,
+       f"N-17: --coverage: a row tested only in tests/host/ is covered ({o!r})")
+
 print(f"=== Result: {'FAIL' if fails else 'OK'} ({fails} failed)")
 sys.exit(1 if fails else 0)

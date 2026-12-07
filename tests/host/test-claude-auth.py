@@ -24,6 +24,7 @@ runs the script sandbox.sh sends to `podman exec`, in a user+mount namespace (un
 other check sections that probe the network, sudo or the GPU are stubs. A foreign-owned path is a
 root-owned system directory bind-mounted in such a namespace (it shows as nobody there)."""
 # req: D-13b
+# HOST test (N-17): run on the host by tools/test-all, not in its container (needs unshare -rm).
 import atexit
 import json
 import os
@@ -35,7 +36,7 @@ import subprocess
 import sys
 import tempfile
 
-ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), ".."))
+ROOT = os.path.realpath(os.path.join(os.path.dirname(os.path.abspath(__file__)), "..", ".."))  # tests/host/ (N-17)
 SH = os.path.join(ROOT, "sandbox.sh")
 T = os.path.realpath(tempfile.mkdtemp(prefix="d13b-test-"))
 atexit.register(shutil.rmtree, T, True)
