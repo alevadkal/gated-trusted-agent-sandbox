@@ -163,8 +163,8 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [host-package.md](host-package.md) | Host components | H-1..H-7 | `[-]` H-8 |
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
 | [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
-| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4e, M-4d, M-6b, M-14b, M-19c, M-2..M-7, M-12, M-14..M-19, M-22 | `[~]` M-19d; `[ ]` M-6c, M-8, M-12b, M-17b, M-18b, M-21; `[-]` M-1, M-4b, M-7b, M-9, M-10, M-11, M-13, M-19b, M-20 |
-| [sudo-gate.md](sudo-gate.md) | User and sudo gate | G-0a, G-0c, G-2, G-4, G-12..G-14, D-1..D-4 | `[ ]` G-0, G-0b; `[-]` D-1b, G-1, G-1b, G-2b, G-3, G-4b, G-5, G-5b, G-6, G-6b, G-7, G-7b, G-8, G-9, G-10, G-11, G-15, G-16, G-17, G-18, G-19, G-20, G-20b, G-21 |
+| [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4e, M-4d, M-6b, M-14b, M-19c, M-2..M-7, M-12, M-14..M-19, M-22 | `[~]` M-19d; `[ ]` M-6c, M-8, M-12b, M-17b, M-21; `[-]` M-1, M-4b, M-7b, M-9, M-10, M-11, M-13, M-18b, M-19b, M-20 |
+| [sudo-gate.md](sudo-gate.md) | User and sudo gate | G-0a, G-0c, G-2, G-4, G-12..G-14, D-1..D-4 | `[ ]` G-0, G-0b, G-0d; `[-]` D-1b, G-1, G-1b, G-2b, G-3, G-4b, G-5, G-5b, G-6, G-6b, G-7, G-7b, G-8, G-9, G-10, G-11, G-15, G-16, G-17, G-18, G-19, G-20, G-20b, G-21 |
 | [toolchain.md](toolchain.md) | Toolchain | T-7b, T-1..T-10 | `[ ]` T-6b, T-7c, T-9b |
 | [vscode.md](vscode.md) | VS Code | V-1..V-2 | `[ ]` V-3 |
 | [history.md](history.md) | Decision history |  |  |
@@ -174,7 +174,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 `tools/req-status.py`): 1 very high - to run a single agent in a sandbox; 2 high - needs the host.
 
 - 1 very high: none
-- 2 high: D-9b, L-5b, M-12b, M-18b, N-2c, N-8b, N-8c, A-3b, N-3b, O-1b, O-4b (via After), D-10b, P-6b, S-6b, S-10b, T-9b, X-14b, X-15b, X-9b
+- 2 high: D-9b, L-5b, M-12b, N-2c, N-8b, N-8c, A-3b, N-3b, O-1b, O-4b (via After), D-10b, P-6b, S-6b, S-10b, T-9b, X-14b, X-15b, X-9b
 
 **Open requirements** (ID, what it is, what is left; dependency order and graph:
 `tools/req-status.py`; local Graphviz graph: `tools/req-status.py --dot`):
@@ -220,11 +220,11 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **M-8** Image contract ([sandboxes.md](sandboxes.md)). Left: the contract written as the engine's own document (from the audit) and `check` verifying it.
 - `[ ]` **M-12b** Own Weston/pulse per sandbox in `display`, live ([sandboxes.md](sandboxes.md)). Left: live: two sandboxes in `display` at once (two windows, two pulse instances with their D-Bus names, `down` of one keeps the other) - `podman-live.sh --display` while a working sandbox is in `display`, at the desk. Priority: 2.
 - `[ ]` **M-17b** Rows still stale after the M-5 names ([sandboxes.md](sandboxes.md)). Left: N-1 (first launch without `install.sh` and `agnt-snbx new`), N-2 (command list without `new`, `list`, `rm`, `gate`), G-9 (the M-14 limit: under keep-id the owner check cannot tell sandboxes apart), X-12/X-13 (`agnt-snbx-task` program name next to `sandbox-task`), open.md (old container and volume names, `sandbox.sh` wording); re-check the other rows M-17 listed when their area changes.
-- `[ ]` **M-18b** The user's `ask` rule for `agnt-snbx root` ([sandboxes.md](sandboxes.md)). Left: the user's `ask` rule `Bash(agnt-snbx root:*)` in `~/.claude/settings.json` (a second layer; not edited by agents). Priority: 2.
 - `[~]` **M-19d** Other weak spots of the tests ([sandboxes.md](sandboxes.md)). Left: that test with a fresh registered sandbox without a profile.
 - `[ ]` **M-21** Terms and structure cleanup ([sandboxes.md](sandboxes.md)). Left: rename in requirements and code; split `sandbox.sh` when step 4 lands.
 - `[ ]` **G-0** No sudo in the containers; root work is done from the host ([sudo-gate.md](sudo-gate.md)). Left: G-0b (`task freeze`/`task thaw`, live check).
 - `[ ]` **G-0b** Host side without the gate ([sudo-gate.md](sudo-gate.md)). Left: live check after the next `./install.sh` and `up` (with D-13d).
+- `[ ]` **G-0d** No root command ([sudo-gate.md](sudo-gate.md)). Left: all (tests first, N-15, then code). After: G-0b.
 - `[ ]` **T-6b** Shader-language extension for VS Code ([toolchain.md](toolchain.md)). Left: add a shader-language extension to the attached config (choose the extension ID).
 - `[ ]` **T-7c** Two interactive agents in tmux windows ([toolchain.md](toolchain.md)). Left: one recorded run of two agents started by hand in parallel worktrees and tmux windows (not `agent run`). After: T-7b, L-4b.
 - `[ ]` **T-9b** Build cache under Podman: reset command and timing ([toolchain.md](toolchain.md)). Left: the command to reset the buildah cache mounts (to verify); rebuild timing under Podman. After: N-8b. Priority: 2.
@@ -246,6 +246,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[-]` **M-10** Where environments live and how images are built ([sandboxes.md](sandboxes.md)). Deferred: a large restructuring of the images, not now (user 2026-12-07); left then: `environments/tumbleweed`, engine-appended final stage (gate parts, hints, harden), image tags, task image on the same final stage; rewrite the rows this changes (from M-17): T-1, T-9 (base digest, zypper cache: into `environments/tumbleweed`), T-8 (image names, harden), N-4 (reference per image), the image part of S-4. After: M-8, M-21.
 - `[-]` **M-11** Agent harnesses are pluggable ([sandboxes.md](sandboxes.md)). Deferred: a large restructuring (harness adapters), not now (user 2026-12-07); left then: harness adapter boundary; harness checks from the adapter; rewrite the rows this changes (from M-17): D-4, D-6, O-1, O-6 (harness checks move to the adapter). After: M-8.
 - `[-]` **M-13** (superseded by G-0) Gate per sandbox (MODE=strict): one daem ([sandboxes.md](sandboxes.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns. After: M-4, M-7.
+- `[-]` **M-18b** The user's `ask` rule for `agnt-snbx root` ([sandboxes.md](sandboxes.md)). Deferred: superseded by G-0d (no root command, user 2026-12-07).
 - `[-]` **M-19b** M-2 and M-11 offline tests; tests per built-in recipe ([sandboxes.md](sandboxes.md)). Deferred: tests of the deferred M-11 and of recipes (M-10); the M-2 offline test exists (test-install) (user 2026-12-07, follows the deferred rows); left then: M-2 and M-11 offline tests; tests per built-in recipe (M-21). After: M-11, M-21.
 - `[-]` **M-20** (superseded by G-0) Test sandbox for gate tests (user's deci ([sandboxes.md](sandboxes.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
 - `[-]` **D-1b** (superseded by G-0) check for NOSETENV, empty env_keep and t ([sudo-gate.md](sudo-gate.md)). Deferred: superseded by G-0 (no sudo in the containers, user 2026-12-07; gate removed by G-0a/G-0b); needed again only if sudo returns.
