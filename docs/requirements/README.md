@@ -64,6 +64,13 @@ What we protect, by priority:
   lose: this repo is public; for a closed project see "Confidentiality" above) and an injection from a
   page that makes the agent return harmful code (stopped by the review, not by the network). An
   allowlist (model API and package registries only, via a proxy) stays an option.
+  **Changed 2026-12-08** by the least-privilege rule below: the allowlist becomes the goal and
+  the default (S-17); the open internet is an explicit per-sandbox opt-in.
+- **Least privilege** (user 2026-12-08: "the general security rule is to give the minimum of
+  rights"): every sandbox, container, hook and agent gets the minimum it needs; the default is the
+  narrower right, a wider one is an explicit choice per case, recorded where it is made. Examples:
+  a sandbox is untrusted unless declared trusted (S-16); the network is an allowlist unless opened
+  (S-17); the host agent reads sandbox text only through a reader unless the sandbox is trusted.
 - **System development** (this repo: its code later runs on the host as the user - hooks, the store
   watcher, `install.sh`): the review before `./install.sh` is the real barrier; `fetch` flags branches
   that touch the host code (finding 1 below). Ordinary development (a
@@ -137,13 +144,13 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [agent-observability.md](agent-observability.md) | Observability for the agent: picture and sound | OB-1..OB-11 | `[ ]` OB-4b |
 | [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-5..D-10, D-12..D-13, O-1..O-4, O-6, O-9 | `[ ]` D-7b, D-8c, D-9b, D-10b, D-13b, D-13c, D-13d, O-1b, O-2b, O-3b, O-4b, O-6b, O-7; `[-]` D-11, O-5, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-3 | `[ ]` A-3b; `[-]` A-4 |
-| [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-15, S-12b, S-13b |
+| [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-15, S-16, S-12b, S-13b |
 | [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-3, N-5..N-9, N-11, N-13..N-16 | `[ ]` N-2c, N-3b, N-4, N-8b, N-8c, N-10, N-12, N-17, N-11b |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4..P-6 | `[ ]` P-2, P-6b; `[-]` P-3, P-5b |
 | [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-6c, X-1..X-15, X-18 | `[ ]` X-9b, X-14b, X-15b, X-16, X-17 |
 | [host-package.md](host-package.md) | Host components | H-1..H-7 | `[-]` H-8 |
 | [layout.md](layout.md) | Composition and layout | L-1..L-6 | `[ ]` L-4b, L-5b |
-| [network.md](network.md) | Network: internet open, host and LAN closed | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b |
+| [network.md](network.md) | Network: host and LAN closed; internet open today, allowlist by default is the goal | S-6..S-10 | `[ ]` S-6b, S-6c, S-10b, S-17 |
 | [sandboxes.md](sandboxes.md) | Several sandboxes: engine, environments, named sandboxes | M-4c, M-4e, M-4d, M-6b, M-14b, M-19c, M-19d, M-2..M-7, M-12, M-14..M-19, M-22..M-23 | `[ ]` M-6c, M-8, M-12b, M-17b, M-19e, M-21, M-24, M-25; `[-]` M-1, M-4b, M-7b, M-9, M-10, M-11, M-13, M-18b, M-19b, M-20 |
 | [sudo-gate.md](sudo-gate.md) | User, no sudo and the pause | G-0a, G-14, D-2..D-4 | `[ ]` G-0, G-0b, G-0c, G-0d, D-1, G-13; `[-]` D-1b, G-1, G-1b, G-2, G-2b, G-3, G-4, G-4b, G-5, G-5b, G-6, G-6b, G-7, G-7b, G-8, G-9, G-10, G-11, G-12, G-15, G-16, G-17, G-18, G-19, G-20, G-20b, G-21 |
 | [toolchain.md](toolchain.md) | Toolchain | T-7b, T-1..T-10 | `[ ]` T-6b, T-7c, T-9b |
@@ -176,6 +183,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **O-7** OpenCode documentation ([agents.md](agents.md)). Left: README section: running OpenCode, config/logs, updating the pin, differences from Claude Code. After: O-1, O-2, O-3.
 - `[ ]` **A-3b** `check` covers all A-3 audio cases ([audio.md](audio.md)). Left: `check-sandbox.sh` tests only `load-module` and `set-default-sink` (and recording): add `pactl kill-client` of another client and `paplay` of the allowed case; then a live `display` run. After: N-8c. Priority: 2.
 - `[ ]` **S-15** Sandbox volumes are readable by the host user ([boundary.md](boundary.md)). Left: the interim rule H-7 (install.sh); the decision in H-8. After: X-17.
+- `[ ]` **S-16** Trust is a property of the sandbox, set by the host; untrust ([boundary.md](boundary.md)). Left: design the key and the hook rules, then tests (N-15) and code; decide whether a trusted mark requires the S-17 allowlist. After: X-17.
 - `[ ]` **S-12b** More credential checks in `check`, with VS Code attached ([boundary.md](boundary.md)). Left: add to `check-sandbox.sh` (open.md Checks): `ssh-add -l` -> no agent, no host keys in `gpg -K`, `~/.docker/config.json` without `credsStore`/`credHelpers`/`auths`; run `check` live with VS Code attached.
 - `[ ]` **S-13b** Token scan in `check` ([boundary.md](boundary.md)). Left: add a token scan to `check` (`~/.git-credentials`, `gh/hosts.yml`, `.npmrc`, `.pypirc`, `GH_TOKEN`/`GITHUB_TOKEN`...).
 - `[ ]` **N-2c** `code` live under Podman ([checks.md](checks.md)). Left: live `code` (`reset`: X-9b). Priority: 2.
@@ -199,6 +207,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **S-6b** iptables backend and probes of the remaining ranges ([network.md](network.md)). Left: verify the backend next to netavark; probes of 100.64/10, 169.254/16, 224/4, 240/4, 0/8, 192.0.0/24, 198.18/15. Priority: 2.
 - `[ ]` **S-6c** `HOST_IPS` is a snapshot at `up` ([network.md](network.md)). Left: host addresses added after `up` (VPN, public IPv4) are reachable until the next `up` (`check` would catch it); decide on a measure or defer it as a known issue.
 - `[ ]` **S-10b** `ALLOW_HOST` live test ([network.md](network.md)). Left: one live test: `ALLOW_HOST` opens only the given ip:port. After: S-6b. Priority: 2.
+- `[ ]` **S-17** Network by allowlist by default ([network.md](network.md)). Left: design (proxy or rules, list format, how a registry is added, what `check` verifies), tests (N-15), code, live check. After: S-6b.
 - `[ ]` **M-6c** Refusals say what to do ([sandboxes.md](sandboxes.md)). Left: refusals without what-to-do: `./install.sh`, `./sandbox.sh up` hints from a sandbox directory, `compose.yaml` "run via ./sandbox.sh up"; the re-point prompt dies silently at EOF; the copied-directory refusal does not list state and volumes.
 - `[ ]` **M-8** Image contract ([sandboxes.md](sandboxes.md)). Left: the contract written as the engine's own document (from the audit) and `check` verifying it.
 - `[ ]` **M-12b** Own Weston/pulse per sandbox in `display`, live ([sandboxes.md](sandboxes.md)). Left: live: two sandboxes in `display` at once (two windows, two pulse instances with their D-Bus names, `down` of one keeps the other) - `podman-live.sh --display` while a working sandbox is in `display`, at the desk. Priority: 2.

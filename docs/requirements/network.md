@@ -1,4 +1,4 @@
-# Network: internet open, host and LAN closed (S-6..S-10)
+# Network: host and LAN closed; internet open today, allowlist by default is the goal (S-6..S-10, S-17)
 
 Part of the environment requirements; general part (goal, threat model, risks) -- [README.md](README.md).
 
@@ -12,3 +12,4 @@ Part of the environment requirements; general part (goal, threat model, risks) -
 | [x] | S-9 | DNS: `dns: [${DNS_SERVER}]` on `netguard` (default `192.168.0.1`) -- the only exception to the RFC1918 ban (port 53 only). `dev` inherits `resolv.conf` from the `netguard` netns. Under Podman `resolv.conf` points to aardvark on the network gateway (it forwards to `dns:`), so netguard allows the gateway on port 53 only (verified live in the Podman spike 2026-12-03; to verify with the rebuilt netguard image and `check`). Verified 2026-12-05 by the N-8 live run (`tests/manual/podman-live.sh`, 36 passed, 0 failed). |
 | [x] | S-10 | "Host `ip:port`" exceptions -- a list in the netguard config (`ALLOW_HOST`), empty by default. We do not use the host's proxy. Known residual issue, deferred: hairpin NAT to the router's public IP. Live test: S-10b. |
 | [ ] | S-10b | **`ALLOW_HOST` live test**. **Left:** one live test: `ALLOW_HOST` opens only the given ip:port. **After:** S-6b. Priority: 2. |
+| [ ] | S-17 | **Network by allowlist by default** (user 2026-12-08, least privilege; replaces "internet open" of 2026-12-06 as the goal, see README "The internet"). A sandbox reaches only what it needs: the model API of its agent and the package registries of its toolchain (a proxy in netguard or a DNS plus IP list, to design); the open internet is an explicit per-sandbox opt-in recorded in its conf. The task container likewise (X-16: no network by default, downloads with the user's yes). Residual: the allowed registries carry supply-chain risk; the model API is an egress channel for code (confidentiality). **Left:** design (proxy or rules, list format, how a registry is added, what `check` verifies), tests (N-15), code, live check. **After:** S-6b. |
