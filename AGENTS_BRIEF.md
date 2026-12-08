@@ -106,8 +106,9 @@ any other agent working on this repo.
 
 - How you give tasks to agents is your own workflow; the project asks only for the work cycle,
   tests first (N-15) and the rules above. Untrusted agent text: README "Security rules".
-- The host agent runs checks and experiments that do not need the host (offline tests
-  `tests/test-*.py`, `tools/check-text.py`, `bash -n`, trying code) in the task container via
+- The host agent runs the offline tests with `tools/test-all` (N-17: a fresh offline container
+  of the base image; only `tests/host/test-*.py` run on the host). Other checks and experiments
+  that do not need the host (`bash -n`, trying code) go to the task container via
   `sandbox-task put` + `sandbox-task run` (X-12/X-13: no prompts for the user), not on the host.
 - On the host only what really touches the host: `podman`, `systemctl --user`, `install.sh`,
   `sudo` (all of them prompt the user, H-5/H-6), and git in this repo.

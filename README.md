@@ -284,7 +284,7 @@ agnt-snbx up && agnt-snbx init          # /work/main gets host/master
 ```bash
 cd /work/main && git switch -c agent/topic host/master
 claude                                  # logged in already if you logged in once anywhere (shared login)
-for t in tests/test-*.py; do python3 -I "$t" || echo "FAILED $t"; done   # offline tests work inside
+for t in tests/test-*.py tests/host/test-*.py; do python3 -I "$t" || echo "FAILED $t"; done   # offline tests work inside
 ```
 The agent commits in `agent/topic`; it cannot run the live tests (no containers in the container).
 
