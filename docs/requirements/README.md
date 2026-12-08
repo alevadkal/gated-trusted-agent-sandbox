@@ -144,7 +144,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [agent-observability.md](agent-observability.md) | Observability for the agent: picture and sound | OB-1..OB-11 | `[ ]` OB-4b |
 | [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-5..D-10, D-12..D-13, O-1..O-4, O-6, O-9 | `[ ]` D-7b, D-8c, D-9b, D-10b, D-13b, D-13c, D-13d, O-1b, O-2b, O-3b, O-4b, O-6b, O-7; `[-]` D-11, O-5, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-3 | `[ ]` A-3b; `[-]` A-4 |
-| [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-15, S-16, S-12b, S-13b |
+| [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-15, S-16, S-18, S-12b, S-13b |
 | [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-3, N-5..N-9, N-11, N-13..N-16 | `[ ]` N-2c, N-3b, N-4, N-8b, N-8c, N-10, N-12, N-17, N-11b |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4..P-6 | `[ ]` P-2, P-6b; `[-]` P-3, P-5b |
 | [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-6c, X-1..X-15, X-18 | `[ ]` X-9b, X-14b, X-15b, X-16, X-17 |
@@ -183,7 +183,8 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **O-7** OpenCode documentation ([agents.md](agents.md)). Left: README section: running OpenCode, config/logs, updating the pin, differences from Claude Code. After: O-1, O-2, O-3.
 - `[ ]` **A-3b** `check` covers all A-3 audio cases ([audio.md](audio.md)). Left: `check-sandbox.sh` tests only `load-module` and `set-default-sink` (and recording): add `pactl kill-client` of another client and `paplay` of the allowed case; then a live `display` run. After: N-8c. Priority: 2.
 - `[ ]` **S-15** Sandbox volumes are readable by the host user ([boundary.md](boundary.md)). Left: the interim rule H-7 (install.sh); the decision in H-8. After: X-17.
-- `[ ]` **S-16** Trust is a property of the sandbox, set by the host; untrust ([boundary.md](boundary.md)). Left: design the key and the hook rules, then tests (N-15) and code; decide whether a trusted mark requires the S-17 allowlist. After: X-17.
+- `[ ]` **S-16** Trust is a property of the sandbox, set by the host; untrust ([boundary.md](boundary.md)). Left: design the key and the hook rules, then tests (N-15) and code; decide whether a trusted mark requires the S-17 allowlist; (4) also removes the sandbox's fetched refs `sandbox-NAME/*` and its answers (found 2026-12-08: `reset` fetches before deleting, the refs stay); with S-18 a restart is the cleanup for home. After: X-17.
+- `[ ]` **S-18** Home is rebuilt at every `up`; host memory goes in one way ([boundary.md](boundary.md)). Left: the user's choice for `/work` (A recommended as the first step); the host memory dir and its format; the OpenCode login; design, tests (N-15), code, live check. After: S-16.
 - `[ ]` **S-12b** More credential checks in `check`, with VS Code attached ([boundary.md](boundary.md)). Left: add to `check-sandbox.sh` (open.md Checks): `ssh-add -l` -> no agent, no host keys in `gpg -K`, `~/.docker/config.json` without `credsStore`/`credHelpers`/`auths`; run `check` live with VS Code attached.
 - `[ ]` **S-13b** Token scan in `check` ([boundary.md](boundary.md)). Left: add a token scan to `check` (`~/.git-credentials`, `gh/hosts.yml`, `.npmrc`, `.pypirc`, `GH_TOKEN`/`GITHUB_TOKEN`...).
 - `[ ]` **N-2c** `code` live under Podman ([checks.md](checks.md)). Left: live `code` (`reset`: X-9b). Priority: 2.
