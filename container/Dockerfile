@@ -35,7 +35,7 @@ RUN chmod 755 /usr/share/agnt-snbx/capture /usr/share/agnt-snbx/capture/*.conf.d
 
 COPY --chown=root:root --chmod=755 entrypoint.sh /usr/local/bin/agnt-snbx-entrypoint
 
-# LAST root layer on purpose (T-8): strip setuid/caps of everything added above, new N-4 reference.
+# LAST root layer on purpose (T-8): strip setuid/caps of everything added above.
 RUN /usr/local/sbin/agnt-snbx-harden
 
 USER dev

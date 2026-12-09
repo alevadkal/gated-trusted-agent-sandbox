@@ -49,6 +49,8 @@ services:
       CLAUDE_SECURESTORAGE_CONFIG_DIR: /var/lib/agnt-snbx/claude-auth/store
     tmpfs:
       - /run/user/1000:mode=700,U   # U: owned by the container user (dev)
+    # N-4: no process gains privileges by exec, also if a setuid file appeared.
+    security_opt: [no-new-privileges]
     cap_drop: [MKNOD, NET_RAW]
     pids_limit: ${TASK_PIDS_LIMIT:-4096}
     volumes:
