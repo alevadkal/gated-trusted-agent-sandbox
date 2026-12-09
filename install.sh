@@ -3,8 +3,7 @@
 #   ./install.sh            copy the whole engine (files tracked by git) to ~/.agnt-snbx (M-2: the
 #                           installed engine; repo edits and branch switches do not affect it)
 #                           Refused from a tree with uncommitted changes or a detached HEAD (review 2
-#                           F3: a checked-out agent branch must never be installed unseen). No --link
-#                           any more (it made a checked-out agent branch live on the host at once).
+#                           F3: a checked-out agent branch must never be installed unseen).
 #   ./install.sh --uninstall
 # Besides ~/.agnt-snbx it creates three links, adds three hooks and two deny rules; nothing else is touched:
 #   ~/.local/bin/agnt-snbx          -> ~/.agnt-snbx/sandbox.sh (the installed engine, M-7)
@@ -131,7 +130,6 @@ case "${1:-}" in
             || die "uncommitted changes in $ROOT: commit (after review) or stash them first - the installed copy runs on the host"
         stop_host
         if true; then
-            [[ -L "$HOST_HOME" ]] && rm -- "$HOST_HOME"     # an old --link install
             # M-2: the files tracked by git as they are in the working tree (no .git, no
             # untracked or ignored files), staged first so --delete sees the whole new set
             rm -rf -- "$HOME/.agnt-snbx.stage"
@@ -167,9 +165,7 @@ case "${1:-}" in
         unlink_ours "$CLI_LINK"
         unlink_ours "$BIN_LINK"
         unlink_ours "$SKILL_LINK"
-        if [[ -L "$HOST_HOME" ]]; then rm -- "$HOST_HOME"
-        elif [[ -d "$HOST_HOME" ]]; then rm -r -- "$HOME/.agnt-snbx"; fi
+        if [[ -d "$HOST_HOME" ]]; then rm -r -- "$HOME/.agnt-snbx"; fi
         echo "uninstalled (left: the task container and its volumes - ./sandbox.sh task down)" ;;
-    --link) die "--link was removed (review 2 F3): ./install.sh copies the committed engine" ;;
     *) echo "usage: $0 [--uninstall]" >&2; exit 2 ;;
 esac
