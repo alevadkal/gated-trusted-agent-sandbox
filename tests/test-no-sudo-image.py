@@ -6,15 +6,19 @@
 #   and the base of the dev image); its source in container/ is run here as `sudo`:
 #   one line that names no root command (G-0d: no `agnt-snbx root`, no `root -- CMD`) and
 #   says to ask the user, who adds the package to the image recipe; exit non-zero, nothing asked (stdin stays open: a read would hang);
-# - container/harden.sh with stub commands and its reference dir moved into a temp dir:
+# - container/harden.sh with stub commands and its share dir moved into a temp dir:
 #   it strips setuid/setgid from everything (sudo, sudoedit, su, pkexec, doas included),
-#   the build fails if any setuid file is left, the N-4 hashes no longer name sudo parts;
-# - `check` (container/check-sandbox.sh as dev in both profiles, container/check-root.sh as
-#   root) verifies both clauses: run differentially with stub commands, a correct `sudo`
-#   replacement gives no failure that a wrong one (works, exits 0, other text, asks) does not
-#   give too, and every wrong one gives one more failure; check-root.sh fails on any setuid
-#   file (an old image with setuid sudo included). Failures the environment causes (the
-#   machine running this test may have sudo) are the same in every run and do not count.
+#   the build fails if any setuid file or file capability is left; since N-4 (2026-12-09)
+#   it writes no reference files (setuid.txt, reference.sha256) and hashes nothing;
+# - `check` (container/check-sandbox.sh as dev in both profiles) verifies both clauses: run
+#   differentially with stub commands, a correct `sudo` replacement gives no failure that a
+#   wrong one (works, exits 0, other text, asks) does not give too, and every wrong one gives
+#   one more failure;
+# - container/check-root.sh (N-4) has exactly two checks, run with stub commands: no
+#   setuid/setgid file in the image, no file capability; no reference, no hashes, no volume
+#   scan, no list of sudo parts. Failures the environment causes (the machine running this
+#   test may have sudo) are the same in every run and do not count.
+# The compose side of N-4 (security_opt no-new-privileges) is tests/test-no-new-privileges.py.
 # Assumption for the code (row: "any path in PATH"): the replacement is a file in container/
 # installed by COPY/ADD to <PATH dir>/sudo in Dockerfile.base.
 # Usage: python3 -I tests/test-no-sudo-image.py
@@ -294,6 +298,7 @@ SUDO_VARIANTS = {
 if os.geteuid() == 0:
     check("harden.sh/check-root.sh runs: not as root (the scripts are run for real with stubs)", False)
 else:
+    # req: G-0a N-4
     harden = os.path.join(CONT, "harden.sh")
     start = [f"/usr/bin/{n}" for n in RUNNERS] + ["/usr/bin/fusermount3", "/usr/bin/newgrp"]
     for label, stuck, want_ok in (
@@ -320,61 +325,81 @@ else:
         rc, out = run_script(harden, os.path.join(d, "bin"), {"FAKE_SETUID": st, "FAKE_STUCK": sk}, share)
         if want_ok:
             check(f"harden.sh ({label}): succeeds", rc == 0, out[-300:])
-            ref = os.path.join(share, "setuid.txt")
-            left = read(ref).split() if os.path.exists(ref) else ["<no setuid.txt>"]
-            check(f"harden.sh ({label}): no setuid/setgid file is left, the reference is empty",
-                  left == [], " ".join(left))
+            left = [x for x in read(st).split()]
+            check(f"harden.sh ({label}): no setuid/setgid file is left", left == [], " ".join(left))
             calls = read(log) if os.path.exists(log) else ""
             excl = [r for r in RUNNERS if re.search(r"find .*(!|-not) -(path|wholename) \S*/" + r + r"\b", calls)]
             check(f"harden.sh ({label}): the setuid strip excludes nothing ({', '.join(RUNNERS)} included)",
                   not excl, " ".join(excl))
-            hashed = read(sha).split("\n") if os.path.exists(sha) else []
-            bad = [h for h in hashed if any(p in h for p in SUDO_PARTS)]
-            check(f"harden.sh ({label}): the N-4 reference hashes no sudo part", not bad, " ".join(bad))
-            for keep in ("/etc/claude-code/managed-settings.json", "/etc/opencode/opencode.jsonc"):
-                check(f"harden.sh ({label}): the N-4 reference still hashes {keep}", keep in hashed)
+            written = sorted(os.listdir(share))
+            check(f"harden.sh ({label}): writes no reference file (setuid.txt, reference.sha256)",
+                  not {"setuid.txt", "reference.sha256"} & set(written), " ".join(written))
+            check(f"harden.sh ({label}): hashes nothing (no sha256sum comparison reference)",
+                  not os.path.exists(sha), read(sha).replace("\n", " ") if os.path.exists(sha) else "")
         else:
             check(f"harden.sh ({label}): fails (the build stops)", rc not in (0, None), f"rc {rc}")
 
+    # a file capability that cannot be removed fails the build
+    d = tempfile.mkdtemp(dir=TOP, prefix="harden-caps-")
+    share = os.path.join(d, "share")
+    os.makedirs(share)
+    st = os.path.join(d, "setuid.state")
+    open(st, "w").close()
+    make_stubs(os.path.join(d, "bin"), {
+        "find": FIND_STUB, "getcap": 'echo "/usr/bin/ping cap_net_raw=ep"',
+        "chmod": "exit 0", "chown": "exit 0", "setcap": "exit 0", "rm": "exit 0", "mv": "exit 0",
+        "ln": "exit 0", "install": "exit 0", "cp": "exit 0", "chattr": "exit 0", "sha256sum": "exit 0"})
+    rc, out = run_script(harden, os.path.join(d, "bin"), {"FAKE_SETUID": st, "FAKE_STUCK": "/dev/null"}, share)
+    check("harden.sh (a file capability cannot be removed): fails (the build stops)", rc not in (0, None), f"rc {rc}")
+
     # ------------------------------------------------------------ check-root.sh
+    # req: N-4
     croot = os.path.join(CONT, "check-root.sh")
 
-    def run_root(now, ref):
+    def run_root(now, caps=""):
         d = tempfile.mkdtemp(dir=TOP, prefix="croot-")
-        share = os.path.join(d, "share")
+        share = os.path.join(d, "share")  # empty: no reference exists any more
         os.makedirs(share)
-        with open(os.path.join(share, "setuid.txt"), "w") as f:
-            f.write("".join(x + "\n" for x in ref))
-        with open(os.path.join(share, "reference.sha256"), "w") as f:
-            f.write("")
         st = os.path.join(d, "setuid.state")
         with open(st, "w") as f:
             f.write("".join(x + "\n" for x in now))
-        make_stubs(os.path.join(d, "bin"), {"find": FIND_STUB, "getcap": "exit 0",
+        getcap = f'echo "{caps}"' if caps else "exit 0"
+        make_stubs(os.path.join(d, "bin"), {"find": FIND_STUB, "getcap": getcap,
                                             "sha256sum": "exit 0", "chmod": "exit 0", "rm": "exit 0"})
         rc, out = run_script(croot, os.path.join(d, "bin"), {"FAKE_SETUID": st, "FAKE_STUCK": "/dev/null"}, share)
-        return rc, fail_lines(out, TOP), out
+        calls = read(os.path.join(d, "bin", "calls.log")) if os.path.exists(os.path.join(d, "bin", "calls.log")) else ""
+        return rc, out, calls
 
-    rc, good, gout = run_root([], [])
+    rc, gout, gcalls = run_root([])
     check("check-root.sh: runs (no timeout)", rc is not None)
-    for label, now, ref in (
-            ("setuid /usr/bin/sudo appeared", ["/usr/bin/sudo"], []),
-            ("an old image: setuid sudo, also in its reference", ["/usr/bin/sudo"], ["/usr/bin/sudo"]),
-            ("setuid /usr/bin/pkexec in image and reference", ["/usr/bin/pkexec"], ["/usr/bin/pkexec"]),
-            ("setuid /usr/bin/su appeared", ["/usr/bin/su"], []),
-            ("setuid /usr/bin/doas appeared", ["/usr/bin/doas"], [])):
-        rc, bad, _ = run_root(now, ref)
-        check(f"check-root.sh: no setuid file -> no failure that `{label}` lacks", good <= bad,
-              " | ".join(sorted(good - bad))[:400])
-        check(f"check-root.sh: `{label}` -> a failure", bool(bad - good) and rc != 0, f"rc {rc}")
+    check("check-root.sh: clean image, no reference files -> success", rc == 0 and "FAIL" not in gout, gout[-300:])
+    oks = [l for l in ANSI.sub("", gout).splitlines() if re.match(r"\s*OK\b", l)]
+    check("check-root.sh: exactly two checks (setuid/setgid, file capabilities)", len(oks) == 2, str(len(oks)))
+    check("check-root.sh: no hash comparison", "sha256sum" not in gcalls, gcalls[:200])
+    check("check-root.sh: does not scan the volumes /work and /home/dev",
+          not re.search(r"^find .*(/work|/home/dev)", gcalls, re.M), gcalls[:300])
+    for label, now in (
+            ("setuid /usr/bin/sudo appeared", ["/usr/bin/sudo"]),
+            ("setuid /usr/bin/pkexec appeared", ["/usr/bin/pkexec"]),
+            ("setuid /usr/bin/su appeared", ["/usr/bin/su"]),
+            ("setuid /usr/bin/doas appeared", ["/usr/bin/doas"])):
+        rc, out, _ = run_root(now)
+        check(f"check-root.sh: `{label}` -> a failure and non-zero exit", "FAIL" in out and rc != 0, f"rc {rc}")
+    rc, out, _ = run_root([], "/usr/bin/ping cap_net_raw=ep")
+    check("check-root.sh: a file capability -> a failure and non-zero exit", "FAIL" in out and rc != 0, f"rc {rc}")
 
-# check verifies that the sudo parts are gone: the paths of the config files cannot be faked
-# offline, so only their presence in the check scripts is tested (weaker: see the report).
-ctext = read(os.path.join(CONT, "check-root.sh")) + read(os.path.join(CONT, "check-sandbox.sh"))
-for p in ("/etc/sudoers", "/etc/sudo.conf", "pam.d/sudo", "sudo_gate.py"):
-    check(f"check: the check scripts look for {p} (must be absent)", p in ctext)
+# N-4: check-root.sh no longer keeps the reference, the volume scan or the list of sudo parts
+# (req: N-4)
+rtext = read(os.path.join(CONT, "check-root.sh"))
+for p in ("reference.sha256", "setuid.txt", "/etc/sudoers", "sudo.conf", "pam.d/sudo", "sudo_gate.py",
+          "reset --all", "managed-settings", "AGENTS.md", "/home/dev"):
+    check(f"check-root.sh: no longer mentions {p}", p not in rtext)
+htext = read(os.path.join(CONT, "harden.sh"))
+for p in ("reference.sha256", "setuid.txt", "sha256sum"):
+    check(f"harden.sh: no longer mentions {p}", p not in htext)
 
 # ---------------------------------------------------------------- check-sandbox.sh
+# req: G-0a G-0d
 csb = os.path.join(CONT, "check-sandbox.sh")
 for profile in ("dev", "task"):
     res = {}
