@@ -182,12 +182,12 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **S-13b** Token scan in `check` ([boundary.md](boundary.md)). Left: add a token scan to `check` (`~/.git-credentials`, `gh/hosts.yml`, `.npmrc`, `.pypirc`, `GH_TOKEN`/`GITHUB_TOKEN`...).
 - `[ ]` **N-2c** `code` live under Podman ([checks.md](checks.md)). Left: live `code` (`reset`: X-9b). Priority: 2.
 - `[ ]` **N-3b** `check` in `display` ([checks.md](checks.md)). Left: these `display` clauses in a `--display` run. After: N-8c. Priority: 2.
-- `[ ]` **N-4** Changed 2026-12-09 (simplification review, finding 4; user ([checks.md](checks.md)). Left: tests (N-15), code, live check that `perf` with PERFMON (T-10) still works under no-new-privileges, with the live check of G-0b.
+- `[ ]` **N-4** Changed 2026-12-09 (simplification review, finding 4; user ([checks.md](checks.md)). Left: code, live check that `perf` with PERFMON (T-10) still works under no-new-privileges, with the live check of G-0b.
 - `[ ]` **N-8b** Non-cached rebuild run of the live pass ([checks.md](checks.md)). Left: `tests/manual/podman-live.sh` after a non-cached image rebuild; save the full run output in the log dir. Priority: 2.
 - `[ ]` **N-8c** `--display` run of the live pass ([checks.md](checks.md)). Left: `tests/manual/podman-live.sh --display` (N-3b, A-3b); save the full run output in the log dir. Priority: 2.
 - `[ ]` **N-10** Python linters ([checks.md](checks.md)). Left: the choice of linters and their config, the lint command and the pre-commit hook. After: D-7.
 - `[ ]` **N-12** Security scanning of the engine ([checks.md](checks.md)). Left: choose security linters/scanners for the shell and Python code (e.g. shellcheck already runs; bandit, semgrep or similar) and when they run; package freshness stays the main measure for host git/rsync.
-- `[ ]` **N-17** Offline tests run in a container, not on the bare host ([checks.md](checks.md)). Left: tests and code of the hardening; a live run on the host (do all container tests pass in the base image; missing tools go into the image or the test goes to `tests/host/`). It answers the open question of X-18 on `tests/*`. After: X-18.
+- `[ ]` **N-17** Offline tests run in a container, not on the bare host ([checks.md](checks.md)). Left: code of the hardening; a live run on the host (do all container tests pass in the base image; missing tools go into the image or the test goes to `tests/host/`). It answers the open question of X-18 on `tests/*`. After: X-18.
 - `[ ]` **N-18** One test suite per row, no duplicates ([checks.md](checks.md)). Left: the merge (a test agent, reviewed), then N-11b. After: M-26, N-4.
 - `[ ]` **N-11b** Tag the remaining tests, then strict coverage ([checks.md](checks.md)). Left: tag the other tests and give the remaining rows `.
 - `[ ]` **P-2** [to verify]: Vulkan (RADV) and GL (EGL) in the container ren ([display.md](display.md)). Left: experiment: Vulkan/GL frames via Weston linux-dmabuf without CPU copies, frame rate/vsync vs native.
@@ -211,7 +211,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **M-21** Terms and structure cleanup ([sandboxes.md](sandboxes.md)). Left: rename in requirements and code; split `sandbox.sh` when step 4 lands.
 - `[ ]` **M-24** README from the user's view ([sandboxes.md](sandboxes.md)). Left: these four points (rows, then text/code).
 - `[ ]` **M-25** Architecture diagram is current ([sandboxes.md](sandboxes.md)). Left: these points; a rendered look in both themes.
-- `[ ]` **M-26** Leftover compatibility code goes ([sandboxes.md](sandboxes.md)). Left: tests, code.
+- `[ ]` **M-26** Leftover compatibility code goes ([sandboxes.md](sandboxes.md)). Left: code.
 - `[ ]` **M-27** The task container is an ordinary sandbox ([sandboxes.md](sandboxes.md)). Left: design details (where the task sandbox dir lives, how `sandbox-task` finds it), tests (N-15), code, live check. After: M-26.
 - `[ ]` **G-0** No sudo in the containers; root work is done from the host ([sudo-gate.md](sudo-gate.md)). Left: the live check of G-0b.
 - `[ ]` **G-0b** Host side without the gate ([sudo-gate.md](sudo-gate.md)). Left: live check after the next `./install.sh` and `up` (with D-13d). Priority: 2.
