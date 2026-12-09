@@ -6,14 +6,14 @@
 # output goes to stderr. Exit 0 all passed, 1 some failed, 2 no podman, no image or podman failed.
 set -u
 root=$(cd "$(dirname "$0")/.." && pwd -P) || exit 2
-image=${TEST_IMAGE:-agnt-snbx-base:latest}
+image=agnt-snbx-base:latest
 src=/mnt/test-all-src
 
 if ! command -v podman >/dev/null; then
     echo "test-all: podman not found in PATH" >&2; exit 2
 fi
 if ! podman image exists "$image" 2>/dev/null; then
-    echo "test-all: image $image not found (build it or set TEST_IMAGE)" >&2; exit 2
+    echo "test-all: image $image not found (build it)" >&2; exit 2
 fi
 
 # Runs inside the container. Prints only PASS/FAIL lines and a final `done` on stdout.
@@ -30,7 +30,7 @@ for t in tests/test-*.py; do NAME=$t one "$t"; done
 NAME="tools/check-text.py --all" one tools/check-text.py --all
 echo done
 '
-cout=$(podman run --rm --network=none --pull=never -v "$root:$src:ro" "$image" bash -c "$inner")
+cout=$(podman run --rm --network=none --cap-drop=all --security-opt=no-new-privileges --pull=never -v "$root:$src:ro" "$image" bash -c "$inner")
 rc=$?
 if [ "$rc" -ne 0 ] || [ "${cout##*$'\n'}" != done ]; then
     echo "test-all: podman run of $image failed (exit $rc)" >&2; exit 2
