@@ -171,7 +171,7 @@ refused("DIR's parent is a regular file", [os.path.join(W, "plainfile", "sbx"), 
 
 # Refused inside an engine clone (M-3 detection), not inside REPO.
 ENG = os.path.join(W, "engine-clone")
-mkfile(os.path.join(ENG, "host", "sudo-gate", "agnt-snbx-sudo-gate"), "")
+mkfile(os.path.join(ENG, ".agnt-snbx-engine"), "agnt-snbx engine repo marker\n")   # M-26 marker
 git_init(ENG)
 subprocess.run(["git", "-C", ENG, "add", "-A"], check=True)
 subprocess.run(["git", "-C", ENG, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"], check=True)
