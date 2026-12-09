@@ -85,9 +85,6 @@ read_conf() {
         [[ "$line" =~ ^([A-Z_][A-Z0-9_]*)=(.*)$ ]] || die "$file:$n: not KEY=value (the file is data, not a script)"
         key=${BASH_REMATCH[1]} val=${BASH_REMATCH[2]}
         [[ "$val" == [\"\']* ]] && die "$file:$n: $key: no quotes, KEY=value as is (also for lists: ALLOW_HOST=1.2.3.4:80 5.6.7.8:443)"
-        [[ "$key" == GAME_REPO ]] && die "$file:$n: the key GAME_REPO is now REPO (M-4), rename it"
-        # noVNC removed (review 2 F1, 2026-12-06): an old line is ignored with a hint
-        [[ "$key" == VNC_WEB_PORT ]] && { echo "$file:$n: VNC_WEB_PORT is no longer used (noVNC removed): delete the line" >&2; continue; }
         [[ "$keys" == *" $key "* ]] || die "$file:$n: unknown key $key (known:$keys)"
         [[ "$seen" != *" $key "* ]] || die "$file:$n: $key is set twice"
         conf_value_ok "$key" "$val" || die "$file:$n: bad value of $key: $(conf_hint "$key")"
@@ -120,10 +117,9 @@ while (( $# )); do
 done
 set -- "${ARGS[@]}"
 inside() { [[ "$1/" == "$2/"* ]]; }      # inside A B: directory A is B or below it
-# M-3: a git repo is the engine repo if any of its refs ever had the gate daemon (any path or clone;
-# also when the checked-out branch deleted it). in_engine DIR: DIR is in the running engine or in
+# M-26: a git repo is the engine repo if its work tree has the marker file .agnt-snbx-engine. in_engine DIR: DIR is in the running engine or in
 # the work tree of an engine repo.
-engine_repo() { [[ -n "$(git -C "$1" rev-list --all -1 -- host/sudo-gate/agnt-snbx-sudo-gate 2>/dev/null)" ]]; }
+engine_repo() { [[ -f "$1/.agnt-snbx-engine" ]]; }
 in_engine() {
     local top
     inside "$1" "$ROOT" && return 0
@@ -389,7 +385,7 @@ cmd_init() {
 
 # X-4: push [branch] - host -> container, into refs/heads/host/<branch>.
 cmd_push() {
-    [[ "${1:-}" != -* ]] || die "usage: push [branch] (--env was removed, M-3)"
+    [[ "${1:-}" != -* ]] || die "usage: push [branch]"
     select_repo
     ensure_remote
     local branch=${1:-$(git -C "$REPO" symbolic-ref --short HEAD)}
@@ -446,7 +442,7 @@ cmd_fetch() {
     case "${1:-}" in
         "") ;;
         --print) print=1 ;;
-        *) die "usage: fetch [--print] (--env was removed, M-3)" ;;
+        *) die "usage: fetch [--print]" ;;
     esac
     select_repo
     ensure_remote
@@ -725,8 +721,6 @@ check_install() {
     local src
     if [[ "$ROOT" != "$(readlink -f "$INSTALLED" 2>/dev/null)" ]]; then
         echo "  INFO running the engine from $ROOT, not the installed $INSTALLED"
-    elif [[ -L "$INSTALLED" ]]; then
-        echo "  WARN $INSTALLED is a link to the repo $ROOT (old --link install: a checked-out branch runs on the host): ./install.sh"
     elif ! src=$(head -1 "$ROOT/.agnt-snbx-source" 2>/dev/null) || ! git -C "$src" rev-parse --git-dir >/dev/null 2>&1; then
         echo "  WARN installed engine: source repo unknown or gone (${src:-?}): ./install.sh in the engine repo"
     elif [[ "$(git -C "$src" ls-files -z | tree_sum "$src")" \
