@@ -56,6 +56,8 @@ services:
     depends_on:
       netguard:
         condition: service_healthy
+    # N-4: no process gains privileges by exec, also if a setuid file appeared.
+    security_opt: [no-new-privileges]
     cap_drop: [MKNOD, NET_RAW]
     # T-10: perf of own processes, user space only (host perf_event_paranoid=2 still applies;
     # the podman default seccomp allows perf_event_open only with this capability).
