@@ -289,8 +289,8 @@ r = rs[0] if rs else []
 ok("--rm" in r or "--rm=true" in r, "podman run --rm", r)
 ok("none" in opt_values(r, "--network", "--net"), "podman run --network=none", r)
 ok("--network=host" not in r and "host" not in opt_values(r, "--network", "--net"), "no host network", r)
-# the image: the first argument after the options; the default when TEST_IMAGE is unset
-ok(DEFAULT_IMAGE in r, f"default image {DEFAULT_IMAGE} (TEST_IMAGE unset)", r)
+# the image: fixed
+ok(DEFAULT_IMAGE in r, f"image {DEFAULT_IMAGE}", r)
 # the repo root mounted read-only
 vols = [v for v in opt_values(r, "-v", "--volume")]
 mnts = [v for v in opt_values(r, "--mount")]
@@ -351,10 +351,27 @@ ok(check_text_line(so, "PASS"), "line `PASS tools/check-text.py --all`", so)
 ok(not any(l.startswith("FAIL ") for l in lines(so)), "no FAIL line when all pass", so)
 ok(last_line(so) == "tests: 4 passed, 0 failed", "last line `tests: 4 passed, 0 failed`", so)
 
-# ---------------------------------------------------------------- TEST_IMAGE
+# ---------------------------------------------------------------- hardening (host 2026-12-09)
+# req: N-17
+caps = opt_values(r, "--cap-drop")
+ok("all" in caps, "podman run --cap-drop=all", r)
+ok("--cap-add" not in r and not opt_values(r, "--cap-add"), "no --cap-add", r)
+sec = opt_values(r, "--security-opt")
+ok("no-new-privileges" in sec or "no-new-privileges:true" in sec, "podman run --security-opt=no-new-privileges", r)
+# no TEST_IMAGE override: the image is fixed, the variable is ignored
+rc, so, se, calls, log = run(images=(DEFAULT_IMAGE, "my-test-img:7"), extra_env={"TEST_IMAGE": "my-test-img:7"})
+r2 = (runs_of(calls) or [[]])[0]
+ok(rc == 0 and DEFAULT_IMAGE in r2 and "my-test-img:7" not in r2,
+   "TEST_IMAGE is ignored: the fixed image is used", f"rc={rc} {r2}\n{se}")
+ok(not any("my-test-img" in " ".join(c) for c in calls), "TEST_IMAGE is not passed to podman at all", calls)
+rc, so, se, calls, log = run(images=(DEFAULT_IMAGE,), extra_env={"TEST_IMAGE": "--privileged"})
+r2 = (runs_of(calls) or [[]])[0]
+ok(rc == 0 and "--privileged" not in r2, "TEST_IMAGE=--privileged does not become a podman option", f"rc={rc} {r2}\n{se}")
 rc, so, se, calls, log = run(images=("my-test-img:7",), extra_env={"TEST_IMAGE": "my-test-img:7"})
-r = (runs_of(calls) or [[]])[0]
-ok(rc == 0 and "my-test-img:7" in r and DEFAULT_IMAGE not in r, "TEST_IMAGE names the image", f"rc={rc} {r}\n{se}")
+ok(rc == 2 and DEFAULT_IMAGE in se, "only a TEST_IMAGE exists: the fixed image is missing, exit 2, named",
+   f"rc={rc}\n{so}{se}")
+ok(not any(e["name"] in CONTAINER_TESTS + ["tools/check-text.py"] for e in log),
+   "fixed image missing: no fallback to the host", log)
 
 # ---------------------------------------------------------------- failures: exit 1, FAIL lines, the summary
 rc, so, se, calls, log = run(ctrl={"tests/test-b.py": 1})
@@ -388,11 +405,6 @@ ok(rc == 2, "image missing: exit 2", f"rc={rc}\n{so}{se}")
 ok(DEFAULT_IMAGE in se, "image missing: stderr names the image", se)
 ok(not any(e["name"] in CONTAINER_TESTS + ["tools/check-text.py"] for e in log),
    "image missing: no fallback, the container tests are not run on the host", log)
-
-rc, so, se, calls, log = run(images=(DEFAULT_IMAGE,), extra_env={"TEST_IMAGE": "other-img:1"})
-ok(rc == 2 and "other-img:1" in se, "TEST_IMAGE missing: exit 2, stderr names it", f"rc={rc}\n{so}{se}")
-ok(not any(e["name"] in CONTAINER_TESTS + ["tools/check-text.py"] for e in log),
-   "TEST_IMAGE missing: the container tests are not run on the host", log)
 
 rc, so, se, calls, log = run(extra_env={"STUB_RUN_FAIL": "125"})
 ok(rc not in (0, "timeout"), "podman run failing: not exit 0", f"rc={rc}\n{so}{se}")
