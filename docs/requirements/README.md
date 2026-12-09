@@ -145,7 +145,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-5..D-10, D-12..D-13, O-1..O-4, O-6, O-9 | `[ ]` D-7b, D-8c, D-9b, D-13b, D-13c, D-13d; `[-]` D-10b, D-11, O-1b, O-2b, O-3b, O-4b, O-5, O-6b, O-7, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-3 | `[ ]` A-3b; `[-]` A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-15, S-16, S-18, S-12b, S-13b |
-| [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-3, N-5..N-9, N-11, N-13..N-16 | `[ ]` N-2c, N-3b, N-4, N-8b, N-8c, N-10, N-12, N-17, N-18, N-19, N-11b |
+| [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-3, N-5..N-9, N-11, N-13..N-17 | `[ ]` N-2c, N-3b, N-4, N-8b, N-8c, N-10, N-12, N-18, N-19, N-11b |
 | [display.md](display.md) | Run profiles, display, input | P-1, P-4..P-6 | `[ ]` P-2, P-6b; `[-]` P-3, P-5b |
 | [exchange.md](exchange.md) | Code exchange with the host | X-6b, X-6c, X-1..X-15, X-18 | `[ ]` X-9b, X-14b, X-15b, X-16, X-17 |
 | [host-package.md](host-package.md) | Host components | H-1..H-7 | `[-]` H-8 |
@@ -187,7 +187,6 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **N-8c** `--display` run of the live pass ([checks.md](checks.md)). Left: `tests/manual/podman-live.sh --display` (N-3b, A-3b); save the full run output in the log dir. Priority: 2.
 - `[ ]` **N-10** Python linters ([checks.md](checks.md)). Left: the choice of linters and their config, the lint command and the pre-commit hook. After: D-7.
 - `[ ]` **N-12** Security scanning of the engine ([checks.md](checks.md)). Left: choose security linters/scanners for the shell and Python code (e.g. shellcheck already runs; bandit, semgrep or similar) and when they run; package freshness stays the main measure for host git/rsync.
-- `[ ]` **N-17** Offline tests run in a container, not on the bare host ([checks.md](checks.md)). Left: nothing of N-17 itself; the host agent runs the tests with `tools/test-all` from now on (do all container tests pass in the base image; missing tools go into the image or the test goes to `tests/host/`). It answers the open question of X-18 on `tests/*`. After: X-18.
 - `[ ]` **N-18** One test suite per row, no duplicates ([checks.md](checks.md)). Left: the merge (a test agent, reviewed), then N-11b. After: M-26, N-4.
 - `[ ]` **N-19** No argument injection into external programs ([checks.md](checks.md)). Left: fixes R1, R3, R4 and the CHECK items with tests (N-15).
 - `[ ]` **N-11b** Tag the remaining tests, then strict coverage ([checks.md](checks.md)). Left: tag the other tests and give the remaining rows `.
