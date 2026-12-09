@@ -135,13 +135,15 @@ ok(rc != 0 and "not from" in out, "install.sh of the copy refuses to install its
 
 # review 2 F3: no --link; refuse a dirty tree and a detached HEAD
 rc, out = run(os.path.join(REPO, "install.sh"), "--link")
-ok(rc != 0 and "--link was removed" in out, "--link is refused", out)
+# req: M-26
+ok(rc != 0 and "was removed" not in out, "--link is an unknown argument now: refused, no special message (M-26)", out)
 shutil.rmtree(INST)
 os.symlink(REPO, INST)                        # an old --link install
 rc, out = run(os.path.join(HOME, ".local", "bin", "agnt-snbx"), "check", cwd=SB)
-ok("WARN" in out and "old --link install" in out, "check: an old link install is a WARN", out)
+ok("old --link install" not in out, "check: no special WARN for a link install (M-26)", out)
+os.unlink(INST)
 rc, out = run(os.path.join(REPO, "install.sh"))
-ok(rc == 0 and not os.path.islink(INST) and os.path.isfile(os.path.join(INST, "sandbox.sh")), "copy replaces an old link", out)
+ok(rc == 0 and not os.path.islink(INST) and os.path.isfile(os.path.join(INST, "sandbox.sh")), "install after the link is removed", out)
 with open(os.path.join(REPO, "sandbox.sh"), "a") as f:
     f.write("# uncommitted\n")
 rc, out = run(os.path.join(REPO, "install.sh"))

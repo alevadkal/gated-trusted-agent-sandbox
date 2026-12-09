@@ -68,8 +68,10 @@ rc, out = run("new", os.path.join(ROOT, "tests", "tmp-sbx"), "--name", "gamma")
 ok(rc != 0 and "outside the engine" in out and not os.path.exists(os.path.join(ROOT, "tests", "tmp-sbx")),
    "new refuses a directory inside the engine repo", out)
 ENGCLONE = os.path.join(T, "engine-clone")         # review of de2c114 finding 3: any engine clone
-os.makedirs(os.path.join(ENGCLONE, "host", "sudo-gate"))
-open(os.path.join(ENGCLONE, "host", "sudo-gate", "agnt-snbx-sudo-gate"), "w").close()
+# req: M-26
+os.makedirs(ENGCLONE)
+with open(os.path.join(ENGCLONE, ".agnt-snbx-engine"), "w") as f:      # the marker file of the engine repo
+    f.write("agnt-snbx engine repo\n")
 subprocess.run(["git", "init", "-q", ENGCLONE], check=True)
 subprocess.run(["git", "-C", ENGCLONE, "add", "-A"], check=True)
 subprocess.run(["git", "-C", ENGCLONE, "-c", "user.name=t", "-c", "user.email=t@t", "commit", "-qm", "x"], check=True)
@@ -144,15 +146,17 @@ ok(rc != 0 and f"not set in {A}/agnt-snbx.conf" in out, "-C DIR selects the sand
 rc, out = run("fetch", "-C", REPO)
 ok(rc != 0 and "has no agnt-snbx.conf" in out, "-C DIR without agnt-snbx.conf refused", out)
 rc, out = run("push", "--env", "-C", A)
-ok(rc != 0 and "--env was removed" in out, "push --env refused (M-3)", out)
+# req: M-26
+ok(rc != 0 and "usage: push" in out and "was removed" not in out, "push --env refused, usage error without the old wording (M-26)", out)
 rc, out = run("fetch", "--env", "-C", A)
-ok(rc != 0 and "--env was removed" in out, "fetch --env refused (M-3)", out)
+ok(rc != 0 and "usage: fetch" in out and "was removed" not in out, "fetch --env refused, usage error without the old wording (M-26)", out)
 
 # Old key and REPO around the sandbox.
 with open(os.path.join(A, "agnt-snbx.conf"), "a") as f:
     f.write("GAME_REPO=/x\n")
 rc, out = run("fetch", "-C", A)
-ok(rc != 0 and "GAME_REPO is now REPO" in out, "old key GAME_REPO refused with a hint", out)
+ok(rc != 0 and "unknown key GAME_REPO" in out and "is now REPO" not in out,
+   "GAME_REPO is an ordinary unknown key (M-26)", out)
 with open(os.path.join(A, "agnt-snbx.conf")) as f:
     text = f.read().replace("GAME_REPO=/x\n", "")
 with open(os.path.join(A, "agnt-snbx.conf"), "w") as f:
@@ -214,8 +218,8 @@ rc, out = run("list")
 ok(rc == 0 and re.search(r"^uu +\S+ +/", out, re.M), "list survives a broken conf", out)
 write_conf(U, "NAME=uu\nVNC_WEB_PORT=6080\n")
 rc, out = run("-C", U, "fetch")
-ok("VNC_WEB_PORT is no longer used" in out and "unknown key" not in out,
-   "an old VNC_WEB_PORT line is ignored with a hint (noVNC removed)", out)
+ok(rc != 0 and "unknown key VNC_WEB_PORT" in out and "no longer used" not in out,
+   "VNC_WEB_PORT is an ordinary unknown key (M-26)", out)
 write_conf(U, "NAME=uu\n")
 
 AMP = os.path.join(T, "R&D")

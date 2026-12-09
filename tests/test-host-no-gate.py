@@ -209,7 +209,10 @@ with open(os.path.join(ROOT, "agnt-snbx.conf.example")) as f:
     ex = f.read()
 ok(not re.search(r"(?m)^\s*#?\s*MODE=", ex), "agnt-snbx.conf.example has no MODE key", ex)
 with open(os.path.join(ROOT, "container", "check-sandbox.sh")) as f:
-    ok("CHECK_MODE" not in f.read(), "check (container script): no mode part (CHECK_MODE)")
+    _cs = f.read()
+ok("CHECK_MODE" not in _cs, "check (container script): no mode part (CHECK_MODE)")
+# req: M-26
+ok("sudo-gate" not in _cs, "check (container script): no check that /run/sudo-gate/ is not mounted (M-26)")
 
 # ---- a sandbox to work with -----------------------------------------------------------------------
 SB = os.path.join(T, "sb")
