@@ -110,11 +110,18 @@ run("git", "-C", CTR, "gc", "-q", "--prune=now")
 # M-3: the engine repo is recognized by content, whatever its path (the installed copy runs, not the repo).
 ENG = os.path.join(T, "engine-clone")
 run("git", "init", "-q", "-b", "main", ENG)
-commit(ENG, "host/sudo-gate/agnt-snbx-sudo-gate", b"#!/bin/sh\n")
+# req: M-26
+commit(ENG, ".agnt-snbx-engine", b"agnt-snbx engine repo\n")
 B = sandbox("beta", ENG)
 rc, out = run(SH, "fetch", "--print", "-C", B)
 ok(rc == 0 and "!! engine repo" in out, "engine repo at another path: extra warning (M-3)", out)
 ok("HOST CODE" not in out, "no host code changed: no HOST CODE line", out)
+# req: M-26
+SHALLOW = os.path.join(T, "engine-shallow")        # no history: the marker file is enough
+run("git", "clone", "-q", "--depth", "1", "file://" + ENG, SHALLOW)
+D = sandbox("delta", SHALLOW)
+rc, out = run(SH, "fetch", "--print", "-C", D)
+ok(rc == 0 and "!! engine repo" in out, "shallow clone of an engine repo is recognized by the marker file (M-26)", out)
 ENGCTR = os.path.join(T, "engine-ctr")
 run("git", "clone", "-q", ENG, ENGCTR)
 run("git", "-C", ENGCTR, "switch", "-q", "-c", "agent/hook")
@@ -135,21 +142,16 @@ ok(len(eng) == 1, "X-18: one engine-repo warning line", out)
 ok(eng and not re.search(r"sudoers|sudo\.conf|sudo[-_ ]gate|\bgate\b|gate-off|compose\.(strict|normal)|\bMODE\b",
                          eng[0], re.I),
    "X-18: the engine-repo warning names no removed part (today: sudoers)", repr(eng))
-with open(os.path.join(STUB, "podman"), "w") as f:
-    f.write('#!/bin/sh\n[ "$1" = exec ] || exit 1\nshift 5\n[ "$1" = git ] || exit 1\n'
-            'exec git "$2" "%s"\n' % CTR)
-run("git", "-C", ENG, "rm", "-q", "host/sudo-gate/agnt-snbx-sudo-gate")
-run("git", "-C", ENG, "commit", "-q", "-m", "agent deleted it")
-rc, out = run(SH, "fetch", "--print", "-C", B)
-ok(rc == 0 and "!! engine repo" in out, "engine repo with a branch that deleted the marker checked out: still warned", out)
 # nothing new (every fetched branch already merged into a local branch): no engine warning
 for i, r in enumerate(run("git", "-C", ENG, "for-each-ref", "--format=%(refname)", "refs/remotes/sandbox-beta/")[1].split()):
     run("git", "-C", ENG, "branch", "-f", "merged%d" % i, r)
 rc, out = run(SH, "fetch", "--print", "-C", B)
 ok(rc == 0 and "!! engine repo" not in out and "no new commits from the agents" in out,
    "engine repo, no new commits: no engine warning, says nothing new", out)
-ok(run("git", "-C", ROOT, "rev-list", "--all", "-1", "--", "host/sudo-gate/agnt-snbx-sudo-gate")[1].strip() != "",
-   "the marker file is in the history of this engine (engine_repo in sandbox.sh; the file itself is gone, G-0b)")
+# req: M-26
+ok(run("git", "-C", ROOT, "ls-files", "--", ".agnt-snbx-engine")[1].strip() == ".agnt-snbx-engine"
+   and len(open(os.path.join(ROOT, ".agnt-snbx-engine")).read().splitlines()) == 1,
+   "this engine tracks the one-line marker file .agnt-snbx-engine at its root")
 
 # A failing check is an error, not "clean" (review of a6d6094).
 with open(os.path.join(STUB, "git"), "w") as f:     # git diff fails inside check-text only
