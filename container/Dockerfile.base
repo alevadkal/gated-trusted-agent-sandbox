@@ -33,6 +33,7 @@ ARG OPENCODE_VERSION=2.5.1
 RUN --mount=type=cache,target=/root/.npm \
     npm install -g --no-fund --no-audit --ignore-scripts "@opencode/cli@${OPENCODE_VERSION}" \
  && node /usr/local/lib/node_modules/@opencode/cli/postinstall.mjs \
+ && rm -rf /usr/local/lib/node_modules/@opencode/cli/node_modules \
  && opencode --version
 
 # User dev (D-1). uid/gid 1000 = host user. root password is locked.
