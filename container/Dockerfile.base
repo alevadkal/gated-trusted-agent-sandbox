@@ -18,7 +18,7 @@ RUN --mount=type=cache,target=/var/cache/zypp,sharing=locked \
       mold ccache valgrind perf strace ltrace \
       libasan8 libubsan1 libtsan2 liblsan0 \
       # scripting (T-5)
-      python313 python313-pip nodejs24 npm24 \
+      python313 python313-pip nodejs26 npm26 \
  && ln -sf /usr/bin/python3.13 /usr/local/bin/python3 \
  && install -d -m 755 /usr/share/agnt-snbx
 
@@ -29,7 +29,7 @@ RUN --mount=type=cache,target=/root/.npm \
 
 # OpenCode V2, version pinned (O-1/T-1). [to verify] version freshness/binary path.
 # postinstall is needed to select the native binary; npm does not run it by default.
-ARG OPENCODE_VERSION=2.4.3
+ARG OPENCODE_VERSION=2.5.1
 RUN --mount=type=cache,target=/root/.npm \
     npm install -g --no-fund --no-audit --ignore-scripts "@opencode/cli@${OPENCODE_VERSION}" \
  && node /usr/local/lib/node_modules/@opencode/cli/postinstall.mjs \
