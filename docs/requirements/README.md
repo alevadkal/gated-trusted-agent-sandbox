@@ -142,7 +142,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 | File | Subsystem | Done `[x]` | Open (each listed) |
 |---|---|---|---|
 | [agent-observability.md](agent-observability.md) | Observability for the agent: picture and sound | OB-1..OB-11 | `[ ]` OB-4b |
-| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-5..D-10, D-12..D-13, O-1..O-4, O-6, O-9 | `[ ]` D-7b, D-8c, D-9b, D-10b, D-13b, D-13c, D-13d, O-1b, O-2b, O-3b, O-4b, O-6b, O-7, O-10; `[-]` D-11, O-5, O-8 |
+| [agents.md](agents.md) | Agents: hints, managed settings, commit author, orchestration from the host, OpenCode | D-8b, D-10b, D-5..D-10, D-12..D-13, O-1b, O-2b, O-3b, O-4b, O-6b, O-1..O-4, O-6, O-9 | `[ ]` D-7b, D-8c, D-9b, D-13b, D-13c, D-13d, O-7, O-10; `[-]` D-11, O-5, O-8 |
 | [audio.md](audio.md) | Audio | A-1..A-3 | `[ ]` A-3b; `[-]` A-4 |
 | [boundary.md](boundary.md) | Container boundary and credentials | S-1..S-5, S-11..S-14 | `[ ]` S-15, S-16, S-18, S-12b, S-13b |
 | [checks.md](checks.md) | Non-functional requirements and checks | N-2b, N-1..N-3, N-5..N-9, N-11, N-13..N-17 | `[ ]` N-2c, N-3b, N-4, N-8b, N-8c, N-10, N-12, N-18, N-19, N-11b |
@@ -161,8 +161,8 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 **Priorities** (user 2026-12-06; `Priority:` in the row, inherited through `After:`; work order:
 `tools/req-status.py`): 1 very high - to run a single agent in a sandbox; 2 high - needs the host.
 
-- 1 very high: N-8b (via After), O-1b
-- 2 high: D-9b, G-0b (via After), G-0d (via After), L-5b, M-12b, N-2c, N-8c, A-3b, N-3b, O-4b (via After), D-10b, P-6b, S-6b, S-10b, T-9b, X-14b, X-15b, X-9b
+- 1 very high: none
+- 2 high: D-9b, G-0b (via After), G-0d (via After), L-5b, M-12b, N-2c, N-8b, N-8c, A-3b, N-3b, P-6b, S-6b, S-10b, T-9b, X-14b, X-15b, X-9b
 
 **Open requirements** (ID, what it is, what is left; dependency order and graph:
 `tools/req-status.py`; local Graphviz graph: `tools/req-status.py --dot`):
@@ -171,15 +171,9 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **D-7b** `agent run` leaves no processes behind ([agents.md](agents.md)). Left: live check (an agent run with a background task in the engine sandbox leaves nothing).
 - `[ ]` **D-8c** End-to-end cycle with files ([agents.md](agents.md)). Left: a result taken out as files (`pull-files`) and the task container leg under Podman. After: X-6c, P-6b.
 - `[ ]` **D-9b** Fresh-session test of the renamed `sandbox-task` skill ([agents.md](agents.md)). Left: repeat the fresh-session test with the renamed `sandbox-task` skill: it is picked up in a new session and invoked for a suitable task. Priority: 2.
-- `[ ]` **D-10b** Provider warning in the rebuilt image and sessions ([agents.md](agents.md)). Left: after the image rebuild, check the warning text is in managed memory/OpenCode instructions and loaded into the sessions. After: O-4b. Priority: 2.
 - `[ ]` **D-13b** Shared Claude login store ([agents.md](agents.md)). Left: F14 in D-13d; the live check D-13d (`./install.sh` by the user, `up` of the sandboxes, one `/login`, the login seen in a second container); deferred by the user 2026-12-07 (not at the computer). After: D-13.
 - `[ ]` **D-13c** Store watcher ([agents.md](agents.md)). Left: the manual host test. After: D-13b.
 - `[ ]` **D-13d** Live check of the shared store ([agents.md](agents.md)). Left: one `/login`, 2-3 sandboxes with agents working through several access-token refreshes, nobody logged out; the watcher pauses the sandboxes on a planted file in an own test sandbox (an ordinary test, not a red team). After: D-13b, D-13c.
-- `[ ]` **O-1b** OpenCode pin: freshness, size and a non-cached build ([agents.md](agents.md)). Left: the version is current at the time of the next build (2026-12-10: the host has 2.5.1, the pin is 2.4.3); binary path; no optional runtime deps / size; a real non-cached `podman build` of the pin. After: N-8b. Priority: 1.
-- `[ ]` **O-2b** A project config cannot weaken the OpenCode system policies ([agents.md](agents.md)). Left: test that a project `opencode.json` in `/work` cannot weaken the system `policies` deny in the target execution mode (`opencode debug config`).
-- `[ ]` **O-3b** OpenCode push deny in a real session; bypasses recorded ([agents.md](agents.md)). Left: a real autonomous/non-interactive OpenCode session trying `git push` is blocked; record the bypasses (non-shell publish paths, direct API via an arbitrary script) covered by S-13 and the network boundaries. After: O-2b, S-13b.
-- `[ ]` **O-4b** OpenCode instructions reach the prompt ([agents.md](agents.md)). Left: prove in a real OpenCode V2 session that AGENTS.md reaches the prompt (debug config shows the config but does not guarantee injection into the prompt). Priority: 2.
-- `[ ]` **O-6b** OpenCode checks: version pin, policy reference, credential s ([agents.md](agents.md)). Left: compare the version with the pin, deny/policy files with the image reference, scan XDG/OpenCode dirs for credentials.
 - `[ ]` **O-7** OpenCode documentation ([agents.md](agents.md)). Left: README section: running OpenCode, config/logs, updating the pin, differences from Claude Code. After: O-1, O-2, O-3.
 - `[ ]` **O-10** OpenCode subagents work in the sandbox ([agents.md](agents.md)). Left: document the model/agent parameters and the chosen nesting limit; a test with a subagent trying `git push`; decide whether the default provider (OpenCode Zen free models) is acceptable for sandbox work. After: O-1, O-2.
 - `[ ]` **A-3b** `check` covers all A-3 audio cases ([audio.md](audio.md)). Left: `check-sandbox.sh` tests only `load-module` and `set-default-sink` (and recording): add `pactl kill-client` of another client and `paplay` of the allowed case; then a live `display` run. After: N-8c. Priority: 2.
@@ -191,7 +185,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **N-2c** `code` live under Podman ([checks.md](checks.md)). Left: live `code` (`reset`: X-9b). Priority: 2.
 - `[ ]` **N-3b** `check` in `display` ([checks.md](checks.md)). Left: these `display` clauses in a `--display` run. After: N-8c. Priority: 2.
 - `[ ]` **N-4** Changed 2026-12-09 (simplification review, finding 4; user ([checks.md](checks.md)). Left: the two notes, live check that `perf` with PERFMON (T-10) still works under no-new-privileges, with the live check of G-0b.
-- `[ ]` **N-8b** Non-cached rebuild run of the live pass ([checks.md](checks.md)). Left: `tests/manual/podman-live.sh` after a non-cached image rebuild; save the full run output in the log dir. Priority: 1.
+- `[ ]` **N-8b** Non-cached rebuild run of the live pass ([checks.md](checks.md)). Left: `tests/manual/podman-live.sh` after a non-cached image rebuild; save the full run output in the log dir. Priority: 2.
 - `[ ]` **N-8c** `--display` run of the live pass ([checks.md](checks.md)). Left: `tests/manual/podman-live.sh --display` (N-3b, A-3b); save the full run output in the log dir. Priority: 2.
 - `[ ]` **N-10** Python linters ([checks.md](checks.md)). Left: the choice of linters and their config, the lint command and the pre-commit hook. After: D-7.
 - `[ ]` **N-12** Security scanning of the engine ([checks.md](checks.md)). Left: choose security linters/scanners for the shell and Python code (e.g. shellcheck already runs; bandit, semgrep or similar) and when they run; package freshness stays the main measure for host git/rsync.
@@ -213,7 +207,7 @@ escape found, the gaps are side channels. "Proposed" = not decided by the user y
 - `[ ]` **S-17** Network by allowlist by default ([network.md](network.md)). Left: design (proxy or rules, list format, how a registry is added, what `check` verifies), tests (N-15), code, live check. After: S-6b.
 - `[ ]` **M-6c** Refusals say what to do ([sandboxes.md](sandboxes.md)). Left: refusals without what-to-do: `./install.sh`, `./sandbox.sh up` hints from a sandbox directory, `compose.yaml` "run via ./sandbox.sh up"; the re-point prompt dies silently at EOF; the copied-directory refusal does not list state and volumes.
 - `[ ]` **M-8** Image contract ([sandboxes.md](sandboxes.md)). Left: the contract written as the engine's own document (from the audit) and `check` verifying it.
-- `[ ]` **M-11** Agent harnesses are pluggable and their code is separated ([sandboxes.md](sandboxes.md)). Left: harness adapter boundary; harness checks from the adapter; move the Claude and OpenCode pieces into their directories and keep generic code harness-neutral; rewrite the rows this changes (from M-17): D-4, D-6, O-1, O-6 (harness checks move to the adapter). After: M-8.
+- `[ ]` **M-11** Agent harnesses are pluggable and their code is separated ([sandboxes.md](sandboxes.md)). Left: host-side adapter directories (`host/HARNESS/`: hooks and adapters; `install.sh` and the CLI reach them without naming a harness); the install steps of the image still sit in `Dockerfile.base` (pins and npm lines) and need the same move; rewrite the rows this changes (from M-17): D-4, D-6, O-1, O-6. Image-side check adapters done 2026-12-10 (`container/HARNESS/check.sh` copied to `/usr/share/agnt-snbx/harness/HARNESS/check.sh`, version file for OpenCode); `check-sandbox.sh` only finds and sources them. After: M-8.
 - `[ ]` **M-12b** Own Weston/pulse per sandbox in `display`, live ([sandboxes.md](sandboxes.md)). Left: live: two sandboxes in `display` at once (two windows, two pulse instances with their D-Bus names, `down` of one keeps the other) - `podman-live.sh --display` while a working sandbox is in `display`, at the desk. Priority: 2.
 - `[ ]` **M-17b** Rows still stale after the M-5 names ([sandboxes.md](sandboxes.md)). Left: N-1 (first launch without `install.sh` and `agnt-snbx new`), X-12/X-13 (`agnt-snbx-task` program name next to `sandbox-task`), open.md (old container and volume names, `sandbox.sh` wording); re-check the other rows M-17 listed when their area changes.
 - `[ ]` **M-19b** M-2 and M-11 offline tests; tests per built-in recipe ([sandboxes.md](sandboxes.md)). Left: M-2 and M-11 offline tests (M-11 is active again, user 2026-12-10); tests per built-in recipe (M-21). After: M-11, M-21.

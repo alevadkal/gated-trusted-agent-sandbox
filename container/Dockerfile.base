@@ -34,6 +34,8 @@ RUN --mount=type=cache,target=/root/.npm \
     npm install -g --no-fund --no-audit --ignore-scripts "@opencode/cli@${OPENCODE_VERSION}" \
  && node /usr/local/lib/node_modules/@opencode/cli/postinstall.mjs \
  && rm -rf /usr/local/lib/node_modules/@opencode/cli/node_modules \
+ && install -d -m 755 /usr/share/agnt-snbx/harness/opencode \
+ && printf '%s\n' "${OPENCODE_VERSION}" > /usr/share/agnt-snbx/harness/opencode/version \
  && opencode --version
 
 # User dev (D-1). uid/gid 1000 = host user. root password is locked.
@@ -54,6 +56,9 @@ COPY --chown=root:root --chmod=644 claude/CLAUDE.md /usr/share/agnt-snbx/claude/
 COPY --chown=root:root --chmod=644 claude/managed-settings.json /etc/claude-code/managed-settings.json
 # OpenCode: system config (O-2/O-3), reads the common AGENTS.md (O-4). Root-owned.
 COPY --chown=root:root --chmod=644 opencode/opencode.jsonc /etc/opencode/opencode.jsonc
+# M-11: each harness keeps its own checks in its own directory; check-sandbox.sh only sources them.
+COPY --chown=root:root --chmod=644 opencode/check.sh /usr/share/agnt-snbx/harness/opencode/check.sh
+COPY --chown=root:root --chmod=644 claude/check.sh /usr/share/agnt-snbx/harness/claude/check.sh
 # Runtime dirs, umask, permissions of agent config dirs.
 RUN install -d -m 1777 /run/tmux \
  && echo 'umask 022' >> /etc/bash.bashrc.local \

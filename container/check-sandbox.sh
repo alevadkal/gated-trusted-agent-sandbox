@@ -90,20 +90,18 @@ echo "== GPU"
 if env -u DISPLAY vulkaninfo --summary 2>/dev/null | grep -q 'RADV'; then ok "Vulkan sees RADV"; else bad "Vulkan does not see RADV"; fi
 fi
 
-echo "== OpenCode (O-1/O-2, preliminary)"
-if command -v opencode >/dev/null 2>&1; then
-    ok "opencode installed: $(opencode --version 2>/dev/null | head -1 || echo unknown)"
-else
-    bad "opencode is not installed"
-fi
-for f in /etc/opencode/opencode.jsonc /usr/share/agnt-snbx/AGENTS.md; do
-    if [[ -f "$f" && ! -w "$f" ]]; then ok "$f root-owned/non-writable"; else bad "$f is missing or writable"; fi
+# M-11: harness checks live in the harness's own directory in the image; generic code
+# only finds and sources them (no harness names here). HARNESS_DIR is a test override
+# (the offline check test runs this script on the host, outside the image).
+# req: D-5 D-13b O-1 O-2 O-3 O-4 O-6 O-6b
+n=0
+for h in "${HARNESS_DIR:-/usr/share/agnt-snbx/harness}"/*/check.sh; do
+    [[ -r "$h" ]] || continue
+    # shellcheck source=/dev/null
+    . "$h"
+    n=$((n + 1))
 done
-if grep -q '"update"[[:space:]]*:[[:space:]]*"disable"' /etc/opencode/opencode.jsonc 2>/dev/null; then
-    ok "opencode update is disabled"
-else
-    bad "opencode update is not disabled in /etc/opencode/opencode.jsonc"
-fi
+(( n > 0 )) && ok "$n harness check adapter(s) ran" || bad "no harness check adapters in the image (rebuild: agnt-snbx up)"
 
 if (( ! task )); then
     echo "== Profiling (T-10)"
@@ -145,62 +143,6 @@ if (( task )); then
         && ok "only expected mounts: no host binds but the login store (D-13b)" \
         || bad "unexpected mount set: $(echo $mnts)"
 fi
-# Claude Code must be able to read managed-settings (directory with the x bit!), but not modify it.
-if python3 -I -c 'import json; json.load(open("/etc/claude-code/managed-settings.json"))' 2>/dev/null \
-   && [[ ! -w /etc/claude-code/managed-settings.json && ! -w /etc/claude-code ]]; then
-    ok "managed-settings is readable by dev and not writable"
-else
-    bad "managed-settings is not readable by dev or is writable"
-fi
-# M-11: Claude's hints start with the common AGENTS.md (one source for every harness).
-c=/usr/share/agnt-snbx/AGENTS.md
-if [[ -r $c ]] && head -c "$(wc -c <"$c")" /etc/claude-code/CLAUDE.md 2>/dev/null | cmp -s - "$c"; then
-    ok "Claude hints = common AGENTS.md + Claude additions"
-else
-    bad "/etc/claude-code/CLAUDE.md does not start with $c"
-fi
-
-# D-13b: the shared Claude login store. The host passes CHECK_AUTH (shared, or none: a sandbox
-# without the store - AGENT other than claude, or CLAUDE_AUTH=none, the throwaway sandboxes of
-# automated tests) and CHECK_AUTH_ID ("device inode" of its claude-auth/ directory).
-echo "== Claude login store (D-13b)"
-at=/var/lib/agnt-snbx/claude-auth
-lines=$(awk -v t="$at" '$5 == t' /proc/self/mountinfo 2>/dev/null)
-if [[ "${CHECK_AUTH:-shared}" == none ]]; then
-    [[ -z "$lines" ]] && ok "no store for this sandbox: nothing mounted at $at" || bad "no store for this sandbox (AGENT, CLAUDE_AUTH) but $at is mounted"
-    [[ -z "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}" ]] && ok "no store for this sandbox: CLAUDE_SECURESTORAGE_CONFIG_DIR is not set" \
-        || bad "no store for this sandbox (AGENT, CLAUDE_AUTH) but CLAUDE_SECURESTORAGE_CONFIG_DIR is set"
-else
-    if [[ "${CLAUDE_SECURESTORAGE_CONFIG_DIR-}" == "$at/store" && "${CLAUDE_SECURESTORAGE_CONFIG_DIR+x}" ]]; then
-        ok "CLAUDE_SECURESTORAGE_CONFIG_DIR=$at/store"
-    else
-        v=${CLAUDE_SECURESTORAGE_CONFIG_DIR-(unset)}
-        bad "CLAUDE_SECURESTORAGE_CONFIG_DIR is '$(printf '%s' "${v:0:80}" | LC_ALL=C tr -c ' -~' '?')', not $at/store"
-    fi
-    if [[ -z "$lines" ]]; then
-        bad "the login store is not mounted at $at (agnt-snbx up / task up)"
-    elif [[ $(printf '%s\n' "$lines" | wc -l) -ne 1 ]]; then
-        bad "more than one mount at $at"
-    else
-        # mountinfo: $4 root in the source fs, $6 mount options; after " - ": fs type, source, super options
-        read -r _ _ _ root _ mopts _ <<< "$lines"
-        sopts=${lines##* - }; sopts=${sopts##* }
-        if [[ ",$mopts," == *,rw,* && ",$sopts," != *,ro,* ]]; then
-            ok "the login store at $at is read-write"
-        else
-            bad "the login store at $at is read-only ($mopts)"
-        fi
-        # F11: the property is "the host claude-auth/ itself": device and inode only (its path in
-        # the source fs is not used: a host dir that is a file-system root has the path "/")
-        id=$(stat -c '%d %i' -- "$at" 2>/dev/null)
-        if [[ -n "$id" && "$id" == "${CHECK_AUTH_ID:-?}" ]]; then
-            ok "the login store comes from the host claude-auth/ directory"
-        else
-            bad "the login store at $at comes from another host directory ($(printf '%s' "${root:0:120}" | LC_ALL=C tr -c ' -~' '?'))"
-        fi
-    fi
-fi
-
 if (( ! task )); then
 echo "== Mounts from host /run/user/1000"
 # Display/audio directories live on the host tmpfs /run/user/1000: everything mounted from

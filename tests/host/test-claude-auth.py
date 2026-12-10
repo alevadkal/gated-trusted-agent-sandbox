@@ -708,7 +708,8 @@ def section(out):
 
 def container_check(host_env, script, how, src, env_value, what, expect_ok):
     env = dict(host_env)
-    env.update({"PATH": CSTUB + ":/usr/bin:/bin", "HOME": os.path.join(T, "chome"), "TMPDIR": TMP, "LANG": "C"})
+    env.update({"PATH": CSTUB + ":/usr/bin:/bin", "HOME": os.path.join(T, "chome"), "TMPDIR": TMP, "LANG": "C",
+                "HARNESS_DIR": os.path.join(ROOT, "container")})
     os.makedirs(env["HOME"], exist_ok=True)
     if env_value is not None:
         env[ENVVAR] = env_value
@@ -826,7 +827,7 @@ sys.stdout.write(r.stdout + r.stderr)
     os.makedirs(STORE, exist_ok=True)
     os.makedirs(os.path.join(T, "chome"), exist_ok=True)
     cenv = [f"PATH={CSTUB}:/usr/bin:/bin", f"HOME={os.path.join(T, 'chome')}", f"TMPDIR={TMP}", "LANG=C",
-            f"{ENVVAR}={WANT_ENV}"]
+            f"{ENVVAR}={WANT_ENV}", f"HARNESS_DIR={os.path.join(ROOT, 'container')}"]
     for prof, argv in (("dev", [SH, "check", "-C", A]), ("task", [SH, "task", "check"])):
         for which, what, good in (("auth", "the host claude-auth/ is a file system root and is mounted itself", True),
                                   ("other", "the root of another file system named claude-auth is mounted", False)):
